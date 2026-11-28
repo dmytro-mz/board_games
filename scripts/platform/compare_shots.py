@@ -26,6 +26,7 @@ STAGES = {
     "lostcities": ["lobby", "play", "draw", "round", "over"],
     "pandemic": ["lobby", "play", "draw", "over"],
     "phase10": ["lobby", "play"],
+    "shores": ["lobby", "setup", "play", "robber", "offer", "over"],
     "sumo": ["lobby", "play", "over"],
     "toybattle": ["lobby", "play", "effect", "over"],
     "ttr": ["lobby", "play", "tickets", "over"],
