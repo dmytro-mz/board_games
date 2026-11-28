@@ -856,25 +856,15 @@ function renderLobby(st, main) {
     { class: "panel" },
     h("h3", {}, "Settlers", h("small", {}, `${n} / ${max}`)),
     h("div", { class: "seat-list" }, seatRows),
-    isHost ? h("div", { class: "seat-tools" }, h("button", { class: "btn small", disabled: n < 2, onclick: () => send({ type: "shuffle" }) }, "🔀 Shuffle the order")) : null,
+    isHost
+      ? h(
+          "div",
+          { class: "seat-tools" },
+          S.bots.map((b) => h("button", { class: "btn small bot-add", "data-key": `bot-${b.key}`, disabled: n >= max, title: `${b.label}: ${b.description}`, onclick: () => send({ type: "add_bot", bot: b.key }) }, "🤖+ ", b.label, " ", h("span", { class: "stars" }, "★".repeat(b.stars)))),
+          h("button", { class: "btn small", disabled: n < 2, onclick: () => send({ type: "shuffle" }) }, "🔀 Shuffle"),
+        )
+      : null,
     spectators.length ? h("p", { class: "waiting" }, "Watching: ", spectators.map((s) => s.name).join(", ")) : null,
-  );
-  const botsPanel = h(
-    "section",
-    { class: "panel" },
-    h("h3", {}, "Fill seats with bots", isHost ? null : h("small", {}, "host only")),
-    h(
-      "div",
-      { class: "bot-grid" },
-      S.bots.map((b) =>
-        h(
-          "button",
-          { class: "bot-btn", "data-key": `bot-${b.key}`, disabled: !isHost || n >= max, title: b.description, onclick: () => send({ type: "add_bot", bot: b.key }) },
-          h("span", { class: "bot-face" }, "🤖"),
-          h("span", { class: "bot-txt" }, h("span", { class: "bname" }, b.label, " ", h("span", { class: "stars" }, "★".repeat(b.stars))), h("span", { class: "bdesc" }, b.description)),
-        ),
-      ),
-    ),
   );
   const select = (k, options) =>
     h(
@@ -911,7 +901,7 @@ function renderLobby(st, main) {
   const actions = isHost
     ? h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config) }, "📖 Rule book"), h("button", { class: "btn primary big", disabled: !ready, onclick: () => send({ type: "start" }) }, ready ? "⛵ Set sail!" : `Need ${min - n} more (players or bots)`))
     : h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config) }, "📖 Rule book"), h("span", { class: "waiting" }, `Waiting for ${hostName} to start the game…`));
-  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-grid" }, h("div", { class: "lobby-col" }, seatsPanel, botsPanel), settingsPanel), actions));
+  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-grid" }, h("div", { class: "lobby-col" }, seatsPanel), settingsPanel), actions));
 }
 
 // ------------------------------------------------------------------ game: what can I do
@@ -1029,9 +1019,14 @@ function playerCard(st, i) {
       h("span", { class: `pc-knights ${g.army === i ? "has" : ""}`, title: "Knights played" }, "⚔️", p.knights),
       h("span", { class: `pc-road ${g.longest === i ? "has" : ""}`, title: "Longest road" }, "🛤", p.road),
     ),
-    g.longest === i || g.army === i ? h("div", { class: "pc-badges" }, g.longest === i ? h("span", { class: "badge" }, "Longest Road") : null, g.army === i ? h("span", { class: "badge" }, "Largest Army") : null) : null,
-    waiting && g.discards[String(i)] != null ? h("div", { class: "pc-note" }, `discarding ${g.discards[String(i)]}…`) : null,
-    answer === true ? h("div", { class: "pc-note yes" }, "✓ accepts") : answer === false ? h("div", { class: "pc-note no" }, "✗ declines") : null,
+    h(
+      "div",
+      { class: "pc-foot" },
+      g.longest === i ? h("span", { class: "badge" }, "Longest Road") : null,
+      g.army === i ? h("span", { class: "badge" }, "Largest Army") : null,
+      waiting && g.discards[String(i)] != null ? h("span", { class: "pc-note" }, `discarding ${g.discards[String(i)]}…`) : null,
+      answer === true ? h("span", { class: "pc-note yes" }, "✓ accepts") : answer === false ? h("span", { class: "pc-note no" }, "✗ declines") : null,
+    ),
   );
 }
 
@@ -1221,7 +1216,7 @@ function dock(st) {
   const g = st.game;
   const me = g.me;
   if (!me) {
-    return h("div", { class: "dock watching", "data-key": "dock" }, dockPrompt(st), offerBar(st, "dock"), h("p", { class: "watch-note" }, "👀 You are watching this game."));
+    return h("div", { class: "dock watching", "data-key": "dock" }, dockPrompt(st), h("p", { class: "watch-note" }, "👀 You are watching this game."));
   }
   const hand = me.hand;
   const devGroups = {};
@@ -1267,7 +1262,6 @@ function dock(st) {
     "div",
     { class: "dock", "data-key": "dock" },
     dockPrompt(st),
-    offerBar(st, "dock"),
     h("div", { class: "hand-row" }, h("div", { class: "hand", "data-key": "hand" }, RES.map((r) => rcard(r, hand[r] || 0))), devs.length ? h("div", { class: "devs", "data-key": "devs" }, devs) : null),
     h("div", { class: "actions", "data-key": "actions" }, actions),
   );

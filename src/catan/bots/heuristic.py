@@ -51,6 +51,8 @@ class HeuristicBot:
         self.style = style or Style()
         self._offers_turn = -1
         self._offers = 0
+        self._tried: set[tuple[int, int]] = set()  # (give, get) offered this turn
+        self._tried_before: set[tuple[int, int]] = set()  # ... and on the turn before
         self._steps = 0  # actions this turn (a safety net: never more than MAX_STEPS)
 
     # ------------------------------------------------------------------ entry point
@@ -257,6 +259,7 @@ class HeuristicBot:
             return {"type": "cancel_offer"}
         if self._offers_turn != view.turn:
             self._offers_turn, self._offers, self._steps = view.turn, 0, 0
+            self._tried_before, self._tried = self._tried, set()
         self._steps += 1
         if self._steps > MAX_STEPS:
             return {"type": "end"}
@@ -345,6 +348,7 @@ class HeuristicBot:
         return {"type": "bank", "give": RESOURCES[best], "get": RESOURCES[get]}
 
     def _offer(self, view: View, target: str) -> Action | None:
+        """A 1:1 swap when one card short, never one already offered this turn or on the turn before."""
         if not self.style.trades or self._offers >= self.style.max_offers:
             return None
         need = COSTS[target]
@@ -352,12 +356,15 @@ class HeuristicBot:
         missing = [r for r in range(N_RES) if hand[r] < need[r]]
         if len(missing) != 1 or need[missing[0]] - hand[missing[0]] != 1:
             return None
-        spare = [r for r in range(N_RES) if hand[r] > need[r]]
-        if not spare:
-            return None
-        give = max(spare, key=lambda r: hand[r] - need[r])
-        self._offers += 1
-        return {"type": "offer", "give": {RESOURCES[give]: 1}, "get": {RESOURCES[missing[0]]: 1}}
+        spare = sorted((r for r in range(N_RES) if hand[r] > need[r]), key=lambda r: hand[r] - need[r], reverse=True)
+        for give in spare:
+            key = (give, missing[0])
+            if key in self._tried or key in self._tried_before:
+                continue
+            self._tried.add(key)
+            self._offers += 1
+            return {"type": "offer", "give": {RESOURCES[give]: 1}, "get": {RESOURCES[missing[0]]: 1}}
+        return None
 
     def _play_dev(self, view: View) -> Action | None:
         me = view.seat

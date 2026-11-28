@@ -49,3 +49,33 @@ def test_governor_beats_the_homesteader_on_variable_islands() -> None:
         assert game.result is not None
         wins += game.result.winner == seat
     assert wins >= 60 * 0.3  # a fair share would be 25%
+
+
+def test_bots_never_repeat_an_offer() -> None:
+    """Over whole games, a bot's offers in one turn (and the next) are all different."""
+    from catan.game.engine import Phase
+
+    repeats = offers = 0
+    for seed in range(12):
+        bots = [make_bot("governor", seed * 10 + i) for i in range(4)]
+        game = __import__("catan.game.engine", fromlist=["Game"]).Game(4, "variable", seed)
+        seen: dict[int, list[tuple[int, tuple[tuple[str, int], ...], tuple[tuple[str, int], ...]]]] = {}
+        for _ in range(20_000):
+            if game.over:
+                break
+            if game.phase == Phase.DISCARD:
+                seat = min(game.discards)
+            elif game.offer is not None and (
+                pending := [s for s in range(4) if s != game.offer.seat and s not in game.offer.answers]
+            ):
+                seat = pending[0]
+            else:
+                seat = game.current
+            action = bots[seat].act(game.view(seat))
+            if action["type"] == "offer":
+                key = (game.turn, tuple(action["give"].items()), tuple(action["get"].items()))
+                offers += 1
+                repeats += key in seen.setdefault(seat, [])
+                seen[seat].append(key)
+            game.step(seat, action)
+    assert offers > 20 and repeats == 0
