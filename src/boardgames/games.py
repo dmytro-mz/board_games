@@ -23,6 +23,7 @@ GAME_KEYS = (
     "lostcities",
     "toybattle",
     "sumo",
+    "catan",
     "avenue",
     "skyteam",
 )
