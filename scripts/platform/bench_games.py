@@ -61,6 +61,6 @@ RECIPES: dict[str, Recipe] = {
     "lostcities": Recipe("veteran", 2, max_humans=1),
     "toybattle": Recipe("general", 2, max_humans=1),
     "sumo": Recipe("yokozuna", 2, max_humans=1),
-    "shores": Recipe("governor", 4),
+    "catan": Recipe("governor", 4),
     "avenue": Recipe("mastermind", 4),
 }

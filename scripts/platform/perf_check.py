@@ -36,7 +36,7 @@ WARM_REQUESTS = {"default": 5, "codenames": 10}  # page, config, game page, game
 WARM_304 = {"default": 0, "codenames": 6}
 # Server: the longest the event loop is blocked by one callback (stalls every room), per game.
 LOOP_BLOCK_MS = 40.0
-SERVER_GAMES = ("ttr", "pandemic", "karak", "skyjo", "phase10", "lostcities", "shores")  # fast, deterministic bots
+SERVER_GAMES = ("ttr", "pandemic", "karak", "skyjo", "phase10", "lostcities", "catan")  # fast, deterministic bots
 
 
 def pick(table: dict[str, float], key: str) -> float:

@@ -14,7 +14,7 @@ everyone else opens one link, votes for a game, and plays.
 | Lost Cities | 2 | yes | competitive |
 | Toy Battle | 2 | yes | competitive |
 | Marble Sumo | 2 | yes | competitive |
-| New Shores | 3–4 | yes | competitive |
+| Catan | 3–4 | yes | competitive |
 | Agent Avenue | 2–4 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 
