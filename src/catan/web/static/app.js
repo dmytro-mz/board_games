@@ -168,7 +168,7 @@ function onMessage(msg) {
       appendFeed(msg.entry);
       if (msg.entry.kind === "chat" && msg.entry.member !== S.me) {
         sfx.chat();
-        if (!S.ui.sideOpen && window.matchMedia("(max-width: 1100px)").matches) {
+        if (!S.ui.sideOpen) {
           S.ui.unread++;
           renderTop();
         }
@@ -565,7 +565,7 @@ function buildShell() {
         "aside",
         { class: "side", id: "side" },
         h("div", { class: "players", id: "players" }),
-        h("div", { class: "side-head" }, "Table log", h("button", { class: "icon-btn only-narrow", onclick: toggleSide, title: "Close" }, "✕")),
+        h("div", { class: "side-head" }, "Table log", h("button", { class: "icon-btn", onclick: toggleSide, title: "Close" }, "✕")),
         h("div", { class: "feed", id: "feed" }),
         h("div", { class: "reactions" }, (S.config.reactions || []).map((emoji) => h("button", { title: "React", onclick: () => send({ type: "react", emoji }) }, emoji))),
         form,
@@ -584,6 +584,8 @@ function toggleSide() {
   S.ui.sideOpen = !S.ui.sideOpen;
   if (S.ui.sideOpen) S.ui.unread = 0;
   $("#side")?.classList.toggle("open", S.ui.sideOpen);
+  document.querySelector(".shell")?.classList.toggle("chat-open", S.ui.sideOpen);
+  if (S.state && S.state.status !== "lobby") render(); // the table makes room for (or takes back) the column
   renderTop();
 }
 
@@ -671,7 +673,7 @@ function renderTop() {
     h("span", { class: "spacer" }),
     iconBtn("📖", "Rule book", () => showRules(S.config)),
   ];
-  const after = [iconBtn("💬", "Log & players", toggleSide, "only-narrow", S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
+  const after = [iconBtn("💬", "Chat & log", toggleSide, "", S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.replaceChildren(h("span", { class: "top-l" }), volumeControl, h("span", { class: "top-r" }));
   morph(top.firstChild, before);
   morph(top.lastChild, after);
@@ -970,7 +972,7 @@ function renderGame(st, main) {
   const wide = r.width > 760 && r.width / Math.max(1, r.height) > 1.2;
   const view = h(
     "div",
-    { class: `game ${wide ? "wide" : "tall"}`, id: "game" },
+    { class: `game ${wide && r.width >= 1000 ? "side" : wide ? "wide" : "tall"}`, id: "game" },
     h("div", { class: "pcards" }, st.seats.map((_, i) => playerCard(st, i))),
     h("div", { class: "board-area" }, renderBoard(st), offerBar(st)),
     dock(st),
@@ -1009,6 +1011,9 @@ function playerCard(st, i) {
       h("span", { class: "pc-name" }, seat.name),
       status ? h("small", { class: "pc-status" }, status) : null,
       current && i !== st.you.seat ? h("span", { class: "thinking" }, h("i"), h("i"), h("i")) : null,
+      st.host === S.me && !seat.bot && !seat.connected && st.status === "playing"
+        ? h("button", { class: "btn small", title: "This player is offline", onclick: () => send({ type: "autoplay", seat: i, on: !seat.autoplay }) }, seat.autoplay ? "Wait" : "Bot plays")
+        : null,
       pointsBadge(st, i, p),
     ),
     h(
@@ -1250,13 +1255,14 @@ function dock(st) {
     );
   };
   const actions = [
-    g.phase === "roll" && my ? h("button", { class: "act roll primary", "data-act": "roll", "data-key": "b-roll", onclick: () => act({ type: "roll" }) }, "🎲 Roll dice") : null,
     buildBtn("road", "Road", me.roads, pieces.road),
     buildBtn("settlement", "Settlement", me.settlements, pieces.settlement),
     buildBtn("city", "City", me.cities, pieces.city),
     h("button", { class: "act build", "data-act": "buy", "data-key": "b-buy", disabled: !(main && can(hand, "dev") && g.deck > 0), title: "Buy a development card", onclick: () => act({ type: "buy" }) }, h("span", { class: "act-name" }, "Card"), costRow(S.config.costs.dev)),
     h("button", { class: "act trade", "data-act": "trade", "data-key": "b-trade", disabled: !main || (g.offer && g.offer.seat === st.you.seat), onclick: openTrade }, "🤝 Trade"),
-    h("button", { class: `act end ${main ? "primary" : ""}`, "data-act": "end", "data-key": "b-end", disabled: !main, onclick: () => act({ type: "end" }) }, "End turn ➜"),
+    g.phase === "roll" && my
+      ? h("button", { class: "act primary-slot roll primary", "data-act": "roll", "data-key": "b-primary", onclick: () => act({ type: "roll" }) }, "🎲 Roll dice")
+      : h("button", { class: `act primary-slot end ${main ? "primary" : ""}`, "data-act": "end", "data-key": "b-primary", disabled: !main, onclick: () => act({ type: "end" }) }, "End turn ➜"),
   ];
   return h(
     "div",

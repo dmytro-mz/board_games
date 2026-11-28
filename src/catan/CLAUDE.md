@@ -72,6 +72,6 @@ offline players) is a quiet Trader without offers. Bots are fast (~1 ms), but st
   only reach the players involved until the game is over.
 - Client: `board.js` (SVG art as <symbol>s: terrain tiles, resource and card icons; island built once per layout
   and kept out of `morph`'s diffing; pieces with an inner `.body` that animations move), `app.js` (lobby with
-  the island as a table rule, table with `wide`/`tall` layouts, dock with hand, cards and build buttons, trade/discard/picker
+  the island as a table rule, table with `side` (player cards | island | hand, cards and build buttons; ≥1000 px), `wide` and `tall` layouts, a fixed-height dock (nothing may change its size as cards, offers or answers appear), chat/log hidden behind the 💬 button (a drawer, or a column when there is room), trade/discard/picker
   dialogs, animations: dice tumble, hot number rings, flying cards, piece drops, robber hop, banners), `rules.js`,
   `sound.js` (synthesised). Waiting pulses are HTML spots animating transform/opacity only (idle table ≈ 1 ms/s).
