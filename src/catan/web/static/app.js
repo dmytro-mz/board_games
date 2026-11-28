@@ -1,6 +1,6 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, s, toast } from "/static/shared/dom.js";
-import { COLORS, devSvg, exy, hxy, installDefs, islandSvg, pct, resIcon, roadPiece, robberPiece, robberSpot, setBoard, townPiece, VB, vxy } from "./board.js";
+import { beachheadPiece, COLORS, devSvg, exy, fortressPiece, hxy, installDefs, islandSvg, pathArt, pct, piratePiece, pirateSpot, resIcon, roadPiece, robberPiece, robberSpot, setBoard, shipPiece, tokenPiece, townPiece, VB, villagePiece, vxy } from "./board.js";
 import { costRow, showRules } from "./rules.js";
 import { getVolume, isMuted, setMuted, setVolume, sfx, unlockAudio } from "./sound.js";
 
@@ -40,11 +40,12 @@ const S = {
   ui: freshUi(),
   timer: { endAt: 0, total: 0, lastTick: 0 },
   islandKey: "",
+  boardKey: "base",
 };
 localStorage.setItem(TOKEN_KEY, S.token);
 
 function freshUi() {
-  return { mode: null, robberHex: null, sideOpen: false, unread: 0, menu: false, summaryHidden: false, summaryAt: 0, pending: false, hot: null, dialog: null };
+  return { mode: null, moveFrom: null, routeEdge: null, robberHex: null, sideOpen: false, unread: 0, menu: false, summaryHidden: false, summaryAt: 0, pending: false, hot: null, dialog: null };
 }
 
 function takeTokenFromUrl() {
@@ -192,8 +193,22 @@ function onMessage(msg) {
 }
 
 // ------------------------------------------------------------------ state + animation
+// The board's geometry: the base island (from the config) or the Seafarers map of this game.
+function ensureBoard(g) {
+  const key = g?.layout?.cells ? JSON.stringify(g.layout.cells) : "base";
+  if (key === S.boardKey) return;
+  S.boardKey = key;
+  setBoard(g?.layout?.cells ? { cells: g.layout.cells } : S.config.board);
+}
+
+// What the island looks like now (fog lifts and harbours appear during a Seafarers game).
+const tableView = (g) => ({ terrain: g.terrain || g.layout.terrain, number: g.number || g.layout.number, harbors: g.harbors || g.layout.harbors, markers: g.layout.markers });
+const winPoints = (st) => st.game?.win || S.config.win_points;
+const rulesTab = () => (S.state?.game?.layout?.cells || (S.state?.status === "lobby" && S.state.settings.expansion === "seafarers") ? "sea" : "basics");
+
 function applyState(next) {
   const prev = S.state;
+  if (next.game) ensureBoard(next.game);
   const events = next.event?.events || [];
   const live = prev && next.seq === prev.seq + 1 && !document.hidden && prev.game && next.game && prev.status !== "lobby";
   const before = live ? snapshot(prev) : null;
@@ -213,10 +228,13 @@ function applyState(next) {
   }
   const fresh = next.event?.kind === "game_start";
   if ((fresh || next.status !== "playing") && S.ui.closeDiscard) S.ui.closeDiscard();
+  if ((fresh || next.status !== "playing") && S.ui.closeGold) S.ui.closeGold();
   if (fresh) S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread };
   const me = g?.me;
   if (!me?.my_turn) S.ui.mode = null;
   if (g?.phase !== "robber") S.ui.robberHex = null;
+  if (!me?.my_turn || !["setup_road", "road_building"].includes(g?.phase)) S.ui.routeEdge = null;
+  if (S.ui.mode !== "move") S.ui.moveFrom = null;
   if (S.ui.mode && !modeSpots(g, S.ui.mode).length) S.ui.mode = null;
   render();
   if (fresh && !document.hidden) {
@@ -238,6 +256,8 @@ function afterApply(prev, next) {
     if (document.hidden) document.title = "🔔 Your turn! · Catan";
   }
   if (now?.discard && !was?.discard) setTimeout(() => openDiscard(), 700);
+  if (now?.gold && !was?.gold) setTimeout(() => openGold(), 900);
+  if (!now?.gold && S.ui.closeGold) S.ui.closeGold();
   if (!now?.discard && S.ui.closeDiscard) S.ui.closeDiscard(); // the autopilot discarded for us (timer)
   if (now?.answer && !was?.answer) sfx.offer();
   if (prev?.status === "playing" && next.status === "game_over") {
@@ -258,7 +278,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Where things were before this state (for flights that start at an old position).
 function snapshot(prev) {
-  return { robber: prev.game.robber };
+  return { robber: prev.game.robber, pirate: prev.game.pirate };
 }
 
 function boardPoint(x, y) {
@@ -387,6 +407,69 @@ function animate(before, events, st) {
       case "offer":
         if (ev.seat !== st.you.seat) later(t, () => bump($(".offer-bar")));
         break;
+      case "pirate":
+        if (ev.hex != null) later(t, () => movePirate(before.pirate, [ev.hex]));
+        t += calm.matches ? 0 : 650;
+        break;
+      case "fleet":
+        later(t, () => movePirate(before.pirate, ev.course));
+        t += calm.matches ? 0 : 300 + 260 * ev.course.length;
+        for (const a of ev.attacks) later(t, () => fleetBanner(a, st));
+        if (ev.attacks.length) t += 700;
+        break;
+      case "move_ship":
+        later(t, () => sailShip(ev, st));
+        break;
+      case "discover":
+        later(t, () => revealHex(ev, st));
+        t += calm.matches ? 0 : 500;
+        break;
+      case "must_gold":
+        later(t, sfx.badge);
+        break;
+      case "gold": {
+        const bank = centre($(".bank-box"));
+        let i = 0;
+        for (const [r, n] of Object.entries(ev.cards)) for (let k = 0; k < n; k++) flyCard(bank, seatTarget(st, ev.seat, r), { res: r, delay: t + 110 * i++ });
+        later(t, () => sfx.cards(i));
+        break;
+      }
+      case "bonus":
+        later(t + 250, () => smallBanner(st, ev.seat, "🏝", ev.seat === st.you.seat ? "You settle a new island" : `${seatName(st, ev.seat)} settles a new island`, `+${ev.points} point${ev.points > 1 ? "s" : ""}`));
+        t += 300;
+        break;
+      case "token":
+        later(t + 200, () => {
+          const what = { vp: "a victory point", dev: "a development card", harbor: "a harbour" }[ev.what];
+          smallBanner(st, ev.seat, ev.what === "vp" ? "🏅" : ev.what === "dev" ? "📜" : "⚓", `${ev.seat === st.you.seat ? "You pick" : `${seatName(st, ev.seat)} picks`} up ${what}`, ev.what === "vp" ? "+1 point" : "");
+          if (ev.what === "dev") {
+            const m = exy(ev.edge);
+            flyCard(boardPoint(m.x, m.y), seatTarget(st, ev.seat), { back: ev.card == null, dev: ev.card, dur: 700 });
+          }
+        });
+        break;
+      case "harbor":
+        later(t, () => {
+          sfx.build("road");
+          bump(document.querySelector(`#board .harbor[data-edge="${ev.edge}"]`));
+        });
+        break;
+      case "village":
+        later(t + 200, () => smallBanner(st, ev.seat, "🧵", `${ev.seat === st.you.seat ? "You open" : `${seatName(st, ev.seat)} opens`} trade with a village`, ev.cloth ? "+1 cloth" : ""));
+        break;
+      case "warship":
+        later(t + 300, () => {
+          bump(document.querySelector(`#board [data-key="s${ev.edge}"] .body`));
+          sfx.knight();
+        });
+        break;
+      case "fortress":
+        later(t, () => fortressBanner(ev, st));
+        t += 800;
+        break;
+      case "wonder":
+        later(t, () => wonderBanner(ev, st));
+        break;
       case "game_over":
         break;
     }
@@ -432,7 +515,8 @@ function setFace(die, n) {
 function produce(ev, st) {
   const g = st.game;
   const hot = [];
-  for (let hx = 0; hx < g.layout.number.length; hx++) if (g.layout.number[hx] === ev.total) hot.push(hx);
+  const number = tableView(g).number;
+  for (let hx = 0; hx < number.length; hx++) if (number[hx] === ev.total) hot.push(hx);
   for (const hx of hot) {
     const ring = $(`.spots .hot-ring[data-hex="${hx}"]`);
     if (ring && !calm.matches) ring.animate([{ opacity: 0, transform: "translate(-50%,-50%) scale(0.6)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1.15)", offset: 0.3 }, { opacity: 0.9, transform: "translate(-50%,-50%) scale(1)", offset: 0.75 }, { opacity: 0, transform: "translate(-50%,-50%) scale(1.3)" }], { duration: 1400, easing: "ease-out" });
@@ -463,14 +547,15 @@ function incomeFlights(v, income, seat, st) {
 }
 
 function popPiece(ev, st) {
-  sfx.build(ev.piece);
-  const key = ev.piece === "road" ? `r${ev.edge}` : `v${ev.vertex}`;
+  sfx.build(ev.piece === "ship" ? "road" : ev.piece);
+  const key = ev.piece === "road" ? `r${ev.edge}` : ev.piece === "ship" ? `s${ev.edge}` : `v${ev.vertex}`;
   const el = document.querySelector(`#board [data-key="${key}"] .body`);
   if (!el || calm.matches) return;
-  if (ev.piece === "road") el.animate([{ transform: "scaleX(0.1) scaleY(1.6)", opacity: 0 }, { transform: "scaleX(1.15) scaleY(1.1)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.3,1.4,.5,1)" });
+  if (ev.piece === "ship") el.animate([{ transform: "translateY(-0.5px) scale(0.4)", opacity: 0 }, { transform: "translateY(0.05px) scale(1.12)", opacity: 1, offset: 0.6 }, { transform: "rotate(-4deg)", offset: 0.8 }, { transform: "none" }], { duration: 560, easing: "cubic-bezier(.3,1.2,.5,1)" });
+  else if (ev.piece === "road") el.animate([{ transform: "scaleX(0.1) scaleY(1.6)", opacity: 0 }, { transform: "scaleX(1.15) scaleY(1.1)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.3,1.4,.5,1)" });
   else el.animate([{ transform: "translateY(-0.9px) scale(1.5)", opacity: 0 }, { transform: "translateY(0.04px) scale(0.92)", opacity: 1, offset: 0.65 }, { transform: "none" }], { duration: 520, easing: "cubic-bezier(.4,.1,.5,1)" });
   const ring = document.querySelector(`#board [data-key="${key}"]`);
-  if (ring && ev.piece !== "road") {
+  if (ring && ev.vertex != null) {
     const p = vxy(ev.vertex);
     const dust = s("circle", { cx: p.x, cy: p.y + 0.12, r: 0.1, fill: "none", stroke: "rgba(255,255,255,0.85)", "stroke-width": 0.04, class: "dust" });
     $("#board .fx")?.append(dust);
@@ -482,8 +567,9 @@ function moveRobber(fromHex, toHex, st) {
   sfx.robber();
   const el = $("#board .robber .body");
   if (!el || calm.matches || fromHex == null) return;
-  const a = robberSpot(fromHex, st.game.layout);
-  const b = robberSpot(toHex, st.game.layout);
+  const number = tableView(st.game).number;
+  const a = robberSpot(fromHex, number);
+  const b = robberSpot(toHex, number);
   const dx = a.x - b.x;
   const dy = a.y - b.y;
   el.animate(
@@ -495,6 +581,72 @@ function moveRobber(fromHex, toHex, st) {
     ],
     { duration: 620, easing: "cubic-bezier(.4,.1,.4,1)" },
   );
+}
+
+// The pirate sails hex by hex (a single hop when a player moves it; the whole course for the pirate fleet).
+function movePirate(fromHex, course) {
+  sfx.robber();
+  const el = $("#board .pirate .body");
+  if (!el || calm.matches || fromHex == null || !course.length) return;
+  const end = pirateSpot(course[course.length - 1]);
+  const stops = [fromHex, ...course].map((hx) => pirateSpot(hx));
+  const frames = [];
+  stops.forEach((p, i) => {
+    const dx = p.x - end.x;
+    const dy = p.y - end.y;
+    frames.push({ transform: `translate(${dx}px, ${dy}px)`, offset: i / (stops.length - 1) });
+    if (i < stops.length - 1) {
+      const q = stops[i + 1];
+      frames.push({ transform: `translate(${(dx + q.x - end.x) / 2}px, ${(dy + q.y - end.y) / 2 - 0.25}px) rotate(${i % 2 ? 6 : -6}deg)`, offset: (i + 0.5) / (stops.length - 1) });
+    }
+  });
+  el.animate(frames, { duration: 260 * course.length + 200, easing: "ease-in-out" });
+}
+
+function sailShip(ev, st) {
+  sfx.build("road");
+  const el = document.querySelector(`#board [data-key="s${ev.to}"] .body`);
+  if (el && !calm.matches) el.animate([{ opacity: 0, transform: "translateY(-0.3px) scale(0.6)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: "ease-out" });
+  const m = exy(ev.from);
+  const ring = s("circle", { cx: m.x, cy: m.y, r: 0.1, fill: "none", stroke: "rgba(255,255,255,0.8)", "stroke-width": 0.04 });
+  $("#board .fx")?.append(ring);
+  if (calm.matches) return ring.remove();
+  ring.animate([{ r: 0.1, opacity: 1 }, { r: 0.55, opacity: 0 }], { duration: 600, easing: "ease-out" }).onfinish = () => ring.remove();
+}
+
+function revealHex(ev, st) {
+  sfx.dev();
+  const tile = document.querySelector(`#board .tile[data-hex="${ev.hex}"]`);
+  if (tile && !calm.matches) tile.animate([{ transform: "scaleX(0.05)", opacity: 0.4 }, { transform: "scaleX(1.06)", opacity: 1, offset: 0.7 }, { transform: "none" }], { duration: 520, easing: "ease-out" });
+  if (ev.income) {
+    const c = hxy(ev.hex);
+    const from = boardPoint(c.x, c.y);
+    for (const [r, n] of Object.entries(ev.income)) for (let k = 0; k < n; k++) flyCard(from, seatTarget(st, ev.seat, r), { res: r, delay: 450 });
+  }
+}
+
+function smallBanner(st, seat, icon, line, sub) {
+  sfx.badge();
+  banner(h("div", { class: `banner badge-banner c-${colorOf(st, seat)}` }, h("span", { class: "bb-icon" }, icon), h("div", {}, h("b", {}, line), sub ? h("small", {}, sub) : null)));
+}
+
+function fleetBanner(a, st) {
+  const who = a.seat === st.you.seat ? "you" : seatName(st, a.seat);
+  if (a.result === "lost") smallBanner(st, a.seat, "🏴‍☠️", `The pirates raid ${who}`, `${total(a.cards)} card${total(a.cards) === 1 ? "" : "s"} lost`);
+  else if (a.result === "won") smallBanner(st, a.seat, "⚓", `${a.seat === st.you.seat ? "Your" : `${seatName(st, a.seat)}'s`} warships win`, "+1 resource of choice");
+  else smallBanner(st, a.seat, "⚓", `${who === "you" ? "You hold" : `${who} holds`} the pirates off`, "");
+}
+
+function fortressBanner(ev, st) {
+  const mine = ev.seat === st.you.seat;
+  if (ev.result === "won") smallBanner(st, ev.seat, "🏰", ev.captured ? `${mine ? "You take" : `${seatName(st, ev.seat)} takes`} the fortress!` : `${mine ? "You win" : `${seatName(st, ev.seat)} wins`} at the fortress`, ev.captured ? "It is a settlement now" : `pirates rolled ${ev.die} · ${ev.lairs} lair${ev.lairs === 1 ? "" : "s"} left`);
+  else smallBanner(st, ev.seat, "🏰", `${mine ? "You are" : `${seatName(st, ev.seat)} is`} beaten back`, `pirates rolled ${ev.die} vs ${ev.warships} warship${ev.warships === 1 ? "" : "s"}`);
+}
+
+function wonderBanner(ev, st) {
+  const info = S.config.wonders?.[ev.wonder];
+  const mine = ev.seat === st.you.seat;
+  smallBanner(st, ev.seat, "🏛", ev.level ? `${info.name}: level ${ev.level}` : `${mine ? "You claim" : `${seatName(st, ev.seat)} claims`} the ${info.name}`, ev.level ? `${mine ? "your" : `${seatName(st, ev.seat)}'s`} wonder grows` : "");
 }
 
 function badgeBanner(ev, st) {
@@ -671,7 +823,7 @@ function renderTop() {
     h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),
-    iconBtn("📖", "Rule book", () => showRules(S.config)),
+    iconBtn("📖", "Rule book", () => showRules(S.config, rulesTab())),
   ];
   const after = [iconBtn("💬", "Chat & log", toggleSide, "", S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.replaceChildren(h("span", { class: "top-l" }), volumeControl, h("span", { class: "top-r" }));
@@ -706,7 +858,7 @@ function renderMenu() {
   return h(
     "div",
     { class: "menu", id: "menu" },
-    item("📖 Rule book", () => showRules(S.config)),
+    item("📖 Rule book", () => showRules(S.config, rulesTab())),
     item("📱 Continue on another device", async () => {
       const url = `${inviteUrl()}?me=${S.token}`;
       const ok = await copyText(url);
@@ -886,7 +1038,8 @@ function renderLobby(st, main) {
     h(
       "div",
       { class: "settings" },
-      row("Island", (S.config.layouts.find((l) => l.key === set.layout) || {}).blurb || "", select("layout", S.config.layouts.map((l) => [l.key, l.name])), "stack"),
+      row("Expansion", set.expansion === "seafarers" ? "Ships, the pirate, gold fields and new islands" : "The base game", select("expansion", [["none", "Off"], ["seafarers", "Seafarers"]])),
+      set.expansion === "seafarers" ? scenarioRows(set, select, row) : row("Island", (S.config.layouts.find((l) => l.key === set.layout) || {}).blurb || "", select("layout", S.config.layouts.map((l) => [l.key, l.name])), "stack"),
       row("Turn timer", "The autopilot finishes your turn when time runs out", select("turn_timer", (S.config.turn_timers || [0]).map((v) => [v, v ? `${v} s` : "Off"]))),
       row(
         "Bot speed",
@@ -901,9 +1054,19 @@ function renderLobby(st, main) {
   );
   const ready = n >= min;
   const actions = isHost
-    ? h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config) }, "📖 Rule book"), h("button", { class: "btn primary big", disabled: !ready, onclick: () => send({ type: "start" }) }, ready ? "⛵ Set sail!" : `Need ${min - n} more (players or bots)`))
-    : h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config) }, "📖 Rule book"), h("span", { class: "waiting" }, `Waiting for ${hostName} to start the game…`));
+    ? h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config, rulesTab()) }, "📖 Rule book"), h("button", { class: "btn primary big", disabled: !ready, onclick: () => send({ type: "start" }) }, ready ? "⛵ Set sail!" : `Need ${min - n} more (players or bots)`))
+    : h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: () => showRules(S.config, rulesTab()) }, "📖 Rule book"), h("span", { class: "waiting" }, `Waiting for ${hostName} to start the game…`));
   morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-grid" }, h("div", { class: "lobby-col" }, seatsPanel), settingsPanel), actions));
+}
+
+function scenarioRows(set, select, row) {
+  const sc = S.config.scenarios.find((x) => x.key === set.scenario) || S.config.scenarios[0];
+  const setupHelp = sc.key === "new_world" ? "Every New World map is laid at random" : !sc.variable ? "This scenario has one set-up" : set.setup === "variable" ? "Land, numbers and harbours reshuffled" : "The printed map";
+  return [
+    row("Scenario", `${sc.blurb} ${sc.win} points win.`, select("scenario", S.config.scenarios.map((x) => [x.key, `${x.number}. ${x.name}`])), "stack"),
+    sc.rules.length ? h("ul", { class: "scenario-rules", "data-key": `sr-${sc.key}` }, sc.rules.map((r) => h("li", {}, r))) : null,
+    sc.variable ? row("Set-up", setupHelp, select("setup", [["fixed", "Fixed"], ["variable", "Variable"]])) : null,
+  ];
 }
 
 // ------------------------------------------------------------------ game: what can I do
@@ -911,8 +1074,10 @@ function modeSpots(g, mode) {
   const me = g?.me;
   if (!me?.my_turn) return [];
   if (mode === "road") return me.roads;
+  if (mode === "ship") return me.ships;
   if (mode === "settlement") return me.settlements;
   if (mode === "city") return me.cities;
+  if (mode === "move") return S.ui.moveFrom != null ? me.moves[String(S.ui.moveFrom)] || [] : Object.keys(me.moves).map(Number);
   return [];
 }
 
@@ -922,9 +1087,10 @@ function activeSpots(st) {
   const me = g.me;
   if (!me?.my_turn || S.ui.pending || st.status !== "playing") return { kind: null, list: [] };
   if (g.phase === "setup_settlement") return { kind: "settlement", list: me.settlements };
-  if (g.phase === "setup_road" || g.phase === "road_building") return { kind: "road", list: me.roads };
+  if (g.phase === "setup_road" || g.phase === "road_building") return { kind: "route", list: [...new Set([...me.roads, ...me.ships])] };
   if (g.phase === "robber") return { kind: "hex", list: Object.keys(me.robber).map(Number) };
-  if (g.phase === "main" && S.ui.mode) return { kind: S.ui.mode, list: modeSpots(g, S.ui.mode) };
+  if (g.phase === "harbor") return { kind: "harbor", list: me.harbors };
+  if (g.phase === "main" && S.ui.mode) return { kind: S.ui.mode === "move" && S.ui.moveFrom != null ? "moveto" : S.ui.mode, list: modeSpots(g, S.ui.mode) };
   return { kind: null, list: [] };
 }
 
@@ -932,26 +1098,53 @@ function clickSpot(kind, id) {
   const st = S.state;
   if (kind === "hex") {
     const victims = st.game.me.robber[String(id)] || [];
-    if (victims.length <= 1) return act({ type: "robber", hex: id, victim: victims[0] ?? null });
+    const clothToo = victims.some((v) => st.game.players[v].cloth);
+    if (victims.length === 0 || (victims.length === 1 && !clothToo)) return act({ type: "robber", hex: id, victim: victims[0] ?? null });
     S.ui.robberHex = id;
     sfx.select();
     return render();
   }
   if (kind === "road") return act({ type: "road", edge: id });
+  if (kind === "ship") return act({ type: "ship", edge: id });
+  if (kind === "harbor") return act({ type: "harbor", edge: id });
+  if (kind === "route") {
+    const me = st.game.me;
+    const road = me.roads.includes(id);
+    const ship = me.ships.includes(id);
+    if (road && ship) {
+      S.ui.routeEdge = id;
+      sfx.select();
+      return render();
+    }
+    return act({ type: road ? "road" : "ship", edge: id });
+  }
+  if (kind === "move") {
+    S.ui.moveFrom = id;
+    sfx.select();
+    return render();
+  }
+  if (kind === "moveto") {
+    const from = S.ui.moveFrom;
+    S.ui.moveFrom = null;
+    return act({ type: "move_ship", from, to: id });
+  }
   if (kind === "settlement") return act({ type: "settlement", vertex: id });
   if (kind === "city") return act({ type: "city", vertex: id });
 }
 
 function setMode(mode) {
   S.ui.mode = S.ui.mode === mode ? null : mode;
+  S.ui.moveFrom = null;
   sfx.select();
   render();
 }
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "Escape" && (S.ui.mode || S.ui.robberHex != null)) {
+  if (e.key === "Escape" && (S.ui.mode || S.ui.robberHex != null || S.ui.routeEdge != null)) {
     S.ui.mode = null;
+    S.ui.moveFrom = null;
+    S.ui.routeEdge = null;
     S.ui.robberHex = null;
     render();
   }
@@ -1022,7 +1215,8 @@ function playerCard(st, i) {
       h("span", { class: `pc-cards ${p.cards > 7 ? "many" : ""}`, title: "Resource cards" }, h("i", { class: "mini-card" }), p.cards),
       h("span", { class: "pc-devs", title: "Development cards (hidden)" }, h("i", { class: "mini-card dev" }), p.devs),
       h("span", { class: `pc-knights ${g.army === i ? "has" : ""}`, title: "Knights played" }, "⚔️", p.knights),
-      h("span", { class: `pc-road ${g.longest === i ? "has" : ""}`, title: "Longest road" }, "🛤", p.road),
+      h("span", { class: `pc-road ${g.longest === i ? "has" : ""}`, title: g.layout.cells ? "Longest route (roads and ships)" : "Longest road" }, "🛤", p.road),
+      seaStat(g, p),
     ),
     h(
       "div",
@@ -1037,16 +1231,29 @@ function playerCard(st, i) {
 
 // The painted island is built once per layout and only moved by `morph` (it has its own key and is never diffed).
 const islands = new Map();
-function cachedIsland(layout) {
-  const key = JSON.stringify(layout);
+function cachedIsland(g) {
+  const view = tableView(g);
+  const key = `${S.boardKey}|${JSON.stringify(view)}`;
   let node = islands.get(key);
   if (!node) {
-    node = islandSvg(layout);
+    node = islandSvg(view);
     node.setAttribute("data-key", `isl${islands.size}`);
     if (islands.size > 12) islands.clear();
     islands.set(key, node);
   }
   return node;
+}
+
+// One scenario figure per player card (Seafarers).
+function seaStat(g, p) {
+  const key = g.scenario?.key;
+  if (!key) return null;
+  if (key === "forgotten_tribe") return h("span", { class: "pc-sea", title: "Victory point tokens" }, "🏅", p.tokens);
+  if (key === "cloth") return h("span", { class: "pc-sea", title: "Cloth (2 = 1 point)" }, "🧵", p.cloth);
+  if (key === "pirate_islands") return h("span", { class: `pc-sea ${p.captured ? "has" : ""}`, title: p.captured ? "Fortress taken" : "Warships" }, p.captured ? "🏰" : "⛵", p.captured ? "✓" : p.warships);
+  if (key === "wonders") return h("span", { class: "pc-sea", title: p.wonder ? `${S.config.wonders[p.wonder].name}: level ${p.level} of 4` : "No wonder yet" }, "🏛", p.wonder ? `${p.level}/4` : "–");
+  if (key === "fog_islands") return null;
+  return h("span", { class: "pc-sea", title: "Points from new islands" }, "🏝", p.islands);
 }
 
 function pointsBadge(st, i, p) {
@@ -1055,24 +1262,40 @@ function pointsBadge(st, i, p) {
   const secret = mine ? me.points - p.points : 0;
   const pts = p.points;
   const title = secret ? `${pts} visible victory points, plus ${secret} from secret cards only you can see` : "Victory points";
-  return h("span", { class: "pc-points", title }, h("b", {}, pts), secret ? h("small", { class: "secret" }, `+${secret}★`) : null, h("small", {}, `/${S.config.win_points}`));
+  return h("span", { class: "pc-points", title }, h("b", {}, pts), secret ? h("small", { class: "secret" }, `+${secret}★`) : null, h("small", {}, `/${winPoints(st)}`));
 }
 
 function renderBoard(st) {
   const g = st.game;
-  const layout = g.layout;
-  const island = cachedIsland(layout);
+  const island = cachedIsland(g);
   const pieces = [];
+  const marks = [];
   const last = g.last;
+  if (g.path?.length) marks.push(pathArt(g.path));
+  for (const [v, num, cloth] of g.villages || []) {
+    const i = g.villages.findIndex((x) => x[0] === v);
+    const traders = (g.trade || []).map((t, seat) => (t.includes(i) ? seat : -1)).filter((x) => x >= 0);
+    marks.push(villagePiece(v, num, cloth, traders, st.seats.map((x) => x.color), { "data-key": `vil${v}` }));
+  }
+  for (const [e, kind, harborKind] of g.tokens || []) marks.push(tokenPiece(e, kind, harborKind, { "data-key": `tok${e}` }));
+  (g.beachhead || []).forEach((v, seat) => {
+    if (v != null && seat < st.seats.length && g.fortress?.[String(seat)]) marks.push(beachheadPiece(v, colorOf(st, seat), { "data-key": `bh${seat}` }));
+  });
+  for (const [seat, [v, lairs]] of Object.entries(g.fortress || {})) if (Number(seat) < st.seats.length) pieces.push(fortressPiece(v, colorOf(st, Number(seat)), lairs, { "data-key": `fort${seat}` }));
   for (const [e, seat] of g.roads) pieces.push(roadPiece(e, colorOf(st, seat), { "data-key": `r${e}`, class: `road ${last?.edge === e ? "last" : ""}` }));
+  for (const [e, seat, war] of g.ships || []) pieces.push(shipPiece(e, colorOf(st, seat), war, { "data-key": `s${e}`, class: `ship ${war ? "war" : ""} ${last?.edge === e ? "last" : ""} ${S.ui.moveFrom === e ? "lifted" : ""}` }));
   for (const [v, seat, kind] of g.buildings) {
     const p = vxy(v);
     pieces.push(townPiece(kind, colorOf(st, seat), p.x, p.y, { "data-key": `v${v}`, class: `town k${kind} ${last?.vertex === v ? "last" : ""}` }));
   }
-  const rp = robberSpot(g.robber, layout);
-  const robber = robberPiece(rp.x, rp.y, { "data-key": "robber" });
-  const svg = s("svg", { class: "board-svg", viewBox: `${VB.x} ${VB.y} ${VB.w} ${VB.h}` }, island, s("g", { class: "pieces", "data-key": "pieces" }, pieces, robber), s("g", { class: "fx", "data-key": "fx" }));
-  return h("div", { id: "board", class: `board ${activeSpots(st).kind ? "picking" : ""}` }, svg, spotsLayer(st), diceBox(st), bankBox(st), promptBanner(st));
+  const number = tableView(g).number;
+  const rp = g.robber != null ? robberSpot(g.robber, number) : null;
+  const robber = rp ? robberPiece(rp.x, rp.y, { "data-key": "robber" }) : null;
+  const pp = g.pirate != null ? pirateSpot(g.pirate) : null;
+  const pirate = pp ? piratePiece(pp.x, pp.y, { "data-key": "pirate" }) : null;
+  const svg = s("svg", { class: "board-svg", viewBox: `${VB.x} ${VB.y} ${VB.w} ${VB.h}` }, island, s("g", { class: "marks", "data-key": "marks" }, marks), s("g", { class: "pieces", "data-key": "pieces" }, pieces, robber, pirate), s("g", { class: "fx", "data-key": "fx" }));
+  const style = { "--ux": `${100 / VB.w}%`, "--uy": `${100 / VB.h}%` };
+  return h("div", { id: "board", class: `board ${g.layout.cells ? "sea-map" : ""} ${activeSpots(st).kind ? "picking" : ""}`, style }, svg, spotsLayer(st), diceBox(st), bankBox(st), promptBanner(st));
 }
 
 // HTML buttons over the board: the places you can pick glow (compositor-only pulses), and the rolled-number rings.
@@ -1080,8 +1303,10 @@ function spotsLayer(st) {
   const g = st.game;
   const { kind, list } = activeSpots(st);
   const out = [];
-  for (let hx = 0; hx < g.layout.number.length; hx++) {
-    if (!g.layout.number[hx]) continue;
+  const number = tableView(g).number;
+  const terrain = tableView(g).terrain;
+  for (let hx = 0; hx < number.length; hx++) {
+    if (!number[hx]) continue;
     const c = hxy(hx);
     const p = pct(c.x, c.y);
     out.push(h("div", { class: "hot-ring", "data-hex": hx, "data-key": `hot${hx}`, style: { left: `${p.left}%`, top: `${p.top}%` } }));
@@ -1090,13 +1315,18 @@ function spotsLayer(st) {
     let p;
     let style = {};
     let cls = `spot ${kind}`;
-    if (kind === "road") {
+    if (["road", "ship", "route", "harbor", "move", "moveto"].includes(kind)) {
       const m = exy(id);
       p = pct(m.x, m.y);
       style = { "--rot": `${m.angle}deg` };
+      if (kind === "route") cls = `spot ${g.me.roads.includes(id) ? "road" : "ship"} ${g.me.roads.includes(id) && g.me.ships.includes(id) ? "both" : ""}`;
+      if (kind === "moveto") cls = "spot ship";
+      if (kind === "move") cls = "spot move";
+      if (S.ui.routeEdge === id) cls += " chosen";
     } else if (kind === "hex") {
       const c = hxy(id);
       p = pct(c.x, c.y);
+      if (terrain[id] === "sea") cls += " sea";
       if ((g.me.robber[String(id)] || []).length) cls += " rob";
       if (S.ui.robberHex === id) cls += " chosen";
     } else {
@@ -1106,13 +1336,48 @@ function spotsLayer(st) {
     out.push(
       h(
         "button",
-        { class: cls, "data-key": `${kind}${id}`, "data-id": id, title: kind === "hex" ? "Move the robber here" : `Build a ${kind} here`, style: { left: `${p.left}%`, top: `${p.top}%`, ...style }, onclick: () => clickSpot(kind, id) },
+        { class: cls, "data-key": `${kind}${id}`, "data-id": id, title: spotTitle(kind, id, terrain), style: { left: `${p.left}%`, top: `${p.top}%`, ...style }, onclick: () => clickSpot(kind, id) },
         h("span", {}),
       ),
     );
   }
   if (S.ui.robberHex != null && g.phase === "robber") out.push(victimPicker(st, S.ui.robberHex));
+  if (S.ui.routeEdge != null) out.push(routePicker(st, S.ui.routeEdge));
+  if (g.me?.my_turn && g.phase === "robber" && g.me.steal?.length && !S.ui.pending) out.push(stealPicker(st));
   return h("div", { class: "spots" }, out);
+}
+
+function spotTitle(kind, id, terrain) {
+  if (kind === "hex") return terrain[id] === "sea" ? "Move the pirate here" : "Move the robber here";
+  if (kind === "route") return "Build here (a road on land, a ship at sea)";
+  if (kind === "harbor") return "Place your harbour here";
+  if (kind === "move") return "Move this ship";
+  if (kind === "moveto") return "Sail the ship here";
+  return `Build a ${kind} here`;
+}
+
+// A coast side takes a road or a ship: ask which.
+function routePicker(st, e) {
+  const m = exy(e);
+  const p = pct(m.x, m.y + 0.6);
+  return h(
+    "div",
+    { class: "victims", "data-key": "route-pick", style: { left: `${p.left}%`, top: `${p.top}%` } },
+    h("small", {}, "Build a"),
+    h("button", { class: "btn small", onclick: () => ((S.ui.routeEdge = null), act({ type: "road", edge: e })) }, "🛤 Road"),
+    h("button", { class: "btn small", onclick: () => ((S.ui.routeEdge = null), act({ type: "ship", edge: e })) }, "⛵ Ship"),
+  );
+}
+
+// The Pirate Islands: a seven lets the roller take a card from anyone.
+function stealPicker(st) {
+  const g = st.game;
+  return h(
+    "div",
+    { class: "victims center", "data-key": "steal-pick", style: { left: "50%", top: "50%" } },
+    h("small", {}, "A seven: take a card from"),
+    g.me.steal.map((v) => h("button", { class: `btn small victim c-${colorOf(st, v)}`, onclick: () => act({ type: "steal", victim: v }) }, h("span", { class: "pc-dot" }), seatName(st, v), h("small", {}, ` ${g.players[v].cards}🂠`))),
+  );
 }
 
 function victimPicker(st, hx) {
@@ -1124,7 +1389,8 @@ function victimPicker(st, hx) {
     "div",
     { class: "victims", "data-key": "victims", style: { left: `${p.left}%`, top: `${p.top}%` } },
     h("small", {}, "Steal from"),
-    victims.map((v) => h("button", { class: `btn small victim c-${colorOf(st, v)}`, onclick: () => act({ type: "robber", hex: hx, victim: v }) }, h("span", { class: "pc-dot" }), seatName(st, v), h("small", {}, ` ${g.players[v].cards}🂠`))),
+    victims.map((v) => h("button", { class: `btn small victim c-${colorOf(st, v)}`, disabled: !g.players[v].cards, onclick: () => act({ type: "robber", hex: hx, victim: v }) }, h("span", { class: "pc-dot" }), seatName(st, v), h("small", {}, ` ${g.players[v].cards}🂠`))),
+    g.villages?.length && tableView(g).terrain[hx] === "sea" ? victims.filter((v) => g.players[v].cloth).map((v) => h("button", { class: `btn small victim c-${colorOf(st, v)}`, onclick: () => act({ type: "robber", hex: hx, victim: v, cloth: true }) }, h("span", { class: "pc-dot" }), `${seatName(st, v)}: cloth`, h("small", {}, ` ${g.players[v].cloth}🧵`))) : null,
   );
 }
 
@@ -1170,31 +1436,44 @@ function promptBanner(st) {
   } else if (me?.discard) {
     text = [h("b", {}, "A seven! "), `Discard ${me.discard} cards.`];
     cls = "yours";
+  } else if (me?.gold) {
+    text = [h("b", {}, "Gold! "), `Choose ${plural(me.gold, "resource")}.`];
+    cls = "yours";
   } else if (me?.my_turn) {
     cls = "yours";
     switch (g.phase) {
-      case "setup_settlement":
-        text = [h("b", {}, "Your turn: "), `place your ${g.players[st.you.seat].pieces.settlement === 5 ? "first" : "second"} settlement on a glowing corner.`];
+      case "setup_settlement": {
+        const placed = g.buildings.filter(([, seat]) => seat === st.you.seat).length - (g.path?.length ? 1 : 0);
+        text = [h("b", {}, "Your turn: "), `place your ${["first", "second", "third"][Math.max(0, placed)] || "next"} settlement on a glowing corner.`];
         break;
+      }
       case "setup_road":
-        text = [h("b", {}, "Now a road "), "next to your new settlement."];
+        text = me.ships.length ? (S.ui.routeEdge != null ? [h("b", {}, "Road or ship? ")] : [h("b", {}, "Now a road or a ship "), "next to your new settlement."]) : [h("b", {}, "Now a road "), "next to your new settlement."];
+        break;
+      case "harbor":
+        text = [h("b", {}, "A harbour! "), "Place it by one of your coastal settlements."];
         break;
       case "roll":
         text = [h("b", {}, "Your turn: "), "roll the dice", me.playable.includes("knight") ? " (or play a knight first)" : "", "."];
         break;
       case "robber":
-        text = S.ui.robberHex != null ? [h("b", {}, "Choose "), "whom to rob."] : [h("b", {}, "Move the robber: "), "tap a hex. Red ones have someone to rob."];
+        if (me.steal?.length) text = [h("b", {}, "A seven! "), "Take a card from any player."];
+        else if (S.ui.robberHex != null) text = [h("b", {}, "Choose "), "whom to rob."];
+        else if (g.pirate !== undefined && Object.keys(me.robber).some((hx) => tableView(g).terrain[hx] === "sea")) text = [h("b", {}, "Move the robber or the pirate: "), "tap a hex. Red ones have someone to rob."];
+        else text = [h("b", {}, "Move the robber: "), "tap a hex. Red ones have someone to rob."];
         break;
       case "road_building":
-        text = [h("b", {}, "Road Building: "), `place ${plural(g.free_roads, "free road")}.`];
+        text = [h("b", {}, "Road Building: "), `place ${g.free_roads} free ${me.ships.length ? (g.free_roads === 1 ? "road or ship" : "roads or ships") : g.free_roads === 1 ? "road" : "roads"}.`];
         break;
       case "main":
-        text = S.ui.mode ? [h("b", {}, `Build a ${S.ui.mode}: `), "tap a glowing spot (Esc to cancel)."] : [h("b", {}, "Build, trade or play a card. "), "End your turn when you're done."];
+        if (S.ui.mode === "move") text = S.ui.moveFrom == null ? [h("b", {}, "Move a ship: "), "tap a ship with an open end."] : [h("b", {}, "Sail it: "), "tap where it goes (Esc to cancel)."];
+        else text = S.ui.mode ? [h("b", {}, `Build a ${S.ui.mode}: `), "tap a glowing spot (Esc to cancel)."] : [h("b", {}, "Build, trade or play a card. "), "End your turn when you're done."];
         break;
     }
   } else if (st.status === "playing") {
     const discarding = Object.keys(g.discards).map((s) => seatName(st, Number(s)));
     if (g.phase === "discard") text = [`Waiting for ${discarding.join(", ")} to discard…`];
+    else if (g.phase === "gold") text = [`Waiting for ${Object.keys(g.gold || {}).map((x) => seatName(st, Number(x))).join(", ")} to choose their gold…`];
     else if (g.phase.startsWith("setup")) text = [h("span", { class: `pc-dot c-${colorOf(st, cur)}` }), ` ${curName} is choosing a spot…`];
     else if (g.phase === "roll") text = [h("span", { class: `pc-dot c-${colorOf(st, cur)}` }), ` ${curName} is about to roll…`];
     else if (g.phase === "robber") text = [h("span", { class: `pc-dot c-${colorOf(st, cur)}` }), ` ${curName} moves the robber…`];
@@ -1254,12 +1533,17 @@ function dock(st) {
       costRow(S.config.costs[key]),
     );
   };
+  const sea = !!g.layout.cells;
+  const moves = Object.keys(me.moves || {}).length;
   const actions = [
     buildBtn("road", "Road", me.roads, pieces.road),
+    sea ? buildBtn("ship", "Ship", me.ships, pieces.ship) : null,
     buildBtn("settlement", "Settlement", me.settlements, pieces.settlement),
     buildBtn("city", "City", me.cities, pieces.city),
     h("button", { class: "act build", "data-act": "buy", "data-key": "b-buy", disabled: !(main && can(hand, "dev") && g.deck > 0), title: "Buy a development card", onclick: () => act({ type: "buy" }) }, h("span", { class: "act-name" }, "Card"), costRow(S.config.costs.dev)),
     h("button", { class: "act trade", "data-act": "trade", "data-key": "b-trade", disabled: !main || (g.offer && g.offer.seat === st.you.seat), onclick: openTrade }, "🤝 Trade"),
+    sea && g.scenario?.key !== "pirate_islands" ? h("button", { class: `act move ${S.ui.mode === "move" ? "on" : ""}`, "data-act": "move", "data-key": "b-move", disabled: !main || !moves, title: moves ? "Sail one of your ships somewhere else (once a turn)" : "No ship can move now", onclick: () => setMode("move") }, "⛵ Move ship") : null,
+    g.scenario?.key === "wonders" ? wonderButton(st, main) : null,
     g.phase === "roll" && my
       ? h("button", { class: "act primary-slot roll primary", "data-act": "roll", "data-key": "b-primary", onclick: () => act({ type: "roll" }) }, "🎲 Roll dice")
       : h("button", { class: `act primary-slot end ${main ? "primary" : ""}`, "data-act": "end", "data-key": "b-primary", disabled: !main, onclick: () => act({ type: "end" }) }, "End turn ➜"),
@@ -1271,6 +1555,68 @@ function dock(st) {
     h("div", { class: "hand-row" }, h("div", { class: "hand", "data-key": "hand" }, RES.map((r) => rcard(r, hand[r] || 0))), devs.length ? h("div", { class: "devs", "data-key": "devs" }, devs) : null),
     h("div", { class: "actions", "data-key": "actions" }, actions),
   );
+}
+
+function wonderButton(st, main) {
+  const g = st.game;
+  const me = g.me;
+  const p = g.players[st.you.seat];
+  const mine = p.wonder;
+  const info = mine ? S.config.wonders[mine] : null;
+  if (!mine) {
+    return h("button", { class: "act wonder", "data-act": "wonder", "data-key": "b-wonder", disabled: !main || !me.wonders.length, title: me.wonders.length ? "Claim a wonder" : "Meet a wonder's needs to claim it", onclick: openWonders }, h("span", { class: "act-name" }, "🏛 Wonder"), h("small", { class: "act-sub" }, "claim"));
+  }
+  return h("button", { class: "act wonder build", "data-act": "wonder", "data-key": "b-wonder", disabled: !main || !me.build_wonder, title: `${info.name}: build level ${p.level + 1}`, onclick: () => act({ type: "build_wonder" }) }, h("span", { class: "act-name" }, `🏛 Level ${Math.min(p.level + 1, S.config.wonder_levels)}`), costRow(info.cost));
+}
+
+function openWonders() {
+  const st = S.state;
+  const g = st.game;
+  let close = null;
+  const taken = g.wonders || {};
+  const rows = Object.entries(S.config.wonders).map(([key, w]) => {
+    const owner = taken[key];
+    const ready = g.me.wonders.includes(key);
+    return h(
+      "div",
+      { class: `wonder-row ${ready ? "ready" : ""}` },
+      h("div", { class: "wr-text" }, h("b", {}, w.name), h("small", {}, `Needs ${w.needs}. Each of 4 levels:`), costRow(w.cost)),
+      owner != null ? h("span", { class: `tag c-${colorOf(st, owner)}` }, seatName(st, owner)) : h("button", { class: "btn small primary", disabled: !ready, onclick: () => (close(), act({ type: "claim_wonder", wonder: key })) }, "Claim"),
+    );
+  });
+  close = openDialog(h("div", { class: "modal wonders" }, h("div", { class: "rules-head" }, h("h2", {}, "🏛 Wonders of Catan"), h("button", { class: "icon-btn", title: "Close", onclick: () => close() }, "✕")), h("p", { class: "sub" }, "Claim one wonder (nobody else may build it), then build its four levels. Finish it, or have 10 points and the highest wonder, to win."), rows));
+}
+
+// Gold fields (and beating the pirate fleet): choose resources from the bank.
+function openGold() {
+  const st = S.state;
+  const g = st?.game;
+  const need = g?.me?.gold;
+  if (!need || S.ui.dialog === "gold" || st.status !== "playing") return;
+  S.ui.dialog = "gold";
+  const pickd = Object.fromEntries(RES.map((r) => [r, 0]));
+  const body = h("div", { class: "discard-grid" });
+  const btn = h("button", { class: "btn primary" });
+  let close = null;
+  const draw = () => {
+    const n = total(pickd);
+    morph(body, RES.map((r, i) => h("div", { class: `dg-row r-${r}`, "data-key": r }, rcard(r, (g.me.hand[r] || 0) + pickd[r]), stepper(pickd[r], (v) => ((pickd[r] = v), draw()), { max: Math.min(g.bank[i], pickd[r] + need - n) }))));
+    btn.disabled = n !== need;
+    btn.textContent = n === need ? `Take ${need}` : `Choose ${need - n} more`;
+  };
+  btn.onclick = () => {
+    send({ type: "action", action: { type: "gold", cards: strip(pickd) } });
+    close();
+  };
+  draw();
+  close = openDialog(h("div", { class: "modal discard gold" }, h("h2", {}, "✨ Gold!"), h("p", { class: "sub" }, `Take ${plural(need, "resource")} of your choice from the bank.`), body, h("div", { class: "actions" }, btn)), {
+    dismissable: false,
+    onClose: () => {
+      S.ui.dialog = null;
+      S.ui.closeGold = null;
+    },
+  });
+  S.ui.closeGold = close;
 }
 
 function cardsInline(cards) {
@@ -1444,6 +1790,13 @@ function renderOverlay() {
   const won = me != null && me === r.winner;
   const title = me == null ? `🏆 ${seatName(st, r.winner)} wins!` : won ? "🏆 Victory!" : `${seatName(st, r.winner)} wins`;
   const order = st.seats.map((_, i) => i).sort((a, b) => r.points[b] - r.points[a]);
+  const extra = [
+    ["islands", "Islands", (x) => (x ? `+${x}` : "")],
+    ["tokens", "Tokens", (x) => (x ? `+${x}` : "")],
+    ["cloth", "Cloth", (x) => (x ? `+${x}` : "")],
+    ["wonder", "Wonder", (x) => (x ? `${x}/4` : "")],
+    ["fortress", "Fortress", (x) => (x ? "🏰" : "")],
+  ].filter(([k]) => r.detail.some((d) => d[k]));
   const rows = order.map((i) =>
     h(
       "tr",
@@ -1454,6 +1807,7 @@ function renderOverlay() {
       h("td", {}, r.detail[i].longest ? "+2" : ""),
       h("td", {}, r.detail[i].army ? "+2" : ""),
       h("td", {}, r.detail[i].victory || ""),
+      extra.map(([k, , f]) => h("td", {}, f(r.detail[i][k]))),
       h("td", {}, h("b", {}, r.points[i])),
     ),
   );
@@ -1471,8 +1825,8 @@ function renderOverlay() {
         "div",
         { class: `modal end ${won ? "won" : ""}` },
         h("h2", {}, title),
-        h("p", { class: "sub" }, `${seatName(st, r.winner)} reached ${r.points[r.winner]} points on turn ${g.turn}.`),
-        h("table", { class: "end-table" }, h("thead", {}, h("tr", {}, ["", "Settlements", "Cities", "Road", "Army", "VP cards", "Points"].map((x) => h("th", {}, x)))), h("tbody", {}, rows)),
+        h("p", { class: "sub" }, g.scenario?.key === "wonders" && r.detail[r.winner].wonder >= 4 ? `${seatName(st, r.winner)} finished their wonder on turn ${g.turn}.` : `${seatName(st, r.winner)} reached ${r.points[r.winner]} points on turn ${g.turn}.`),
+        h("table", { class: "end-table" }, h("thead", {}, h("tr", {}, ["", "Settlements", "Cities", "Road", "Army", "VP cards", ...extra.map(([, label]) => label), "Points"].map((x) => h("th", {}, x)))), h("tbody", {}, rows)),
         h("div", { class: "actions" }, actions),
       ),
     ),

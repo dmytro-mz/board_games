@@ -257,19 +257,26 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .spots { position: absolute; inset: 0; pointer-events: none; }
 .spot { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; border: none; padding: 0; background: transparent; cursor: pointer; display: grid; place-items: center; }
 .spot > span { display: block; border-radius: 50%; }
-.spot.settlement, .spot.city { width: 5.2%; height: 5.7%; }
+.board { --ux: 8.6957%; --uy: 9.009%; }
+.spot.settlement, .spot.city { width: calc(var(--ux) * 0.6); height: calc(var(--uy) * 0.63); }
 .spot.settlement > span { width: 62%; height: 62%; background: rgba(255, 245, 200, 0.92); border: 3px solid #7a5a12; animation: beacon 1.1s ease-in-out infinite; }
 .spot.city > span { width: 90%; height: 90%; border: 4px solid #fff2b8; background: rgba(255, 230, 120, 0.25); animation: beacon 1.1s ease-in-out infinite; }
-.spot.road { width: 5.6%; height: 2.6%; transform: translate(-50%, -50%) rotate(var(--rot)); }
+.spot.road, .spot.ship, .spot.harbor, .spot.move { width: calc(var(--ux) * 0.64); height: calc(var(--uy) * 0.29); transform: translate(-50%, -50%) rotate(var(--rot)); }
 .spot.road > span { width: 100%; height: 55%; border-radius: 5px; background: rgba(255, 245, 200, 0.85); border: 2px solid #7a5a12; animation: beacon 1.1s ease-in-out infinite; }
-.spot.hex { width: 13%; height: 14%; }
+.spot.ship > span { width: 100%; height: 55%; border-radius: 9px; background: rgba(200, 235, 255, 0.85); border: 2px solid #1d5a86; animation: beacon 1.1s ease-in-out infinite; }
+.spot.road.both > span { background: linear-gradient(90deg, rgba(255, 245, 200, 0.92) 50%, rgba(200, 235, 255, 0.92) 50%); }
+.spot.harbor > span { width: 70%; height: 90%; border-radius: 50%; background: rgba(255, 250, 235, 0.9); border: 3px solid #6b5333; animation: beacon 1.1s ease-in-out infinite; }
+.spot.move > span { width: 110%; height: 120%; border-radius: 12px; border: 3px dashed #fff2b8; background: rgba(255, 230, 120, 0.15); animation: beacon 1.1s ease-in-out infinite; }
+.spot.chosen > span { animation: none; transform: scale(1.2); box-shadow: 0 0 0 3px var(--accent); }
+.spot.hex { width: calc(var(--ux) * 1.5); height: calc(var(--uy) * 1.55); }
+.spot.hex.sea > span { border-color: rgba(200, 235, 255, 0.95); background: rgba(20, 40, 60, 0.18); }
 .spot.hex > span { width: 72%; height: 72%; border: 4px dashed rgba(255, 250, 230, 0.9); background: rgba(255, 255, 255, 0.12); animation: spin-slow 6s linear infinite; }
 .spot.hex.rob > span { border-color: #ff8f80; background: rgba(255, 80, 60, 0.16); }
 .spot.hex.chosen > span { border-style: solid; background: rgba(255, 80, 60, 0.3); }
 .spot:hover > span { animation-play-state: paused; transform: scale(1.18); }
 @keyframes beacon { 50% { transform: scale(0.78); opacity: 0.65; } }
 @keyframes spin-slow { to { transform: rotate(360deg); } }
-.hot-ring { position: absolute; width: 7.6%; height: 8.3%; border-radius: 50%; transform: translate(-50%, -50%); border: 4px solid #fff3b0; box-shadow: 0 0 18px 6px rgba(255, 230, 120, 0.7); opacity: 0; pointer-events: none; }
+.hot-ring { position: absolute; width: calc(var(--ux) * 0.87); height: calc(var(--uy) * 0.92); border-radius: 50%; transform: translate(-50%, -50%); border: 4px solid #fff3b0; box-shadow: 0 0 18px 6px rgba(255, 230, 120, 0.7); opacity: 0; pointer-events: none; }
 .victims {
   position: absolute; transform: translate(-50%, 0); display: grid; gap: 6px; padding: 8px; border-radius: 14px; background: rgba(10, 25, 40, 0.92);
   border: 2px solid var(--accent); pointer-events: auto; z-index: 3; animation: victims-in 0.2s ease-out; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
@@ -573,3 +580,19 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Seafarers */
+.victims.center { transform: translate(-50%, -50%); }
+.ship.lifted .body { opacity: 0.45; }
+.board-svg .tile { transform-box: fill-box; transform-origin: center; }
+.village.empty { opacity: 0.6; }
+.pc-sea.has { color: var(--accent); }
+.scenario-rules { margin: -4px 0 6px; padding-left: 20px; font-size: 0.82rem; color: var(--muted); display: grid; gap: 2px; }
+.wonder-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); margin-top: 8px; }
+.wonder-row.ready { background: rgba(255, 213, 74, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 213, 74, 0.4); }
+.wr-text { flex: 1; display: grid; gap: 3px; }
+.wr-text small { color: var(--muted); }
+.act.wonder .act-sub { color: var(--muted); font-size: 0.72rem; }
+.scenario-line { padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.scenario-line p { margin: 4px 0; }
+.scenario-line ul { margin: 2px 0 0; padding-left: 20px; font-size: 0.88rem; }

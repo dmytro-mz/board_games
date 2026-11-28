@@ -18,15 +18,16 @@ export function costRow(cost) {
   return h("span", { class: "cost" }, out);
 }
 
-export function showRules(config) {
+export function showRules(config, start = "basics") {
   const tabs = [
     ["basics", "The game"],
     ["turn", "A turn"],
     ["build", "Building"],
     ["cards", "Development cards"],
+    ["sea", "Seafarers"],
     ["table", "At this table"],
   ];
-  let tab = "basics";
+  let tab = start;
   const body = h("div", { class: "rules-body" });
   const nav = h("div", { class: "rules-tabs" });
   const sec = (title, ...children) => h("section", {}, h("h3", {}, title), ...children);
@@ -104,6 +105,7 @@ export function showRules(config) {
             ["Settlement", "settlement", "On a free corner touching your road, at least two sides from every other settlement. 1 point. Up to 5."],
             ["City", "city", "Replaces one of your settlements (it goes back to your supply). 2 points and double production. Up to 4."],
             ["Development card", "dev", "Drawn from the deck. Kept hidden until played."],
+            ["Ship (Seafarers)", "ship", "Sits on a side with sea. It must touch your ship, settlement or city. Up to 15."],
           ].map(([name, key, text]) => h("div", { class: "cost-line" }, h("b", {}, name), costs[key] ? costRow(costs[key]) : null, h("span", {}, text))),
         ),
       ),
@@ -126,6 +128,46 @@ export function showRules(config) {
         ),
       ),
     ],
+    sea: () => [
+      sec("The expansion", p("Turn it on under ", h("b", {}, "Table rules → Expansion"), " and pick a scenario. The sea opens up: islands to settle, gold to find, a pirate to fear. Everything in the base game still holds, with these additions.")),
+      sec(
+        "Ships",
+        h(
+          "ul",
+          {},
+          li("A ship goes on a side with sea on at least one side (the frame counts as sea). It must touch your own ship or your settlement or city: ", h("b", {}, "not a road"), ". A road and a ship can't share a side, and roads only connect to ships through your own town."),
+          li("A ship can't pass a rival's town, and no new ship may be placed on a side of the pirate's hex."),
+          li(h("b", {}, "Moving a ship"), ": once per turn, after rolling, you may move one ship that has an open end (no ship or town of yours there), wasn't built this turn, isn't on a line of ships linking two of your towns and isn't next to the pirate. Put it anywhere a new ship could go."),
+          li("At the start you may place a ship instead of a road next to a settlement on the coast."),
+          li(h("b", {}, "Longest Route"), ": roads and ships count together, but a road and a ship only join at one of your towns."),
+        ),
+      ),
+      sec(
+        "Gold fields and the pirate",
+        h(
+          "ul",
+          {},
+          li(h("b", {}, "Gold fields"), " pay a resource of your choice: 1 per settlement, 2 per city."),
+          li(h("b", {}, "The pirate"), ": on a 7 (or a knight) you move the robber ", h("b", {}, "or"), " the pirate to another sea hex, and steal from a player with a ship on its sides. Road Building builds two roads, two ships, or one of each."),
+        ),
+      ),
+      sec(
+        "Scenarios",
+        h(
+          "div",
+          { class: "dev-list" },
+          (config.scenarios || []).map((sc) => h("div", { class: "scenario-line" }, h("b", {}, `${sc.number}. ${sc.name}`), h("small", {}, ` · ${sc.win} points`), h("p", {}, sc.blurb), sc.rules.length ? h("ul", {}, sc.rules.map((r) => li(r))) : null)),
+        ),
+      ),
+      sec(
+        "The Wonders of Catan",
+        h(
+          "div",
+          { class: "cost-table" },
+          Object.values(config.wonders || {}).map((w) => h("div", { class: "cost-line" }, h("b", {}, w.name), costRow(w.cost), h("span", {}, `Needs ${w.needs}. Four levels, the same cost each.`))),
+        ),
+      ),
+    ],
     table: () => [
       sec(
         "Playing here",
@@ -145,6 +187,7 @@ export function showRules(config) {
           "ul",
           {},
           li(h("b", {}, "Island: "), "the starting set-up for beginners or a variable island."),
+          li(h("b", {}, "Expansion: "), "Seafarers, with a scenario and its fixed or variable set-up."),
           li(h("b", {}, "Turn timer: "), "when time runs out, the autopilot finishes your turn."),
           li(h("b", {}, "Bots: "), "the Homesteader, the Trader and the Governor, from gentle to strong. Bots answer your offers and make their own."),
         ),

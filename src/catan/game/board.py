@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 SQ3 = math.sqrt(3)
 
 RESOURCES = ("wood", "brick", "sheep", "straw", "stone")
 WOOD, BRICK, SHEEP, STRAW, STONE = range(5)
 TERRAINS = ("forest", "hills", "pasture", "fields", "mountains", "desert")
+SEA, GOLD, FOG = "sea", "gold", "fog"  # Seafarers: open sea, gold fields (any resource), a hex still face down
 TERRAIN_RESOURCE = {"forest": WOOD, "hills": BRICK, "pasture": SHEEP, "fields": STRAW, "mountains": STONE}
 TERRAIN_COUNTS = {"forest": 4, "hills": 3, "pasture": 4, "fields": 4, "mountains": 3, "desert": 1}
 NUMBERS = (2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12)
@@ -33,15 +35,12 @@ def pips(number: int) -> int:
 
 
 # ---------------------------------------------------------------------- geometry
-HEXES: tuple[tuple[int, int], ...] = tuple((q, r) for r in range(-2, 3) for q in range(-2, 3) if abs(q + r) <= 2)
-N_HEXES = len(HEXES)  # 19
-HEX_INDEX = {c: i for i, c in enumerate(HEXES)}
-HEX_XY: tuple[tuple[float, float], ...] = tuple((SQ3 * (q + r / 2), 1.5 * r) for q, r in HEXES)
+SIDES = ("ne", "e", "se", "sw", "w", "nw")  # a hex's sides, clockwise from the upper right (corner k to k + 1)
+STEP = {"ne": (1, -1), "e": (2, 0), "se": (1, 1), "sw": (-1, 1), "w": (-2, 0), "nw": (-1, -1)}  # in (dc, r)
 
 
-def _corner(h: int, k: int) -> tuple[float, float]:
-    """Corner k of hex h: 0 top, then clockwise (1 upper right … 5 upper left)."""
-    x, y = HEX_XY[h]
+def _corner_of(x: float, y: float, k: int) -> tuple[float, float]:
+    """Corner k of the hex centred at (x, y): 0 top, then clockwise (1 upper right … 5 upper left)."""
     a = math.radians(60 * k - 90)
     return x + math.cos(a), y + math.sin(a)
 
@@ -50,72 +49,129 @@ def _key(p: tuple[float, float]) -> tuple[int, int]:
     return round(p[1] * 2), round(p[0] / (SQ3 / 2))  # y in half units, x in half hex widths: exact integers
 
 
-def _build() -> tuple:
-    keys: dict[tuple[int, int], tuple[float, float]] = {}
-    for h in range(N_HEXES):
-        for k in range(6):
-            p = _corner(h, k)
-            keys.setdefault(_key(p), p)
-    order = sorted(keys)
-    vindex = {k: i for i, k in enumerate(order)}
-    vxy = tuple(keys[k] for k in order)
-    hex_vertices = tuple(tuple(vindex[_key(_corner(h, k))] for k in range(6)) for h in range(N_HEXES))
-    pairs: set[tuple[int, int]] = set()
-    for vs in hex_vertices:
-        for k in range(6):
-            a, b = vs[k], vs[(k + 1) % 6]
-            pairs.add((min(a, b), max(a, b)))
-    mid = {e: ((vxy[e[0]][0] + vxy[e[1]][0]) / 2, (vxy[e[0]][1] + vxy[e[1]][1]) / 2) for e in pairs}
-    edges = tuple(sorted(pairs, key=lambda e: (round(mid[e][1], 3), round(mid[e][0], 3))))
-    return vxy, hex_vertices, edges
+class Geometry:
+    """Hexes (any set, given as "doubled" cells (dc, r): x = dc * sqrt(3) / 2, y = 1.5 * r), their corners and sides.
+
+    Everything is numbered once, in reading order (top to bottom, then left to right). Sides on the rim of the set
+    belong to one hex only (the other side is the frame)."""
+
+    def __init__(self, cells: tuple[tuple[int, int], ...]) -> None:
+        self.cells = cells
+        self.cell_index = {c: i for i, c in enumerate(cells)}
+        self.n_hexes = len(cells)
+        self.hex_xy = tuple((SQ3 / 2 * dc, 1.5 * r) for dc, r in cells)
+        keys: dict[tuple[int, int], tuple[float, float]] = {}
+        for x, y in self.hex_xy:
+            for k in range(6):
+                p = _corner_of(x, y, k)
+                keys.setdefault(_key(p), p)
+        order = sorted(keys)
+        vindex = {k: i for i, k in enumerate(order)}
+        self.vertex_xy = tuple(keys[k] for k in order)
+        self.n_vertices = len(self.vertex_xy)
+        self.hex_vertices = tuple(tuple(vindex[_key(_corner_of(x, y, k))] for k in range(6)) for x, y in self.hex_xy)
+        pairs: set[tuple[int, int]] = set()
+        for vs in self.hex_vertices:
+            for k in range(6):
+                a, b = vs[k], vs[(k + 1) % 6]
+                pairs.add((min(a, b), max(a, b)))
+        vxy = self.vertex_xy
+        mid = {e: ((vxy[e[0]][0] + vxy[e[1]][0]) / 2, (vxy[e[0]][1] + vxy[e[1]][1]) / 2) for e in pairs}
+        self.edges = tuple(sorted(pairs, key=lambda e: (round(mid[e][1], 3), round(mid[e][0], 3))))
+        self.n_edges = len(self.edges)
+        self.edge_index = {e: i for i, e in enumerate(self.edges)}
+        self.hex_edges = tuple(
+            tuple(self.edge_index[(min(vs[k], vs[(k + 1) % 6]), max(vs[k], vs[(k + 1) % 6]))] for k in range(6))
+            for vs in self.hex_vertices
+        )
+        vh: list[list[int]] = [[] for _ in range(self.n_vertices)]
+        for h, vs in enumerate(self.hex_vertices):
+            for v in vs:
+                vh[v].append(h)
+        self.vertex_hexes = tuple(tuple(x) for x in vh)
+        ve: list[list[int]] = [[] for _ in range(self.n_vertices)]
+        for i, (a, b) in enumerate(self.edges):
+            ve[a].append(i)
+            ve[b].append(i)
+        self.vertex_edges = tuple(tuple(x) for x in ve)
+        self.vertex_neighbors = tuple(
+            tuple(self.edges[e][1] if self.edges[e][0] == v else self.edges[e][0] for e in self.vertex_edges[v])
+            for v in range(self.n_vertices)
+        )
+        eh: list[list[int]] = [[] for _ in range(self.n_edges)]
+        for h, es in enumerate(self.hex_edges):
+            for e in es:
+                eh[e].append(h)
+        self.edge_hexes = tuple(tuple(x) for x in eh)
+        self.hex_neighbors = tuple(
+            tuple(
+                self.cell_index[(dc + ddc, r + dr)]
+                for ddc, dr in (STEP[k] for k in ("e", "ne", "nw", "w", "sw", "se"))
+                if (dc + ddc, r + dr) in self.cell_index
+            )
+            for dc, r in cells
+        )
+        self.coast = self._coast()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Geometry) and other.cells == self.cells
+
+    def __hash__(self) -> int:
+        return hash(self.cells)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Geometry:
+        return self  # never changes
+
+    def side(self, h: int, side: str) -> int:
+        """The edge on that side of hex h ("ne", "e", … "nw")."""
+        return self.hex_edges[h][SIDES.index(side)]
+
+    def edge_between(self, a: int, b: int) -> int:
+        return self.edge_index[(min(a, b), max(a, b))]
+
+    def _coast(self) -> tuple[int, ...]:
+        """The rim: sides that belong to one hex only, clockwise from the top."""
+        cx = sum(x for x, _ in self.hex_xy) / self.n_hexes
+        cy = sum(y for _, y in self.hex_xy) / self.n_hexes
+        rim = [e for e in range(self.n_edges) if len(self.edge_hexes[e]) == 1]
+
+        def angle(e: int) -> float:
+            a, b = self.edges[e]
+            x = (self.vertex_xy[a][0] + self.vertex_xy[b][0]) / 2 - cx
+            y = (self.vertex_xy[a][1] + self.vertex_xy[b][1]) / 2 - cy
+            return (math.degrees(math.atan2(x, -y)) + 360 - 1e-6) % 360  # 0 = straight up, growing clockwise
+
+        return tuple(sorted(rim, key=angle))
+
+    def public(self) -> dict[str, object]:
+        """The geometry the client draws."""
+        return {
+            "hexes": [[round(x, 4), round(y, 4)] for x, y in self.hex_xy],
+            "vertices": [[round(x, 4), round(y, 4)] for x, y in self.vertex_xy],
+            "edges": [list(e) for e in self.edges],
+            "hex_vertices": [list(vs) for vs in self.hex_vertices],
+            "coast": list(self.coast),
+        }
 
 
-VERTEX_XY, HEX_VERTICES, EDGES = _build()
-N_VERTICES = len(VERTEX_XY)  # 54
-N_EDGES = len(EDGES)  # 72
-EDGE_INDEX = {e: i for i, e in enumerate(EDGES)}
-
-VERTEX_HEXES: tuple[tuple[int, ...], ...] = tuple(
-    tuple(h for h in range(N_HEXES) if v in HEX_VERTICES[h]) for v in range(N_VERTICES)
-)
-VERTEX_EDGES: tuple[tuple[int, ...], ...] = tuple(
-    tuple(i for i, e in enumerate(EDGES) if v in e) for v in range(N_VERTICES)
-)
-VERTEX_NEIGHBORS: tuple[tuple[int, ...], ...] = tuple(
-    tuple(EDGES[e][1] if EDGES[e][0] == v else EDGES[e][0] for e in VERTEX_EDGES[v]) for v in range(N_VERTICES)
-)
-HEX_EDGES: tuple[tuple[int, ...], ...] = tuple(
-    tuple(EDGE_INDEX[(min(vs[k], vs[(k + 1) % 6]), max(vs[k], vs[(k + 1) % 6]))] for k in range(6))
-    for vs in HEX_VERTICES
-)
-HEX_NEIGHBORS: tuple[tuple[int, ...], ...] = tuple(
-    tuple(
-        HEX_INDEX[(q + dq, r + dr)]
-        for dq, dr in ((1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1))
-        if (q + dq, r + dr) in HEX_INDEX
-    )
-    for q, r in HEXES
-)
-
-
-def _coast() -> tuple[int, ...]:
-    """The 30 sides on the shore (they belong to one hex only), clockwise from the top."""
-    count: dict[int, int] = {}
-    for es in HEX_EDGES:
-        for e in es:
-            count[e] = count.get(e, 0) + 1
-    coast = [e for e, n in count.items() if n == 1]
-
-    def angle(e: int) -> float:
-        a, b = EDGES[e]
-        x = (VERTEX_XY[a][0] + VERTEX_XY[b][0]) / 2
-        y = (VERTEX_XY[a][1] + VERTEX_XY[b][1]) / 2
-        return (math.degrees(math.atan2(x, -y)) + 360 - 1e-6) % 360  # 0 = straight up, growing clockwise
-
-    return tuple(sorted(coast, key=angle))
-
-
-COAST = _coast()
+# The base island: 19 hexes with |q|, |r|, |q + r| <= 2 (axial), i.e. dc = 2q + r.
+HEXES: tuple[tuple[int, int], ...] = tuple((q, r) for r in range(-2, 3) for q in range(-2, 3) if abs(q + r) <= 2)
+BASE_GEO = Geometry(tuple((2 * q + r, r) for q, r in HEXES))
+N_HEXES = BASE_GEO.n_hexes  # 19
+HEX_INDEX = {c: i for i, c in enumerate(HEXES)}
+HEX_XY = BASE_GEO.hex_xy
+VERTEX_XY = BASE_GEO.vertex_xy
+HEX_VERTICES = BASE_GEO.hex_vertices
+EDGES = BASE_GEO.edges
+N_VERTICES = BASE_GEO.n_vertices  # 54
+N_EDGES = BASE_GEO.n_edges  # 72
+EDGE_INDEX = BASE_GEO.edge_index
+VERTEX_HEXES = BASE_GEO.vertex_hexes
+VERTEX_EDGES = BASE_GEO.vertex_edges
+VERTEX_NEIGHBORS = BASE_GEO.vertex_neighbors
+HEX_EDGES = BASE_GEO.hex_edges
+HEX_NEIGHBORS = BASE_GEO.hex_neighbors
+COAST = BASE_GEO.coast  # 30 sides
 # Nine harbour berths spread around the shore (3, 3, 4 coast sides apart, three times round).
 HARBOR_EDGES: tuple[int, ...] = tuple(COAST[i] for i in (1, 4, 7, 11, 14, 17, 21, 24, 27))
 
@@ -127,36 +183,53 @@ def edge_between(a: int, b: int) -> int:
 # ---------------------------------------------------------------------- layouts
 @dataclass(frozen=True)
 class Layout:
-    """One island: what lies where. `start` (beginner set-up only): per colour, ((town, road), (town, road)); the
-    second town pays out its neighbouring terrain at the start."""
+    """One island (or archipelago): what lies where at the start. `start` (beginner set-up only): per colour,
+    ((town, road), (town, road)); the second town pays out its neighbouring terrain at the start.
+
+    Seafarers maps also carry sea, gold fields and fog (hexes still face down), the pirate, islands (`region`: an id
+    per land hex, -1 elsewhere) and the scenario's own pieces in `extra` (see `catan.game.scenarios`)."""
 
     key: str
     terrain: tuple[str, ...]  # per hex
-    number: tuple[int, ...]  # per hex, 0 on the desert
+    number: tuple[int, ...]  # per hex, 0 where there is no number
     harbors: tuple[tuple[int, str], ...]  # (edge, kind)
     start: tuple[tuple[tuple[int, int], tuple[int, int]], ...] | None = None
+    geo: Geometry = BASE_GEO
+    robber: int | None = -1  # -1: the (first) desert; None: off the board (on the frame)
+    pirate: int | None = None  # None: on the frame (or no pirate)
+    region: tuple[int, ...] = ()
+    fog: tuple[tuple[str, ...], tuple[int, ...]] = ((), ())  # the face-down hexes and numbers (shuffled by the game)
+    extra: dict[str, Any] = field(default_factory=dict)
 
     @property
     def desert(self) -> int:
         return self.terrain.index("desert")
 
+    @property
+    def robber_start(self) -> int | None:
+        return self.desert if self.robber == -1 else self.robber
+
     def resource(self, h: int) -> int | None:
         return TERRAIN_RESOURCE.get(self.terrain[h])
 
     def vertex_harbor(self) -> tuple[str | None, ...]:
-        out: list[str | None] = [None] * N_VERTICES
+        out: list[str | None] = [None] * self.geo.n_vertices
         for e, kind in self.harbors:
-            for v in EDGES[e]:
+            for v in self.geo.edges[e]:
                 out[v] = kind
         return tuple(out)
 
     def public(self) -> dict[str, object]:
-        return {
+        out: dict[str, object] = {
             "key": self.key,
             "terrain": list(self.terrain),
             "number": list(self.number),
             "harbors": [[e, k] for e, k in self.harbors],
         }
+        if self.geo != BASE_GEO:
+            out["cells"] = [list(c) for c in self.geo.cells]  # the client rebuilds the geometry from these
+            out["markers"] = {k: self.extra[k] for k in ("wall", "bridge", "x") if k in self.extra}
+        return out
 
 
 def red_numbers_touch(terrain: tuple[str, ...] | list[str], number: tuple[int, ...] | list[int]) -> bool:
@@ -226,11 +299,5 @@ def layout_for(choice: str, rng: random.Random) -> Layout:
 
 
 def public_board() -> dict[str, object]:
-    """The fixed geometry the client draws (served once with the config)."""
-    return {
-        "hexes": [[round(x, 4), round(y, 4)] for x, y in HEX_XY],
-        "vertices": [[round(x, 4), round(y, 4)] for x, y in VERTEX_XY],
-        "edges": [list(e) for e in EDGES],
-        "hex_vertices": [list(vs) for vs in HEX_VERTICES],
-        "coast": list(COAST),
-    }
+    """The base island's geometry (the client draws Seafarers maps from the geometry sent with the game)."""
+    return BASE_GEO.public()

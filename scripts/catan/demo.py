@@ -2,7 +2,7 @@
 
 uv run python scripts/catan/demo.py [--stage lobby|setup|play|robber|offer|over] [--layout beginner|variable]
                                      [--turns 24] [--players 4] [--size 1440x900] [--out shots/catan/game.png]
-                                     [--serve] [--spectator]
+                                     [--scenario new_shores[:variable]] [--serve] [--spectator]
 """
 
 from __future__ import annotations
@@ -27,13 +27,19 @@ PORT = 8768
 BOTS = ("governor", "trader", "homesteader")
 
 
-def prepare(stage: str = "play", turns: int = 24, seed: int = 3, layout: str = "beginner", players: int = 4) -> Room:
+def prepare(
+    stage: str = "play", turns: int = 24, seed: int = 3, layout: str = "beginner", players: int = 4, scenario: str = ""
+) -> Room:
     """A room with one human ("Dima", token TOKEN, seat 0) and bots, fast-forwarded to `stage`."""
     room = Room("DEMO", delay_scale=0.0, seed=seed)
     me = room.join(TOKEN, "Dima")
     for key in BOTS[: players - 1]:
         room.handle(me.id, {"type": "add_bot", "bot": key})
     room.handle(me.id, {"type": "settings", "changes": {"layout": "variable" if stage == "setup" else layout}})
+    if scenario:
+        key, _, mode = scenario.partition(":")
+        changes = {"expansion": "seafarers", "scenario": key, "setup": mode or "fixed"}
+        room.handle(me.id, {"type": "settings", "changes": changes})
     if stage == "lobby":
         return room
     room.handle(me.id, {"type": "start"})
@@ -99,7 +105,7 @@ async def serving(app: Starlette, room: Room, port: int = PORT) -> AsyncIterator
 
 
 async def run(args: argparse.Namespace) -> None:
-    room = prepare(args.stage, args.turns, args.seed, args.layout, args.players)
+    room = prepare(args.stage, args.turns, args.seed, args.layout, args.players, args.scenario)
     if args.stage != "lobby":
         room.close()  # no bots moving while we take the picture
     app = game_app("catan")
@@ -120,6 +126,7 @@ def main() -> None:
     ap.add_argument("--turns", type=int, default=24)
     ap.add_argument("--stage", default="play", choices=["play", "setup", "robber", "offer", "over", "lobby"])
     ap.add_argument("--layout", default="beginner")
+    ap.add_argument("--scenario", default="", help="a Seafarers scenario, e.g. new_shores or wonders:variable")
     ap.add_argument("--players", type=int, default=4)
     ap.add_argument("--size", default="1440x900")
     ap.add_argument("--out", default="shots/catan/game.png")
