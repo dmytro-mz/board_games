@@ -26,7 +26,9 @@ from catan.game.engine import (
     Game,
     IllegalMove,
     Phase,
+    wonder_cost,
 )
+from catan.game.scenarios import SCENARIO_KEYS, SCENARIOS, WONDER_INFO, WONDER_LEVELS
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,15 @@ TURN_TIMERS = (0, 60, 90, 120, 180)
 PLAYER_COLORS = ("red", "blue", "orange", "white")
 OFFER_WAIT = 9.0  # seconds a bot's offer stays open for humans to answer
 ICON = {"wood": "🌲", "brick": "🧱", "sheep": "🐑", "straw": "🌾", "stone": "🪨"}
+TERRAIN_NAME = {
+    "forest": "a forest",
+    "hills": "hills",
+    "pasture": "a pasture",
+    "fields": "fields",
+    "mountains": "mountains",
+    "desert": "a desert",
+    "gold": "a gold field",
+}
 DEV_NAMES = {
     "knight": "Knight",
     "victory": "Victory Point",
@@ -56,11 +67,18 @@ LAYOUT_INFO = {
 }
 
 
+EXPANSIONS = ("none", "seafarers")
+SETUPS = ("fixed", "variable")
+
+
 @dataclass
 class Settings:
     layout: str = "variable"
     turn_timer: int = 0  # seconds per human decision, 0 = off
     bot_speed: str = "normal"
+    expansion: str = "none"  # "seafarers": play one of its scenarios instead of the base island
+    scenario: str = "new_shores"
+    setup: str = "fixed"  # a scenario's printed map, or its variable set-up
 
     def update(self, changes: dict[str, Any]) -> None:
         """All or nothing: an invalid entry leaves every setting unchanged."""
@@ -72,6 +90,12 @@ class Settings:
                 trial.turn_timer = int(value)
             elif key == "bot_speed" and value in BOT_SPEEDS:
                 trial.bot_speed = str(value)
+            elif key == "expansion" and value in EXPANSIONS:
+                trial.expansion = str(value)
+            elif key == "scenario" and value in SCENARIO_KEYS:
+                trial.scenario = str(value)
+            elif key == "setup" and value in SETUPS:
+                trial.setup = str(value)
             else:
                 raise RoomError(f"invalid setting {key}={value!r}")
         self.__dict__.update(trial.__dict__)
@@ -240,21 +264,32 @@ class Room(Table):
         for seat in self.seats:
             seat.agent = REGISTRY[seat.bot].make(self.rng.randrange(2**31)) if seat.bot else None
             seat.autoplay = False
-        self.game = Game(n, self.settings.layout, seed=self.rng.randrange(2**63))
+        sc = self.scenario
+        seed = self.rng.randrange(2**63)
+        if sc is None:
+            self.game = Game(n, self.settings.layout, seed=seed)
+            where = f"a {LAYOUT_INFO[self.settings.layout]['name'].lower()} island"
+        else:
+            variable = self.settings.setup == "variable" and sc.variant is not None
+            self.game = Game(n, seed=seed, scenario=sc.key, variable=variable)
+            where = f"Seafarers · {sc.name}{' (variable set-up)' if variable else ''}"
         self.game_no += 1
         self.status = "playing"
         self._timed_out = set()
         self.last = None
-        log.info("table %s: game %d started (%s) with %s", self.id, self.game_no, self.settings.layout, self._lineup())
-        self._say(
-            f"⛵ Game {self.game_no} on a {LAYOUT_INFO[self.settings.layout]['name'].lower()} island: {self._lineup()}"
-        )
-        if self.game.phase == Phase.ROLL:
-            self._say(
-                f"Everyone's first settlements stand. {self.seats[0].name} rolls first. {WIN_POINTS} points win.", 0
-            )
+        log.info("table %s: game %d started (%s) with %s", self.id, self.game_no, where, self._lineup())
+        self._say(f"⛵ Game {self.game_no}, {where}: {self._lineup()}")
+        win = self.win_points
+        if sc is not None and sc.key == "pirate_islands":
+            goal = f"Take your pirate fortress and reach {win} points to win."
+        elif sc is not None and sc.key == "wonders":
+            goal = f"Finish your wonder, or reach {win} points with the highest wonder, to win."
         else:
-            self._say(f"Place your first settlement and road. {self.seats[0].name} begins. {WIN_POINTS} points win.", 0)
+            goal = f"{win} points win."
+        if self.game.phase == Phase.ROLL:
+            self._say(f"Everyone's first settlements stand. {self.seats[0].name} rolls first. {goal}", 0)
+        else:
+            self._say(f"Place your first settlement and road. {self.seats[0].name} begins. {goal}", 0)
         self._emit({"kind": "game_start"})
 
     def _to_lobby(self) -> None:
@@ -275,6 +310,17 @@ class Room(Table):
         if self.game is None or self.status != "playing":
             raise RoomError("No game in progress")
         return self.game
+
+    @property
+    def scenario(self) -> Any:
+        """The Seafarers scenario chosen in the lobby (None: the base game)."""
+        return SCENARIOS[self.settings.scenario] if self.settings.expansion == "seafarers" else None
+
+    @property
+    def win_points(self) -> int:
+        game = self.game
+        rules = game.rules if game is not None and self.status != "lobby" else self.scenario
+        return rules.win if rules is not None else WIN_POINTS
 
     def _is_auto(self, seat: int) -> bool:
         s = self.seats[seat]
@@ -325,12 +371,69 @@ class Room(Table):
             case "roll":
                 self._say(f"🎲 {name} rolls {ev['total']} ({ev['dice'][0]} + {ev['dice'][1]})", seat)
             case "produce":
-                if not ev["gains"]:
+                if not ev["gains"] and not ev.get("gold") and not ev.get("cloth"):
                     self._say("Nobody collects anything")
                 for s, cards in ev["gains"].items():
                     self._say(f"{self._name(int(s))} collects {_cards_text(cards)}", int(s))
+                for s, n in ev.get("cloth", {}).items():
+                    self._say(f"🧵 {self._name(int(s))} gets {n} cloth", int(s))
                 if ev["short"]:
                     self._say(f"The bank ran short of {', '.join(ev['short'])}")
+            case "must_gold":
+                who = ", ".join(f"{self._name(int(s))} ({n})" for s, n in ev["seats"].items())
+                self._say(f"✨ Gold! Free choice of resources for {who}")
+            case "gold":
+                self._say(f"✨ {name} takes {_cards_text(ev['cards'])}", seat)
+            case "pirate":
+                if ev["hex"] is None:
+                    self._say("🏴‍☠️ Every fortress has fallen: the pirate fleet sails away")
+                else:
+                    self._say(f"🏴‍☠️ {name} moves the pirate", seat)
+            case "move_ship":
+                self._say(f"⛵ {name} moves a ship", seat)
+            case "discover":
+                what = "open sea" if ev["terrain"] == "sea" else TERRAIN_NAME.get(ev["terrain"], ev["terrain"])
+                got = f" and takes {_cards_text(ev['income'])}" if ev.get("income") else ""
+                self._say(f"🌫 {name} sails into the fog and finds {what}{got}", seat)
+            case "bonus":
+                self._say(f"🏝 {name} settles a new island: +{ev['points']}", seat)
+            case "token":
+                text = {"vp": "a victory point token (+1)", "dev": "a development card", "harbor": "a harbour"}
+                self._say(f"🎁 {name}'s ship picks up {text[ev['what']]}", seat)
+            case "harbor":
+                kind = "3:1" if ev["harbor"] == "any" else f"2:1 {ICON[ev['harbor']]}"
+                self._say(f"⚓ {name} builds a {kind} harbour", seat)
+            case "village":
+                extra = " and takes 1 cloth" if ev["cloth"] else ""
+                self._say(f"🧵 {name} opens trade with a village{extra}", seat)
+            case "fleet":
+                n = ev["strength"]
+                self._say(f"🏴‍☠️ The pirate fleet sails {n} hex{'es' * (n != 1)} on (strength {n})")
+                for a in ev["attacks"]:
+                    who = self._name(a["seat"])
+                    if a["result"] == "lost":
+                        self._say(f"🏴‍☠️ The pirates raid {who}: {_cards_text(a['cards'])} lost", a["seat"])
+                    elif a["result"] == "won":
+                        self._say(f"⚓ {who}'s {a['warships']} warships drive the pirates off", a["seat"])
+                    else:
+                        self._say(f"⚓ {who} holds the pirates off", a["seat"])
+            case "warship":
+                self._say(f"⚔️ {name} arms a warship", seat)
+            case "fortress":
+                if ev["result"] == "won":
+                    if ev.get("captured"):
+                        self._say(f"🏰 {name} storms the pirate fortress and takes it!", seat)
+                    else:
+                        self._say(f"🏰 {name} wins at the fortress (die {ev['die']}): {ev['lairs']} lairs left", seat)
+                else:
+                    n = len(ev["removed"])
+                    self._say(f"🏰 {name} is beaten back (die {ev['die']}) and loses {n} ship{'s' * (n != 1)}", seat)
+            case "wonder":
+                info = WONDER_INFO[ev["wonder"]]
+                if ev["level"] == 0:
+                    self._say(f"🏛 {name} claims the {info['name']}", seat)
+                else:
+                    self._say(f"🏛 {name} builds level {ev['level']} of the {info['name']}", seat)
             case "must_discard":
                 who = ", ".join(f"{self._name(int(s))} ({n})" for s, n in ev["seats"].items())
                 self._say(f"🦹 A seven! Hands over seven cards discard half: {who}")
@@ -341,7 +444,7 @@ class Room(Table):
             case "steal":
                 self._say(f"{name} steals a card from {self._name(ev['victim'])}", seat)
             case "build":
-                what = {"road": "a road", "settlement": "a settlement", "city": "a city"}[ev["piece"]]
+                what = {"road": "a road", "settlement": "a settlement", "city": "a city", "ship": "a ship"}[ev["piece"]]
                 extra = f" and collects {_cards_text(ev['income'])}" if ev.get("income") else ""
                 self._say(f"🔨 {name} builds {what}{extra}", seat)
             case "longest":
@@ -383,7 +486,13 @@ class Room(Table):
         res = game.result
         scores = ", ".join(f"{s.name} {p}" for s, p in zip(self.seats, res.points, strict=True))
         log.info("table %s: game %d won by %s (%s)", self.id, self.game_no, self._name(res.winner), scores)
-        self._say(f"🏆 {self._name(res.winner)} reaches {res.points[res.winner]} points and wins! {scores}", res.winner)
+        game_key = game.key
+        if game_key == "wonders" and game.wonder_level[res.winner] >= WONDER_LEVELS:
+            self._say(f"🏆 {self._name(res.winner)} finishes their wonder and wins! {scores}", res.winner)
+        else:
+            self._say(
+                f"🏆 {self._name(res.winner)} reaches {res.points[res.winner]} points and wins! {scores}", res.winner
+            )
 
     # ------------------------------------------------------------------ automation
     def _delay(self, base: float) -> float:
@@ -409,8 +518,8 @@ class Room(Table):
         game = self.game
         now = time.monotonic()
         key = (self.game_no, game.moves)
-        if game.phase == Phase.DISCARD:
-            for seat in sorted(game.discards):
+        if game.phase in (Phase.DISCARD, Phase.GOLD):
+            for seat in game.waiting_on():
                 if self._is_auto(seat):
                     return self._wait(("discard", *key, seat), self._delay(0.9)), lambda s=seat: self._auto_step(s)
         elif game.offer is not None and game.phase == Phase.MAIN:
@@ -431,6 +540,7 @@ class Room(Table):
                 Phase.ROLL: 0.9,
                 Phase.ROBBER: 1.2,
                 Phase.ROAD_BUILDING: 0.8,
+                Phase.HARBOR: 0.9,
             }.get(game.phase, 0.9)
             return self._wait(("move", *key), self._delay(base)), lambda s=game.current: self._auto_step(s)
         if self._deadline is not None:
@@ -471,8 +581,9 @@ class Room(Table):
         if not timer or not waits or game is None:
             self._deadline = None
             return
-        group = game.phase.value if game.phase in (Phase.ROLL, Phase.DISCARD) else "act"
-        key = (self.game_no, game.turn, game.setup_step, group, tuple(waits) if group == "discard" else waits[0])
+        group = game.phase.value if game.phase in (Phase.ROLL, Phase.DISCARD, Phase.GOLD) else "act"
+        many = group in ("discard", "gold")
+        key = (self.game_no, game.turn, game.setup_step, group, tuple(waits) if many else waits[0])
         if self._deadline is None or self._deadline[0] != key:
             self._deadline = (key, time.monotonic() + timer)
 
@@ -526,7 +637,7 @@ class Room(Table):
     def _filter_event(self, ev: Event, you: int | None) -> Event:
         if self.status == "game_over":
             return ev
-        if ev["kind"] == "buy" and ev["seat"] != you:
+        if ev["kind"] in ("buy", "token") and ev["seat"] != you and "card" in ev:
             return {**ev, "card": None}
         if ev["kind"] == "steal" and you not in (ev["seat"], ev["victim"]):
             return {**ev, "resource": None}
@@ -550,6 +661,19 @@ class Room(Table):
                     "road": game.lengths[s],
                 }
             )
+            if game.sea:
+                players[-1].update(
+                    {
+                        "islands": game.rules.bonus * len(game.claimed[s]) if game.rules else 0,
+                        "tokens": game.vp_tokens[s],
+                        "cloth": game.cloth[s],
+                        "warships": sum(1 for e in game.warships if game.ships.get(e) == s),
+                        "wonder": game.wonder_of[s],
+                        "level": game.wonder_level[s],
+                        "captured": game.captured[s],
+                        "held": list(game.held[s]),
+                    }
+                )
         state: dict[str, Any] = {
             "layout": game.layout.public(),
             "phase": game.phase.value,
@@ -572,14 +696,41 @@ class Room(Table):
             "free_roads": game.free_roads,
             "setup_vertex": game.setup_vertex,
             "last": self.last,
+            "win": self.win_points,
             "me": self._my_state(game, you) if you is not None else None,
             "result": self._result(game) if over else None,
             "time_left": None,
         }
+        if game.sea:
+            state.update(self._sea_state(game))
         if self._deadline is not None:
             state["time_left"] = round(max(0.0, self._deadline[1] - time.monotonic()), 2)
             state["time_total"] = self.settings.turn_timer
         return state
+
+    def _sea_state(self, game: Game) -> dict[str, Any]:
+        """What Seafarers adds to the table: the current terrain (fog lifts), ships, the pirate and the scenario's
+        own pieces."""
+        sc = game.rules
+        assert sc is not None
+        return {
+            "scenario": {"key": sc.key, "name": sc.name, "win": sc.win},
+            "terrain": list(game.terrain),
+            "number": list(game.number),
+            "harbors": [[e, k] for e, k in sorted(game.harbors.items())],
+            "ships": [[e, s, e in game.warships] for e, s in sorted(game.ships.items())],
+            "pirate": game.pirate,
+            "fog_left": len(game.fog_stack),
+            "tokens": [[e, *t] for e, t in sorted(game.tokens.items())],
+            "villages": [list(v) for v in game.villages],
+            "trade": [sorted(t) for t in game.trade],
+            "cloth_supply": game.cloth_supply,
+            "fortress": {str(s): f for s, f in game.fortress.items()},
+            "beachhead": game.beachhead,
+            "path": game.path,
+            "wonders": game.wonders,
+            "gold": {str(s): game.gold_due(s) for s in game.gold},
+        }
 
     def _my_state(self, game: Game, seat: int) -> dict[str, Any]:
         p = game.players[seat]
@@ -598,6 +749,13 @@ class Room(Table):
             "cities": [],
             "robber": {},
             "playable": [],
+            "ships": [],
+            "moves": {},
+            "gold": game.gold_due(seat) if acting and seat in game.gold else 0,
+            "harbors": [],
+            "steal": [],
+            "wonders": [],
+            "build_wonder": False,
         }
         if not my_turn:
             return me
@@ -606,16 +764,39 @@ class Room(Table):
             me["settlements"] = game.settlement_spots(seat, setup=True)
         elif ph == Phase.SETUP_ROAD:
             me["roads"] = game.road_spots(seat, game.setup_vertex)
+            if game.sea and game.key != "pirate_islands":
+                me["ships"] = game.ship_spots(seat, game.setup_vertex)
         elif ph == Phase.ROBBER:
-            me["robber"] = {str(h): v for h, v in game.robber_targets(seat).items()}
+            if game.key == "pirate_islands":
+                me["steal"] = game.steal_targets(seat)
+            else:
+                me["robber"] = {str(h): v for h, v in game.robber_targets(seat).items()}
+        elif ph == Phase.HARBOR:
+            me["harbors"] = game.harbor_spots(seat)
         elif ph in (Phase.MAIN, Phase.ROAD_BUILDING):
             if p.pieces["road"]:
                 me["roads"] = game.road_spots(seat)
+            if p.pieces.get("ship"):
+                me["ships"] = game.ship_spots(seat)
             if ph == Phase.MAIN:
                 if p.pieces["settlement"]:
                     me["settlements"] = game.settlement_spots(seat)
                 if p.pieces["city"]:
                     me["cities"] = game.city_spots(seat)
+                me["moves"] = {str(e): game.ship_targets(seat, e) for e in game.movable_ships(seat)}
+                me["moves"] = {k: v for k, v in me["moves"].items() if v}
+                if game.key == "wonders":
+                    pts = game.points(seat)
+                    if game.wonder_of[seat] is None:
+                        me["wonders"] = [
+                            k for k in WONDER_INFO if k not in game.wonders and game.wonder_ready(seat, k, pts)
+                        ]
+                    else:
+                        key = game.wonder_of[seat]
+                        hand = p.hand
+                        me["build_wonder"] = game.wonder_level[seat] < WONDER_LEVELS and all(
+                            h >= c for h, c in zip(hand, wonder_cost(key), strict=True)
+                        )
         if ph in (Phase.ROLL, Phase.MAIN):
             me["playable"] = sorted({k for k in DEV_COUNTS if game.can_play_dev(seat, k)})
         return me
@@ -635,6 +816,20 @@ def catalogue() -> dict[str, Any]:
     return {
         "bots": bots_public(),
         "board": public_board(),
+        "scenarios": [
+            {
+                "key": sc.key,
+                "number": sc.number,
+                "name": sc.name,
+                "blurb": sc.blurb,
+                "win": sc.win,
+                "rules": list(sc.rules),
+                "variable": sc.variant is not None,
+            }
+            for sc in SCENARIOS.values()
+        ],
+        "wonders": WONDER_INFO,
+        "wonder_levels": WONDER_LEVELS,
         "layouts": [{"key": k, **LAYOUT_INFO[k]} for k in LAYOUT_CHOICES],
         "resources": list(RESOURCES),
         "costs": {k: dict(zip(RESOURCES, v, strict=True)) for k, v in COSTS.items()},

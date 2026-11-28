@@ -31,7 +31,9 @@ def eval_cmd(
         "governor,trader,homesteader,random"
     ),
     games: Annotated[int, typer.Option("-n", help="Games per layout")] = 200,
-    layouts: Annotated[str, typer.Option("-l", help="beginner, variable or both")] = "beginner,variable",
+    layouts: Annotated[
+        str, typer.Option("-l", help="beginner, variable and/or Seafarers scenarios (new_shores[:variable], …)")
+    ] = "beginner,variable",
     workers: int = 8,
 ) -> None:
     """Bot tables with rotating seats: win share and average points per bot, game length."""

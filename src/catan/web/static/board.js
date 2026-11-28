@@ -5,13 +5,65 @@
 
 import { s } from "/static/shared/dom.js";
 
-export const VB = { x: -5.75, y: -5.85, w: 11.5, h: 11.1 };
-let B = null; // {hexes, vertices, edges, hex_vertices, coast}
+const BASE_VB = { x: -5.75, y: -5.85, w: 11.5, h: 11.1 };
+export const VB = { ...BASE_VB };
+let B = null; // {hexes, vertices, edges, hex_vertices, coast, edge_hexes, sea}
 
+// The base island's geometry comes from the server; a Seafarers map is rebuilt here from its cells (dc, r), numbered
+// exactly as the server numbers it (corners and sides in reading order).
 export function setBoard(board) {
-  B = board;
+  B = board.cells ? buildGeometry(board.cells) : { ...board, sea: false };
+  if (!B.edge_hexes) B.edge_hexes = edgeHexes(B);
+  if (!B.sea) Object.assign(VB, BASE_VB);
+  else {
+    const xs = B.vertices.map((v) => v[0]);
+    const ys = B.vertices.map((v) => v[1]);
+    const pad = 0.85;
+    const top = 1.15; // room for the prompt over the frame
+    Object.assign(VB, { x: Math.min(...xs) - pad, y: Math.min(...ys) - top, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + top + pad });
+  }
 }
 export const board = () => B;
+
+const R3 = Math.sqrt(3) / 2;
+const CORNER_DX = [0, 1, 1, 0, -1, -1]; // in half hex widths
+const CORNER_DY = [-2, -1, 1, 2, 1, -1]; // in half units
+function buildGeometry(cells) {
+  const keys = new Map();
+  const cornerKeys = cells.map(([dc, r]) => CORNER_DX.map((dx, k) => [3 * r + CORNER_DY[k], dc + dx]));
+  for (const ks of cornerKeys) for (const [ky, kx] of ks) keys.set(`${ky},${kx}`, [ky, kx]);
+  const order = [...keys.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const index = new Map(order.map(([ky, kx], i) => [`${ky},${kx}`, i]));
+  const vertices = order.map(([ky, kx]) => [kx * R3, ky / 2]);
+  const hex_vertices = cornerKeys.map((ks) => ks.map(([ky, kx]) => index.get(`${ky},${kx}`)));
+  const pairs = new Map();
+  for (const vs of hex_vertices)
+    for (let k = 0; k < 6; k++) {
+      const a = Math.min(vs[k], vs[(k + 1) % 6]);
+      const b = Math.max(vs[k], vs[(k + 1) % 6]);
+      pairs.set(`${a},${b}`, [a, b]);
+    }
+  const mid = ([a, b]) => [order[a][0] + order[b][0], order[a][1] + order[b][1]];
+  const edges = [...pairs.values()].sort((p, q) => mid(p)[0] - mid(q)[0] || mid(p)[1] - mid(q)[1]);
+  const hexes = cells.map(([dc, r]) => [dc * R3, 1.5 * r]);
+  const g = { hexes, vertices, edges, hex_vertices, sea: true };
+  g.edge_hexes = edgeHexes(g);
+  g.coast = edges.map((_, i) => i).filter((i) => g.edge_hexes[i].length === 1);
+  return g;
+}
+
+function edgeHexes(g) {
+  const at = new Map(g.edges.map(([a, b], i) => [`${a},${b}`, i]));
+  const out = g.edges.map(() => []);
+  g.hex_vertices.forEach((vs, hx) => {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.min(vs[k], vs[(k + 1) % 6]);
+      const b = Math.max(vs[k], vs[(k + 1) % 6]);
+      out[at.get(`${a},${b}`)].push(hx);
+    }
+  });
+  return out;
+}
 
 export const pct = (x, y) => ({ left: ((x - VB.x) / VB.w) * 100, top: ((y - VB.y) / VB.h) * 100 });
 export const vxy = (v) => ({ x: B.vertices[v][0], y: B.vertices[v][1] });
@@ -117,6 +169,17 @@ function bricks(x, y, k = 1) {
   return s("g", {}, out);
 }
 
+function terrainSea() {
+  return [
+    [-0.55, -0.45],
+    [0.2, -0.6],
+    [0.45, -0.05],
+    [-0.35, 0.2],
+    [0.1, 0.55],
+    [-0.6, 0.62],
+  ].map(([x, y]) => s("path", { d: `M ${x - 0.2} ${y} q 0.1 -0.08 0.2 0 q 0.1 0.08 0.2 0`, stroke: "rgba(255,255,255,0.3)", "stroke-width": 0.035, fill: "none", "stroke-linecap": "round" }));
+}
+
 function terrainSymbol(kind) {
   const clip = "url(#hex-clip)";
   const base = s("polygon", { points: hexPoints(1), fill: `url(#g-${kind})` });
@@ -186,6 +249,32 @@ function terrainSymbol(kind) {
         peak(0.0, 0.95, 0.6, 0.35, false),
         s("circle", { cx: -0.1, cy: 0.5, r: 0.06, fill: "#4c5560" }),
         s("circle", { cx: 0.05, cy: 0.56, r: 0.04, fill: "#4c5560" }),
+      ];
+      break;
+    case "gold":
+      art = [
+        s("path", { d: "M -0.95 -0.55 Q -0.35 -0.75 0.05 -0.45 T 0.95 -0.6 L 0.95 -0.25 Q 0.35 -0.05 -0.05 -0.3 T -0.95 -0.2 Z", fill: "#7c8a59", opacity: 0.55 }),
+        peak(-0.55, -0.2, 0.7, 0.45, false),
+        peak(0.5, -0.3, 0.8, 0.55, false),
+        s("path", { d: "M -0.15 -0.15 Q 0.15 0.15 -0.1 0.4 Q -0.35 0.7 0.05 1", stroke: "#5fb3d9", "stroke-width": 0.16, fill: "none", "stroke-linecap": "round" }),
+        s("path", { d: "M -0.15 -0.15 Q 0.15 0.15 -0.1 0.4 Q -0.35 0.7 0.05 1", stroke: "#bfe7f5", "stroke-width": 0.05, fill: "none", "stroke-linecap": "round", "stroke-dasharray": "0.08 0.12" }),
+        ...[
+          [0.32, 0.42, 0.09],
+          [0.5, 0.62, 0.07],
+          [-0.55, 0.45, 0.08],
+          [0.2, 0.75, 0.06],
+          [-0.42, 0.7, 0.06],
+        ].map(([x, y, r]) => s("g", {}, s("path", { d: `M ${x - r} ${y + r * 0.6} L ${x - r * 0.4} ${y - r * 0.7} L ${x + r * 0.7} ${y - r * 0.5} L ${x + r} ${y + r * 0.6} Z`, fill: "#f2c230", stroke: "#a8770e", "stroke-width": 0.02 }), s("path", { d: `M ${x - r * 0.4} ${y - r * 0.7} L ${x + r * 0.1} ${y} L ${x - r} ${y + r * 0.6} Z`, fill: "#ffe58a" }))),
+        s("circle", { cx: 0.62, cy: 0.18, r: 0.035, fill: "#fff6c4" }),
+        s("circle", { cx: -0.68, cy: 0.12, r: 0.03, fill: "#fff6c4" }),
+      ];
+      break;
+    case "fog":
+      art = [
+        s("ellipse", { cx: -0.35, cy: -0.35, rx: 0.55, ry: 0.22, fill: "#f4f6f8", opacity: 0.7 }),
+        s("ellipse", { cx: 0.4, cy: 0.05, rx: 0.6, ry: 0.24, fill: "#ffffff", opacity: 0.6 }),
+        s("ellipse", { cx: -0.2, cy: 0.5, rx: 0.65, ry: 0.22, fill: "#eef1f4", opacity: 0.7 }),
+        s("text", { x: 0, y: 0.2, "text-anchor": "middle", "font-size": 0.75, "font-weight": 800, fill: "#7d8894", "font-family": "Georgia, serif" }, "?"),
       ];
       break;
     case "desert":
@@ -313,6 +402,18 @@ export function installDefs() {
       [0, "#f1dea8"],
       [1, "#dcbd78"],
     ]),
+    grad("g-gold", [
+      [0, "#a7c46a"],
+      [1, "#6f9443"],
+    ]),
+    grad("g-seatile", [
+      [0, "#3f97cd"],
+      [1, "#2a76b0"],
+    ]),
+    grad("g-fog", [
+      [0, "#cfd6dd"],
+      [1, "#9aa6b2"],
+    ]),
     grad("g-sea", [
       [0, "#3d8fc6"],
       [0.7, "#24679f"],
@@ -326,7 +427,8 @@ export function installDefs() {
       [0, "#f2dfa9"],
       [1, "#dcc07f"],
     ]),
-    ["forest", "hills", "pasture", "fields", "mountains", "desert"].map(terrainSymbol),
+    ["forest", "hills", "pasture", "fields", "mountains", "desert", "gold", "fog"].map(terrainSymbol),
+    s("symbol", { id: "t-sea", viewBox: "-1 -1 2 2", overflow: "visible" }, s("g", { "clip-path": "url(#hex-clip)" }, s("polygon", { points: hexPoints(1), fill: "url(#g-seatile)" }), terrainSea())),
     ["wood", "brick", "sheep", "straw", "stone"].map(resourceIcon),
     ["knight", "victory", "road_building", "plenty", "monopoly"].map(devIcon),
   );
@@ -359,10 +461,11 @@ export function numberToken(n, { x = 0, y = 0, r = 0.34, cls = "" } = {}) {
 function seaArt() {
   const waves = [];
   const rng = mulberry(7);
-  for (let i = 0; i < 46; i++) {
+  const n = B.sea ? Math.round(VB.w * VB.h * 0.5) : 46;
+  for (let i = 0; i < n; i++) {
     const x = VB.x + rng() * VB.w;
     const y = VB.y + rng() * VB.h;
-    if (Math.hypot(x, y) < 4.9) continue;
+    if (!B.sea && Math.hypot(x, y) < 4.9) continue;
     const w = 0.25 + rng() * 0.3;
     waves.push(s("path", { d: `M ${x} ${y} q ${w / 2} -0.1 ${w} 0 q ${w / 2} 0.1 ${w} 0`, stroke: "rgba(255,255,255,0.28)", "stroke-width": 0.035, fill: "none", "stroke-linecap": "round" }));
   }
@@ -379,50 +482,98 @@ function mulberry(seed) {
   };
 }
 
-function harbor(edge, kind) {
+const isLand = (t) => t !== "sea" && t !== "fog";
+
+// Which way is "out to sea" from a coast side: away from the land hex on it (the base island: away from the centre).
+function seaward(edge, terrain) {
   const [a, b] = B.edges[edge];
   const p = vxy(a);
   const q = vxy(b);
   const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-  const len = Math.hypot(m.x, m.y);
-  const out = { x: m.x + (m.x / len) * 0.72, y: m.y + (m.y / len) * 0.72 };
+  const land = terrain ? (B.edge_hexes[edge] || []).find((hx) => isLand(terrain[hx])) : null;
+  const from = land != null ? hxy(land) : { x: 0, y: 0 };
+  const dx = m.x - from.x;
+  const dy = m.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { p, q, m, ux: dx / len, uy: dy / len };
+}
+
+export function harborMark(kind, x, y, r = 0.3) {
+  const any = kind === "any";
+  return [
+    s("circle", { cx: x + 0.02, cy: y + 0.04, r, fill: "rgba(0,0,0,0.25)" }),
+    s("circle", { cx: x, cy: y, r, fill: any ? "#f7f1e1" : "#fffaf0", stroke: any ? "#6b5333" : RES_COLORS[kind], "stroke-width": 0.05 }),
+    any ? s("text", { x, y: y + 0.035 * (r / 0.3), "text-anchor": "middle", class: "harbor-t", "font-size": 0.2 * (r / 0.3) }, "3:1") : [s("use", { href: `#i-${kind}`, x: x - 0.16 * (r / 0.3), y: y - 0.21 * (r / 0.3), width: 0.32 * (r / 0.3), height: 0.32 * (r / 0.3) }), s("text", { x, y: y + 0.22 * (r / 0.3), "text-anchor": "middle", class: "harbor-t", "font-size": 0.13 * (r / 0.3) }, "2:1")],
+  ];
+}
+
+function harbor(edge, kind, terrain) {
+  const { p, q, m, ux, uy } = seaward(edge, terrain);
+  const rim = B.sea && (B.edge_hexes[edge] || []).length < 2; // against the frame: keep it on the board
+  const out = { x: m.x + ux * (rim ? 0.5 : 0.72), y: m.y + uy * (rim ? 0.5 : 0.72) };
   const plank = (from) => {
     const dx = out.x - from.x;
     const dy = out.y - from.y;
-    const pts = [];
-    for (let i = 1; i <= 3; i++) pts.push({ x: from.x + dx * (i * 0.2), y: from.y + dy * (i * 0.2) });
     return [
       s("line", { x1: from.x, y1: from.y, x2: from.x + dx * 0.72, y2: from.y + dy * 0.72, stroke: "#7a5230", "stroke-width": 0.1, "stroke-linecap": "round" }),
       s("line", { x1: from.x, y1: from.y, x2: from.x + dx * 0.72, y2: from.y + dy * 0.72, stroke: "#b8875a", "stroke-width": 0.055, "stroke-dasharray": "0.05 0.04" }),
     ];
   };
-  const any = kind === "any";
-  return s(
-    "g",
-    { class: "harbor" },
-    plank(p),
-    plank(q),
-    s("circle", { cx: out.x + 0.02, cy: out.y + 0.04, r: 0.3, fill: "rgba(0,0,0,0.25)" }),
-    s("circle", { cx: out.x, cy: out.y, r: 0.3, fill: any ? "#f7f1e1" : "#fffaf0", stroke: any ? "#6b5333" : RES_COLORS[kind], "stroke-width": 0.05 }),
-    any ? s("text", { x: out.x, y: out.y + 0.035, "text-anchor": "middle", class: "harbor-t", "font-size": 0.2 }, "3:1") : [s("use", { href: `#i-${kind}`, x: out.x - 0.16, y: out.y - 0.21, width: 0.32, height: 0.32 }), s("text", { x: out.x, y: out.y + 0.22, "text-anchor": "middle", class: "harbor-t", "font-size": 0.13 }, "2:1")],
-  );
+  return s("g", { class: "harbor", "data-edge": edge }, plank(p), plank(q), harborMark(kind, out.x, out.y));
 }
 
-export function islandSvg(layout) {
-  const beach = B.hexes.map(([x, y]) => s("polygon", { points: hexPoints(1.16, x, y), fill: "url(#g-sand)" }));
-  const beachEdge = B.hexes.map(([x, y]) => s("polygon", { points: hexPoints(1.24, x, y), fill: "#c9a96a" }));
-  const tiles = B.hexes.map(([x, y], h) => {
-    const t = layout.terrain[h];
+// The frame round a Seafarers map: a wooden rim along its outer sides.
+function frameArt() {
+  const segs = B.coast.map((e) => {
+    const [a, b] = B.edges[e];
+    return `M ${B.vertices[a][0]} ${B.vertices[a][1]} L ${B.vertices[b][0]} ${B.vertices[b][1]}`;
+  });
+  const d = segs.join(" ");
+  return [
+    s("path", { d, stroke: "#0d3352", "stroke-width": 0.62, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round", opacity: 0.6 }),
+    s("path", { d, stroke: "#7a5230", "stroke-width": 0.34, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" }),
+    s("path", { d, stroke: "#b8875a", "stroke-width": 0.12, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" }),
+  ];
+}
+
+// Scenario markers on corners (The Wonders of Catan): wall stones, bridge piers, and "no start here" crosses.
+function markerArt(markers) {
+  const out = [];
+  for (const v of markers.wall || []) {
+    const p = vxy(v);
+    out.push(s("g", { class: "marker wall", transform: `translate(${p.x} ${p.y})` }, s("rect", { x: -0.2, y: -0.12, width: 0.4, height: 0.24, rx: 0.03, fill: "#8d7b62", stroke: "#4d3f2c", "stroke-width": 0.03 }), s("path", { d: "M -0.2 -0.12 v -0.07 h 0.09 v 0.07 M -0.05 -0.12 v -0.07 h 0.1 v 0.07 M 0.11 -0.12 v -0.07 h 0.09 v 0.07", fill: "#8d7b62", stroke: "#4d3f2c", "stroke-width": 0.03 }), s("path", { d: "M -0.2 0 h 0.4 M 0 -0.12 v 0.12 M -0.1 0 v 0.12 M 0.1 0 v 0.12", stroke: "#4d3f2c", "stroke-width": 0.02 })));
+  }
+  for (const v of markers.bridge || []) {
+    const p = vxy(v);
+    out.push(s("g", { class: "marker bridge", transform: `translate(${p.x} ${p.y})` }, s("path", { d: "M -0.26 0.12 L -0.26 -0.06 Q 0 -0.24 0.26 -0.06 L 0.26 0.12 L 0.16 0.12 Q 0 -0.05 -0.16 0.12 Z", fill: "#c9b79a", stroke: "#5a4a33", "stroke-width": 0.03 })));
+  }
+  for (const v of markers.x || []) {
+    const p = vxy(v);
+    out.push(s("g", { class: "marker x", transform: `translate(${p.x} ${p.y})` }, s("circle", { r: 0.13, fill: "#9c2a22", stroke: "#fff", "stroke-width": 0.025 }), s("path", { d: "M -0.055 -0.055 L 0.055 0.055 M 0.055 -0.055 L -0.055 0.055", stroke: "#fff", "stroke-width": 0.035, "stroke-linecap": "round" })));
+  }
+  return out;
+}
+
+// `view`: {terrain, number, harbors, markers} (a Seafarers map changes as fog lifts and harbours are placed).
+export function islandSvg(view) {
+  const terrain = view.terrain;
+  const landHexes = B.hexes.map((c, hx) => [c, hx]).filter(([, hx]) => !B.sea || isLand(terrain[hx]));
+  const beach = landHexes.map(([[x, y]]) => s("polygon", { points: hexPoints(1.16, x, y), fill: "url(#g-sand)" }));
+  const beachEdge = landHexes.map(([[x, y]]) => s("polygon", { points: hexPoints(1.24, x, y), fill: "#c9a96a" }));
+  const tiles = B.hexes.map(([x, y], hx) => {
+    const t = terrain[hx];
     return s(
       "g",
-      { class: `tile t-${t}`, "data-hex": h },
+      { class: `tile t-${t}`, "data-hex": hx },
       s("use", { href: `#t-${t}`, x: x - 1, y: y - 1, width: 2, height: 2 }),
-      s("polygon", { points: hexPoints(0.985, x, y), fill: "none", stroke: "rgba(255,255,255,0.22)", "stroke-width": 0.03 }),
-      s("polygon", { points: hexPoints(1, x, y), fill: "none", stroke: "#6e5530", "stroke-width": 0.05, "stroke-linejoin": "round" }),
+      s("polygon", { points: hexPoints(0.985, x, y), fill: "none", stroke: t === "sea" ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.22)", "stroke-width": 0.03 }),
+      t === "sea" ? null : s("polygon", { points: hexPoints(1, x, y), fill: "none", stroke: t === "fog" ? "#8b96a1" : "#6e5530", "stroke-width": 0.05, "stroke-linejoin": "round" }),
     );
   });
-  const tokens = B.hexes.map(([x, y], h) => (layout.number[h] ? s("g", { class: "tok-wrap", "data-hex": h }, numberToken(layout.number[h], { x, y })) : null));
-  return s("g", { class: "island", "data-layout": JSON.stringify(layout) }, seaArt(), beachEdge, beach, layout.harbors.map(([e, k]) => harbor(e, k)), tiles, tokens);
+  const seaTiles = tiles.filter((_, hx) => terrain[hx] === "sea");
+  const landTiles = tiles.filter((_, hx) => terrain[hx] !== "sea");
+  const tokens = B.hexes.map(([x, y], hx) => (view.number[hx] ? s("g", { class: "tok-wrap", "data-hex": hx }, numberToken(view.number[hx], { x, y })) : null));
+  return s("g", { class: "island" }, seaArt(), B.sea ? [seaTiles, frameArt()] : null, beachEdge, beach, view.harbors.map(([e, k]) => harbor(e, k, B.sea ? terrain : null)), landTiles, tokens, view.markers ? markerArt(view.markers) : null);
 }
 
 // ------------------------------------------------------------------ pieces
@@ -480,7 +631,119 @@ export function robberPiece(x, y, extra = {}) {
 }
 
 // Where the robber stands on a hex (beside the number token).
-export const robberSpot = (h, layout) => {
+export const robberSpot = (h, number) => {
   const c = hxy(h);
-  return layout && !layout.number[h] ? { x: c.x, y: c.y } : { x: c.x - 0.5, y: c.y + 0.02 };
+  return number && !number[h] ? { x: c.x, y: c.y } : { x: c.x - 0.5, y: c.y + 0.02 };
+};
+
+// ------------------------------------------------------------------ Seafarers pieces
+export function shipPiece(e, color, war = false, extra = {}) {
+  const m = exy(e);
+  const c = COLORS[color];
+  // the hull lies along the side; it always faces up the screen
+  const flip = Math.abs(m.angle) > 90 ? 180 : 0;
+  return s(
+    "g",
+    { class: `ship ${war ? "war" : ""}`, transform: `translate(${m.x} ${m.y}) rotate(${m.angle + flip}) scale(1.35)`, ...extra },
+    s(
+      "g",
+      { class: "body" },
+      s("ellipse", { cx: 0.02, cy: 0.12, rx: 0.34, ry: 0.06, fill: "rgba(0,0,0,0.28)" }),
+      s("path", { d: "M -0.34 0.0 L 0.34 0.0 L 0.24 0.13 L -0.26 0.13 Z", fill: c.fill, stroke: c.dark, "stroke-width": 0.03, "stroke-linejoin": "round" }),
+      s("path", { d: "M -0.3 0.04 L 0.3 0.04", stroke: c.light, "stroke-width": 0.025, opacity: 0.7 }),
+      s("line", { x1: 0, y1: 0, x2: 0, y2: -0.34, stroke: "#5a3a1a", "stroke-width": 0.03 }),
+      war
+        ? [s("path", { d: "M 0.01 -0.33 L 0.24 -0.22 L 0.01 -0.1 Z", fill: c.fill, stroke: c.dark, "stroke-width": 0.02 }), s("path", { d: "M -0.02 -0.32 Q -0.26 -0.18 -0.02 -0.04 Z", fill: "#f4efe3", stroke: c.dark, "stroke-width": 0.02 }), s("circle", { cx: -0.2, cy: 0.065, r: 0.025, fill: "#222" }), s("circle", { cx: 0.15, cy: 0.065, r: 0.025, fill: "#222" })]
+        : s("path", { d: "M 0.02 -0.32 Q 0.25 -0.17 0.02 -0.04 Z", fill: "#f8f4ea", stroke: c.dark, "stroke-width": 0.02 }),
+    ),
+  );
+}
+
+export function piratePiece(x, y, extra = {}) {
+  return s(
+    "g",
+    { class: "pirate", transform: `translate(${x} ${y})`, ...extra },
+    s(
+      "g",
+      { class: "body" },
+      s("ellipse", { cx: 0.03, cy: 0.2, rx: 0.36, ry: 0.07, fill: "rgba(0,0,0,0.35)" }),
+      s("path", { d: "M -0.36 0.04 L 0.36 0.04 L 0.25 0.2 L -0.27 0.2 Z", fill: "#2b2a30", stroke: "#0f0f12", "stroke-width": 0.03, "stroke-linejoin": "round" }),
+      s("line", { x1: 0, y1: 0.04, x2: 0, y2: -0.42, stroke: "#3b2a1a", "stroke-width": 0.035 }),
+      s("path", { d: "M 0.02 -0.4 Q 0.3 -0.23 0.02 -0.02 Z", fill: "#1c1b20", stroke: "#0f0f12", "stroke-width": 0.02 }),
+      s("path", { d: "M -0.02 -0.38 Q -0.28 -0.22 -0.02 -0.06 Z", fill: "#26252b", stroke: "#0f0f12", "stroke-width": 0.02 }),
+      s("circle", { cx: 0.11, cy: -0.24, r: 0.045, fill: "#efe8d8" }),
+      s("path", { d: "M 0.06 -0.17 L 0.16 -0.13 M 0.16 -0.17 L 0.06 -0.13", stroke: "#efe8d8", "stroke-width": 0.02 }),
+      s("path", { d: "M 0 -0.42 L 0.14 -0.47 L 0 -0.5 Z", fill: "#c0392b" }),
+    ),
+  );
+}
+
+// Tokens waiting on sea sides (The Forgotten Tribe): a victory point, a face-down card, or a harbour.
+export function tokenPiece(e, kind, harborKind, extra = {}) {
+  const m = exy(e);
+  let art;
+  if (kind === "vp") art = [s("circle", { r: 0.2, fill: "#b8322a", stroke: "#f2d28a", "stroke-width": 0.04 }), s("path", { d: "M 0 -0.12 L 0.035 -0.035 L 0.12 -0.035 L 0.05 0.02 L 0.075 0.11 L 0 0.055 L -0.075 0.11 L -0.05 0.02 L -0.12 -0.035 L -0.035 -0.035 Z", fill: "#f6d46b" })];
+  else if (kind === "dev") art = [s("rect", { x: -0.15, y: -0.21, width: 0.3, height: 0.42, rx: 0.04, fill: "#6b3fa0", stroke: "#f2e6c8", "stroke-width": 0.035 }), s("circle", { r: 0.07, fill: "none", stroke: "#f2e6c8", "stroke-width": 0.025 })];
+  else art = harborMark(harborKind, 0, 0, 0.22);
+  return s("g", { class: `sea-token k-${kind}`, transform: `translate(${m.x} ${m.y})`, ...extra }, s("g", { class: "body" }, art));
+}
+
+// A village on a small island (Cloth for Catan): its number and the cloth still there.
+export function villagePiece(v, num, cloth, traders, colors, extra = {}) {
+  const p = vxy(v);
+  const red = num === 6 || num === 8;
+  return s(
+    "g",
+    { class: `village ${cloth ? "" : "empty"}`, transform: `translate(${p.x} ${p.y})`, ...extra },
+    s("circle", { r: 0.27, fill: "url(#g-token)", stroke: "#8a6a3a", "stroke-width": 0.035 }),
+    s("text", { y: 0.08, "text-anchor": "middle", class: `tok-n ${red ? "red" : ""}`, "font-size": 0.24 }, String(num)),
+    s("g", { transform: "translate(0.32 -0.12)" }, s("rect", { x: -0.12, y: -0.1, width: 0.24, height: 0.2, rx: 0.03, fill: cloth ? "#e9cf7a" : "#9b9b9b", stroke: "#6e5530", "stroke-width": 0.025 }), s("text", { y: 0.06, "text-anchor": "middle", "font-size": 0.15, "font-weight": 800, fill: "#3b2a12" }, String(cloth))),
+    traders.map((seat, i) => s("circle", { cx: -0.24 + i * 0.16, cy: 0.33, r: 0.06, fill: COLORS[colors[seat]].fill, stroke: COLORS[colors[seat]].dark, "stroke-width": 0.02 })),
+  );
+}
+
+// A pirate fortress (The Pirate Islands): a dark keep with its lair tokens, flying its owner's colour.
+export function fortressPiece(v, color, lairs, extra = {}) {
+  const p = vxy(v);
+  const c = COLORS[color];
+  return s(
+    "g",
+    { class: "fortress", transform: `translate(${p.x} ${p.y})`, ...extra },
+    s(
+      "g",
+      { class: "body" },
+      s("ellipse", { cx: 0.03, cy: 0.2, rx: 0.32, ry: 0.07, fill: "rgba(0,0,0,0.35)" }),
+      s("path", { d: "M -0.28 0.2 V -0.1 H -0.2 V -0.18 H -0.12 V -0.1 H -0.04 V -0.18 H 0.04 V -0.1 H 0.12 V -0.18 H 0.2 V -0.1 H 0.28 V 0.2 Z", fill: "#3a3540", stroke: "#141217", "stroke-width": 0.03 }),
+      s("path", { d: "M -0.06 0.2 V 0.06 Q 0 -0.02 0.06 0.06 V 0.2 Z", fill: "#141217" }),
+      s("line", { x1: 0, y1: -0.18, x2: 0, y2: -0.42, stroke: "#141217", "stroke-width": 0.03 }),
+      s("path", { d: "M 0 -0.42 L 0.2 -0.36 L 0 -0.3 Z", fill: c.fill, stroke: c.dark, "stroke-width": 0.015 }),
+      [0, 1, 2].map((i) => s("circle", { cx: -0.16 + i * 0.16, cy: 0.33, r: 0.065, fill: i < lairs ? "#7a5a2a" : "rgba(0,0,0,0.15)", stroke: i < lairs ? "#3a2a10" : "rgba(255,255,255,0.4)", "stroke-width": 0.02 })),
+    ),
+  );
+}
+
+export function beachheadPiece(v, color, extra = {}) {
+  const p = vxy(v);
+  const c = COLORS[color];
+  return s("g", { class: "beachhead", transform: `translate(${p.x} ${p.y})`, ...extra }, s("circle", { r: 0.2, fill: "none", stroke: c.fill, "stroke-width": 0.07, "stroke-dasharray": "0.08 0.05" }), s("circle", { r: 0.07, fill: c.fill, stroke: c.dark, "stroke-width": 0.02 }));
+}
+
+// The pirate fleet's course (The Pirate Islands): arrows from sea hex to sea hex.
+export function pathArt(path) {
+  const out = [];
+  for (let i = 0; i < path.length; i++) {
+    const a = hxy(path[i]);
+    const b = hxy(path[(i + 1) % path.length]);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    out.push(s("g", { transform: `translate(${mx} ${my}) rotate(${ang})`, class: "course" }, s("path", { d: "M -0.22 0 L 0.12 0 M 0.02 -0.1 L 0.14 0 L 0.02 0.1", stroke: "rgba(15,20,30,0.55)", "stroke-width": 0.07, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" })));
+  }
+  return s("g", { class: "fleet-course" }, out);
+}
+
+// Where the pirate stands on a sea hex.
+export const pirateSpot = (h) => {
+  const c = hxy(h);
+  return { x: c.x, y: c.y + 0.1 };
 };

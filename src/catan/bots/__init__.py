@@ -22,18 +22,24 @@ class RandomBot:
     def act(self, view: View) -> dict[str, Any]:
         me = view.seat
         assert me is not None
-        if view.phase in (Phase.DISCARD, Phase.ROBBER) or view.current != me or view.phase == Phase.SETUP_ROAD:
+        helped = (Phase.DISCARD, Phase.ROBBER, Phase.SETUP_ROAD, Phase.GOLD, Phase.HARBOR)
+        if view.phase in helped or view.current != me:
             return self.helper.act(view)
         if view.phase == Phase.SETUP_SETTLEMENT:
             return {"type": "settlement", "vertex": self.rng.choice(view.settlement_spots(me, setup=True))}
         if view.phase == Phase.ROLL:
             return {"type": "roll"}
         if view.phase == Phase.ROAD_BUILDING:
-            return {"type": "road", "edge": self.rng.choice(view.road_spots(me))}
+            routes = [("road", e) for e in view.road_spots(me)] if view.pieces[me]["road"] else []
+            routes += [("ship", e) for e in view.ship_spots(me)] if view.pieces[me].get("ship") else []
+            piece, edge = self.rng.choice(routes)
+            return {"type": piece, "edge": edge}
         options: list[dict[str, Any]] = [{"type": "end"}]
         can = lambda what: all(h >= c for h, c in zip(view.hand, COSTS[what], strict=True))  # noqa: E731
         if can("road") and view.pieces[me]["road"]:
             options += [{"type": "road", "edge": e} for e in view.road_spots(me)]
+        if view.sea and can("ship") and view.pieces[me]["ship"]:
+            options += [{"type": "ship", "edge": e} for e in view.ship_spots(me)]
         if can("settlement") and view.pieces[me]["settlement"]:
             options += [{"type": "settlement", "vertex": v} for v in view.settlement_spots(me)] * 5
         if can("city") and view.pieces[me]["city"]:

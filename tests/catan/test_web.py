@@ -405,3 +405,49 @@ def test_websocket_handshake_and_a_roll() -> None:
                 if msg["type"] == "state" and msg["game"]["dice"]:
                     break
             assert msg["event"]["events"][0]["kind"] == "roll"
+
+
+# ------------------------------------------------------------------ Seafarers
+def test_seafarers_is_off_by_default_and_validated() -> None:
+    room, inboxes = _room()
+    host = inboxes[0].member_id
+    assert (room.settings.expansion, room.settings.scenario, room.settings.setup) == ("none", "new_shores", "fixed")
+    for bad in ({"expansion": "cities"}, {"scenario": "atlantis"}, {"setup": "random"}):
+        with pytest.raises(RoomError):
+            room.handle(host, {"type": "settings", "changes": bad})
+    room.handle(host, {"type": "start"})
+    st = inboxes[0].last_state
+    assert room.game is not None and not room.game.sea and "ships" not in st["game"] and st["game"]["win"] == 10
+
+
+@pytest.mark.parametrize(
+    "scenario", ["new_shores", "fog_islands", "forgotten_tribe", "cloth", "pirate_islands", "wonders"]
+)
+def test_a_whole_seafarers_game_through_the_room(scenario: str) -> None:
+    room, inboxes = _room(expansion="seafarers", scenario=scenario, setup="variable")
+    room.handle(inboxes[0].member_id, {"type": "start"})
+    g = inboxes[0].last_state["game"]
+    assert g["scenario"]["key"] == scenario and g["layout"]["cells"] and g["win"] == g["scenario"]["win"]
+    assert len(g["terrain"]) == len(g["layout"]["cells"])
+    _play(room, inboxes)
+    assert room.status == "game_over"
+    room.game.check()  # type: ignore[union-attr]
+
+
+def test_fog_stays_hidden_and_my_options_include_ships() -> None:
+    room, inboxes = _room(expansion="seafarers", scenario="fog_islands")
+    room.handle(inboxes[0].member_id, {"type": "start"})
+    game = room.game
+    assert game is not None
+    st = inboxes[0].last_state
+    assert st["game"]["fog_left"] == 12 and "fog" in st["game"]["terrain"]
+    text = json.dumps(st)
+    assert "fog_stack" not in text and "fog_numbers" not in text
+    agent = HeuristicBot(0, Style())
+    while not (game.phase == Phase.SETUP_ROAD and game.current == 0):
+        if game.current == 0:
+            room.handle(inboxes[0].member_id, {"type": "action", "action": agent.act(game.view(0))})
+        else:
+            room.step_bots(limit=1)
+    me = inboxes[0].last_state["game"]["me"]
+    assert me["roads"] == game.road_spots(0, game.setup_vertex) and me["ships"] == game.ship_spots(0, game.setup_vertex)
