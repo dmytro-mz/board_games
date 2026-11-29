@@ -515,7 +515,7 @@ function renderTop() {
   else if (g) info = `Round ${g.round + 1} · lowest score wins · game ends at ${g.end_score}`;
   top.replaceChildren(
     ...[
-      h("span", { class: "brand", title: "Home", onclick: leaveTable }, "SKYJO"),
+      h("span", { class: "brand" }, "SKYJO"),
       h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
       h("span", { class: "round-info" }, info),
       h("span", { class: "spacer" }),

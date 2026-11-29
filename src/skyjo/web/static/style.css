@@ -132,7 +132,7 @@ select.select option { color: #111; }
   grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; min-width: 0; overflow: hidden;
   background: rgba(6, 10, 30, 0.45); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px); z-index: 5;
 }
-.topbar .brand { font-family: var(--card-font); font-weight: 900; letter-spacing: 0.08em; font-size: 1.2rem; cursor: pointer; }
+.topbar .brand { font-family: var(--card-font); font-weight: 900; letter-spacing: 0.08em; font-size: 1.2rem; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
   background: var(--panel-strong); border: 1px solid var(--line); font-size: 0.85rem; white-space: nowrap;

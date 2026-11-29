@@ -818,7 +818,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = g.phase.startsWith("setup") ? "Founding the settlements" : `Turn ${g.turn}`;
   const before = [
-    h("span", { class: "brand", title: "Leave", onclick: leaveTable }, brandMark("brand-mark-top"), h("span", { class: "brand-word" }, "Catan")),
+    h("span", { class: "brand" }, brandMark("brand-mark-top"), h("span", { class: "brand-word" }, "Catan")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")),
     h("span", { class: "round-info" }, info),

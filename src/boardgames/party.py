@@ -168,6 +168,17 @@ class Party:
         busy = self.listeners or (self.room is not None and getattr(self.room, "listeners", None))
         return 0.0 if busy else time.monotonic() - self.last_activity
 
+    def listing(self) -> dict[str, Any]:
+        """What the start page shows about this room in the list of open rooms (no tokens, no hidden game state)."""
+        leader = self.members.get(self.leader_id or "")
+        return {
+            "room": self.id,
+            "leader": leader.name if leader else None,
+            "online": len(self.online()),
+            "members": len(self.members),
+            "game": self.games[self.game_key].title if self.game_key in self.games else None,
+        }
+
     def describe(self) -> str:
         """One line for the server console."""
         leader = self.members.get(self.leader_id or "")

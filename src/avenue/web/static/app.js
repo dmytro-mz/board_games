@@ -455,7 +455,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `${g.advanced ? "Advanced" : "Simple"} · Turn ${g.turn} · ${plural(g.deck, "card")} in the deck`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, h("span", { class: "brand-ico" }), h("span", { class: "brand-text" }, "Agent Avenue")),
+    h("span", { class: "brand" }, h("span", { class: "brand-ico" }), h("span", { class: "brand-text" }, "Agent Avenue")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "# ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),

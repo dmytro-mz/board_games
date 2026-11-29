@@ -545,7 +545,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Round ${g.round} · ${g.dragon_seen ? "🐉 the Dragon is awake" : "the Dragon still sleeps"}`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, "Karak"),
+    h("span", { class: "brand" }, "Karak"),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),

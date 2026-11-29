@@ -415,7 +415,7 @@ function renderTop() {
   const st = S.state;
   const scored = st && st.game_no > 0;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, logo(true)),
+    h("span", { class: "brand" }, logo(true)),
     h("button", { class: "chip invite-chip", title: "Copy the invite link", onclick: copyInvite }, h("span", { class: "ic-ico" }, "🔗"), h("span", { class: "ic-label" }, "Copy invite link"), h("b", {}, S.code)),
     st ? roleChip(st) : null,
     scored

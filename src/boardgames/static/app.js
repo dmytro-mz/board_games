@@ -88,6 +88,7 @@ function go(path) {
 }
 
 function router() {
+  document.onvisibilitychange = null;
   const match = location.pathname.match(/^\/r\/([A-Za-z0-9]{4,8})\/?$/);
   layer.replaceChildren();
   if (match) enterRoom(match[1].toUpperCase());
@@ -120,6 +121,25 @@ function showHome() {
     if (!res.ok) return toast("No room with that code", true);
     go(`/r/${code}`);
   };
+  // Open rooms: anyone who dropped out can hop back in without being sent the link again.
+  const roomsBox = h("div", { class: "rooms", hidden: true });
+  const enter = (code) => {
+    saveName(nameInput.value || nameInput.placeholder);
+    go(`/r/${code}`);
+  };
+  const loadRooms = async () => {
+    try {
+      const { rooms } = await fetch("/api/rooms").then((r) => r.json());
+      if (S.code || !roomsBox.isConnected) return;
+      roomsBox.hidden = !rooms.length;
+      roomsBox.replaceChildren(
+        h("div", { class: "or" }, "or hop into an open room"),
+        h("div", { class: "room-list" }, rooms.map((r) => roomRow(r, enter))),
+      );
+    } catch {
+      /* the list is a convenience */
+    }
+  };
   nameInput.addEventListener("keydown", (e) => e.key === "Enter" && create());
   codeInput.addEventListener("keydown", (e) => e.key === "Enter" && join());
   const covers = S.config.games.filter((g) => g.thumb).slice(0, 5);
@@ -141,10 +161,25 @@ function showHome() {
           h("div", { class: "or" }, "or join with a code"),
           h("div", { class: "join-row" }, codeInput, h("button", { class: "btn", onclick: join }, "Join")),
         ),
+        roomsBox,
       ),
     ),
   );
   nameInput.focus();
+  loadRooms();
+  document.onvisibilitychange = () => document.visibilityState === "visible" && loadRooms();
+}
+
+function roomRow(r, enter) {
+  const what = r.game ? `Playing ${r.game}` : "Choosing a game";
+  const who = r.online ? `${r.online} online` : "nobody online";
+  return h(
+    "button",
+    { class: `room-row${r.online ? "" : " idle"}`, title: `Join room ${r.room}`, onclick: () => enter(r.room) },
+    h("span", { class: "room-code" }, r.room),
+    h("span", { class: "room-info" }, h("b", {}, r.leader ? `${r.leader}'s room` : "Room"), h("small", {}, `${what} · ${who}`)),
+    h("span", { class: "room-go" }, "Join"),
+  );
 }
 
 // The logo: a die showing five.
