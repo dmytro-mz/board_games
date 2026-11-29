@@ -264,6 +264,10 @@ function beforeApply(prev, next) {
     S.ui.sent.clear();
   }
   if (!g0 || !g1 || g0.round !== g1.round) S.ui.seen.clear();
+  // A slot whose card is replaced or cleared is a new card: it must not inherit the old one's flip-in markup.
+  const ev = next.event;
+  if (ev?.kind === "replace") S.ui.seen.delete(key(ev.seat, ev.pos));
+  for (const c of ev?.cleared ?? []) for (let r = 0; r < 3; r++) S.ui.seen.delete(key(ev.seat, c.col * 3 + r));
   if (next.status !== prev?.status) {
     S.ui.summaryHidden = false;
     if ((next.status === "round_over" || next.status === "game_over") && prev?.status === "playing") {
