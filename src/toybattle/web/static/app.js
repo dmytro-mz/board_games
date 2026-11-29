@@ -596,7 +596,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `${terrainOf(g.terrain).name} · turn ${Math.ceil(g.turn / 2)}`;
   const before = [
-    h("span", { class: "brand", title: "Leave", onclick: leaveTable }, icon("fort", "brand-fort", 1), h("span", { class: "brand-word" }, "Toy Battle")),
+    h("span", { class: "brand" }, icon("fort", "brand-fort", 1), h("span", { class: "brand-word" }, "Toy Battle")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")),
     h("span", { class: "round-info" }, info),

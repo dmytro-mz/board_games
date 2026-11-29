@@ -37,6 +37,7 @@ STATIC = Path(__file__).parent / "static"
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 5
 MAX_ROOMS = 500
+LISTED_ROOMS = 30  # rooms the start page lists
 ROOM_TTL = 3 * 3600.0  # seconds without any connection before a room is dropped
 SWEEP_INTERVAL = 2.0
 OVERVIEW_INTERVAL = 600.0
@@ -248,6 +249,12 @@ def create_app(
         except TooManyRooms as e:
             return error(503, str(e))
 
+    async def list_rooms(request: Request) -> Response:
+        """Rooms someone has joined, those with people online first (the start page's "Open rooms")."""
+        rooms = [p for p in hub.parties.values() if p.members]
+        rooms.sort(key=lambda p: (not p.online(), p.idle_for))
+        return JSONResponse({"rooms": [p.listing() for p in rooms[:LISTED_ROOMS]]})
+
     async def room_info(request: Request) -> Response:
         party = hub.get(request.path_params["code"])
         if party is None:
@@ -300,6 +307,7 @@ def create_app(
     routes: list[BaseRoute] = [
         Route("/api/config", config),
         Route("/api/rooms", create_room, methods=["POST"]),
+        Route("/api/rooms", list_rooms),
         Route("/api/rooms/{code}", room_info),
         WebSocketRoute("/ws/{code}", party_socket),
         Route("/", index),

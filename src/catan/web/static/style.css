@@ -104,7 +104,7 @@ select.select option { color: #111; }
   grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; min-width: 0; overflow: hidden;
   background: linear-gradient(180deg, #1d4f78, #133956); border-bottom: 3px solid #071624; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); z-index: 5;
 }
-.topbar .brand { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; flex: none; }
+.topbar .brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; }
 .brand-word { font-family: var(--display); font-weight: 800; font-size: 1.5rem; color: var(--accent); text-shadow: 0 2px 0 #6a3f12; letter-spacing: 0.02em; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--panel-strong); border: 1px solid var(--line); font-size: 0.85rem; white-space: nowrap; flex: none; }
 .chip.code { font-weight: 900; letter-spacing: 0.15em; cursor: pointer; }

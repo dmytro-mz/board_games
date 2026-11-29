@@ -583,7 +583,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Hand ${g.hand_no} · ${g.last_phase === 10 ? "all 10 phases" : `phases 1–${g.last_phase}`} · ${seatName(st, g.dealer)} dealt`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, h("span", {}, "Phase"), h("b", {}, "10")),
+    h("span", { class: "brand" }, h("span", {}, "Phase"), h("b", {}, "10")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),
