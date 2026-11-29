@@ -48,7 +48,7 @@ Inside a game: `game/` ← `bots/` ← `web/`; never import upwards.
   from `boardgames.table.Table`; Sky Team implements it directly (it never had the shared skeleton).
 - The game's client lives at `/g/<key>/`: `index.html` loads `/g/<key>/static/…`; `app.js` computes
   `BASE = gameBase(import.meta.url)` and uses it for `api/…` and `ws/…`; identity comes from
-  `TOKEN_KEY`/`NAME_KEY` (`bg.token`, `bg.name`, shared with the room page); "leave table" calls `leaveRoom()`.
+  `TOKEN_KEY`/`NAME_KEY` (`bg.token`, `bg.name`, shared with the room page); "leave table" (menu item only; the game name does nothing) calls `leaveRoom()`. The start page lists open rooms (`GET /api/rooms`).
   Invite links stay `/r/CODE` (the room link). The client runs inside the room page's iframe, but must also work
   opened directly at `/g/<key>/r/CODE` (scripts do that).
 - `POST /g/<key>/api/rooms` opens a table of that game without voting (tests, browser checks).

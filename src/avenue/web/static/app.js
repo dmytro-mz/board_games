@@ -52,6 +52,7 @@ const S = {
   timer: { endAt: 0, total: 0, lastTick: 0 },
   pending: [],
   busyUntil: 0,
+  epoch: 0, // bumps whenever the running animations are cut short; timers of an older epoch do nothing
   board: null,
   gameEl: null,
   gameNo: null,
@@ -60,7 +61,7 @@ const S = {
 store.set(TOKEN_KEY, S.token);
 
 function freshUi() {
-  return { sel: [], discardMode: false, sideOpen: false, unread: 0, menu: false, flyFrom: null, overDismissed: false, sending: false, moving: new Set(), hold: {} };
+  return { sel: [], discardMode: false, sideOpen: false, unread: 0, menu: false, flyFrom: null, overDismissed: false, sending: false, moving: new Set(), hold: {}, slides: [], deckHold: 0, discHold: {} };
 }
 
 function takeTokenFromUrl() {
@@ -207,14 +208,16 @@ function showFatal(message) {
   );
 }
 
-// States are applied one after the other; each waits until the animations of the previous one are done.
+// States are applied one after the other; each waits until the animations of the previous one are done. That goes for
+// every kind of state: a presence update or a rename in the middle of a flight would otherwise redraw the table
+// (held cards shown early, the next move started on top of the running one).
 let pumpTimer = null;
 function pump() {
   clearTimeout(pumpTimer);
   while (S.pending.length) {
     const wait = S.busyUntil - performance.now();
     const next = S.pending[0];
-    const urgent = S.pending.length > 4 || document.hidden || next.event?.kind !== "move";
+    const urgent = S.pending.length > 4 || document.hidden;
     if (wait > 0 && !urgent) {
       pumpTimer = setTimeout(pump, wait);
       return;
@@ -230,9 +233,22 @@ function captureRects() {
   return rects;
 }
 
+// Cut the running animations short: their timers stop, the cards in the air disappear.
+function endAnimations() {
+  S.epoch++;
+  for (const el of fx.querySelectorAll(".fly, .reveal-pop, .ability-pop")) el.remove();
+}
+
+// A timer that belongs to the animations of the state being shown (it does nothing once they were cut short).
+function later(ms, fn) {
+  const epoch = S.epoch;
+  return setTimeout(() => epoch === S.epoch && fn(), ms);
+}
+
 function applyState(next, instant = false) {
   const prev = S.state;
   const rects = captureRects();
+  endAnimations();
   S.state = next;
   S.ui.sending = false;
   if (!prev) renderFeed();
@@ -252,20 +268,25 @@ function applyState(next, instant = false) {
   const dealing = !instant && prev && next.event?.kind === "game_start" && g && next.status === "playing";
   S.ui.moving = new Set();
   S.ui.hold = {};
+  S.ui.slides = [];
+  S.ui.deckHold = 0;
+  S.ui.discHold = {};
   if (dealing) {
     g.players.forEach((pl, p) => {
       for (let i = 0; i < pl.hand; i++) S.ui.hold[p === next.you.seat && g.me ? `h-${i}` : `hc-${p}-${i}`] = true;
     });
+    S.ui.deckHold = g.players.reduce((n, pl) => n + pl.hand, 0); // the deck counts down as the cards are dealt
   }
   if (animate) for (const ev of events) if (ev.kind === "move" && ev.steps) S.ui.moving.add(ev.side);
   if (g && (!g.me || g.phase !== "play" || !g.me.legal.some((a) => a.type === "play"))) S.ui.sel = [];
   if (!g?.me?.can_discard) S.ui.discardMode = false;
   if (animate) prepareHolds(prev, next, events);
+  if (animate) holdPiles(events);
   // a first estimate so this render already knows the table is busy; playEvents sets the exact time
   S.busyUntil = animate ? performance.now() + estimateMs(events) : dealing ? performance.now() + 2500 : performance.now();
   render();
   if (animate) {
-    slideKept(rects);
+    startSlides(rects);
     playEvents(prev, next, events, rects);
   } else if (dealing) {
     dealIn(next);
@@ -434,7 +455,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `${g.advanced ? "Advanced" : "Simple"} · Turn ${g.turn} · ${plural(g.deck, "card")} in the deck`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, h("span", { class: "brand-ico" }), h("span", { class: "brand-text" }, "Agent Avenue")),
+    h("span", { class: "brand" }, h("span", { class: "brand-ico" }), h("span", { class: "brand-text" }, "Agent Avenue")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "# ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),
@@ -804,6 +825,7 @@ function renderGame(st, main) {
   renderCenter(st);
   renderMarket(st);
   renderPrompt(st);
+  applySlides();
   if (st.status !== "game_over") $(".game-over")?.remove();
   else if (S.ui.overShown) renderOverlay();
 }
@@ -854,16 +876,17 @@ function oppHandEl(st, p) {
     { class: `opp-hand${turn ? " turn" : ""}` },
     h("div", { class: "opp-name" }, avatar(seat), h("span", {}, seat.name), thinking ? h("span", { class: "dots" }, h("i"), h("i"), h("i")) : null),
     backs,
-    h("div", { class: "disc", "data-fly": `disc-${p}`, title: `${plural(info.discards, "discarded card")} · ${plural(info.discards_left, "discard")} left` }, discardPips(info)),
+    h("div", { class: "disc", "data-fly": `disc-${p}`, title: `${plural(info.discards, "discarded card")} · ${plural(info.discards_left, "discard")} left` }, discardPips(info, p)),
   );
 }
 
-function discardPips(info) {
+function discardPips(info, player) {
+  const used = info.discards - (S.ui.discHold[player] || 0); // a discard shows up when its card lands on the pile
   return h(
     "div",
     { class: "pips" },
     h("span", { class: "pip-label" }, "Discards"),
-    Array.from({ length: info.discards + info.discards_left }, (_, i) => h("i", { class: i < info.discards ? "used" : "" })),
+    Array.from({ length: info.discards + info.discards_left }, (_, i) => h("i", { class: i < used ? "used" : "" })),
   );
 }
 
@@ -929,7 +952,7 @@ function myHandEl(st) {
     hand.append(card);
   });
   if (!me.hand.length) hand.append(h("div", { class: "empty-hand" }, "No cards in hand"));
-  return h("div", { class: "my-hand" }, hand, h("div", { class: "disc mine", "data-fly": `disc-${st.you.seat}`, title: me.discards.length ? `Discarded: ${me.discards.map(agentName).join(", ")}` : "No discards yet" }, discardPips(info)));
+  return h("div", { class: "my-hand" }, hand, h("div", { class: "disc mine", "data-fly": `disc-${st.you.seat}`, title: me.discards.length ? `Discarded: ${me.discards.map(agentName).join(", ")}` : "No discards yet" }, discardPips(info, st.you.seat)));
 }
 
 function selectionValid(g, sel) {
@@ -1001,7 +1024,8 @@ function renderCenter(st) {
   const g = st.game;
   const c = S.board.center;
   const iRecruit = !locked() && g.phase === "recruit" && st.you.seat != null && g.waiting.includes(st.you.seat) && st.status === "playing";
-  const deck = h("div", { class: "pile", "data-fly": "deck" }, g.deck ? cardBack({ cls: "deck-card" }) : h("div", { class: "slot-empty" }, "Empty"), h("span", { class: "pile-n" }, g.deck));
+  const inDeck = g.deck + S.ui.deckHold; // cards on their way out of the deck still count
+  const deck = h("div", { class: "pile", "data-fly": "deck" }, inDeck ? cardBack({ cls: "deck-card" }) : h("div", { class: "slot-empty" }, "Empty"), h("span", { class: "pile-n" }, inDeck));
   const slot = (which) => {
     const played = g[which];
     let card;
@@ -1279,14 +1303,18 @@ function prepareHolds(prev, next, events) {
     const isMe = p === you && g.me && prev.game.me;
     const prefix = isMe ? "h-" : `hc-${p}-`;
     const cards = isMe ? prev.game.me.hand.map((key, i) => ({ key, old: i })) : Array.from({ length: prev.game.players[p]?.hand ?? 0 }, (_, i) => ({ key: null, old: i }));
+    // Which card of the hand leaves. The server removes the first card with that name (`list.remove`), so the
+    // hand is simulated that way; `prefer` (the card the player clicked, maybe a later twin) is only where the
+    // flying copy takes off from.
     const take = (key, prefer) => {
       const matches = (c) => !isMe || c.key === key;
-      let j = prefer != null ? cards.findIndex((c) => c.old === prefer && matches(c)) : -1;
-      if (j < 0) j = isMe ? cards.findIndex((c) => c.old != null && matches(c)) : cards.findLastIndex((c) => c.old != null);
+      let j = isMe ? cards.findIndex((c) => c.old != null && matches(c)) : cards.findLastIndex((c) => c.old != null);
       if (j < 0) j = cards.findLastIndex(matches);
       if (j < 0) return null;
       const [c] = cards.splice(j, 1);
-      return c.old != null ? `${prefix}${c.old}` : null;
+      if (c.old == null) return null;
+      const origin = prefer != null && prev.game.me?.hand[prefer] === key && isMe ? prefer : c.old;
+      return `${prefix}${origin}`;
     };
     const arrive = (key) => {
       const c = { key: isMe ? key : null, old: null };
@@ -1307,13 +1335,15 @@ function prepareHolds(prev, next, events) {
     const ok = isMe ? cards.length === final.length && cards.every((c, i) => c.key === final[i]) : cards.length === g.players[p].hand;
     if (!ok) {
       // the hand changed in a way we can't follow: no holds, cards fly from and to the whole hand
+      S.unfollowed = (S.unfollowed || 0) + 1;
+      S.unfollowedLast = { player: p, events: mine.map((ev) => ({ ...ev })), before: isMe ? prev.game.me.hand : prev.game.players[p].hand, after: isMe ? g.me.hand : g.players[p].hand };
       for (const ev of mine) ev._from = ev._to = undefined;
       continue;
     }
     cards.forEach((c, i) => {
       c.ref = `${prefix}${i}`;
       if (c.old == null) hold[c.ref] = true;
-      else S.ui.slide.push([c.ref, `${prefix}${c.old}`]);
+      else S.ui.slide.push([c.ref, `${prefix}${c.old}`, p]);
     });
   }
   for (const ev of events) {
@@ -1322,9 +1352,12 @@ function prepareHolds(prev, next, events) {
   }
 }
 
-// Cards that stayed in a hand glide from where they were to where they are now.
-function slideKept(rects) {
-  for (const [now, before] of S.ui.slide || []) {
+// Cards that stayed in a hand glide from where they were to where they are now. Until the slide starts (playEvents
+// decides when: after the played cards have left) they wait at their old place.
+const SLIDE_MS = 380;
+function startSlides(rects) {
+  S.ui.slides = [];
+  for (const [now, before, player] of S.ui.slide || []) {
     const el = flyTarget(now);
     const r0 = rects[before];
     if (!el || !r0) continue;
@@ -1332,9 +1365,47 @@ function slideKept(rects) {
     const dx = r0.left + r0.width / 2 - (r1.left + r1.width / 2);
     const dy = r0.top + r0.height / 2 - (r1.top + r1.height / 2);
     if (Math.abs(dx) + Math.abs(dy) < 2) continue;
-    el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], { duration: 420, easing: "cubic-bezier(.3,.7,.3,1)" });
+    S.ui.slides.push({ key: now, player, dx, dy, at: performance.now() });
   }
   S.ui.slide = [];
+}
+
+// (Re)start the slides that are not over yet on the cards now in the DOM. Called after every render, so a redraw in
+// the middle of a slide carries on at the right point instead of snapping the cards to their final place.
+function applySlides() {
+  const now = performance.now();
+  S.ui.slides = S.ui.slides.filter((s) => now < s.at + SLIDE_MS);
+  for (const s of S.ui.slides) {
+    const el = flyTarget(s.key);
+    if (!el) continue;
+    el.animate([{ translate: `${s.dx}px ${s.dy}px` }, { translate: "0px 0px" }], { delay: s.at - now, duration: SLIDE_MS, easing: "cubic-bezier(.3,.7,.3,1)", fill: "backwards" });
+  }
+}
+
+// The cards that are about to leave the deck (or land on a discard pile) keep showing it as it was, and the counts
+// change as each card leaves (arrives): see paintDeck / paintDiscards.
+function holdPiles(events) {
+  for (const ev of events) {
+    if (ev.kind === "draw") S.ui.deckHold += ev.cards.length;
+    else if (ev.kind === "ability_recruit" && ev.source === "smoke_screen") S.ui.deckHold++;
+    else if (ev.kind === "discard") S.ui.discHold[ev.player] = (S.ui.discHold[ev.player] || 0) + 1;
+  }
+}
+
+function paintDeck() {
+  const el = flyTarget("deck");
+  const g = S.state?.game;
+  if (!el || !g) return;
+  const n = g.deck + S.ui.deckHold;
+  const count = el.querySelector(".pile-n");
+  if (count) count.textContent = n;
+  if (!n && !el.querySelector(".slot-empty")) el.firstChild?.replaceWith(h("div", { class: "slot-empty" }, "Empty"));
+}
+
+function paintDiscards(player) {
+  const el = flyTarget(`disc-${player}`);
+  const info = S.state?.game?.players[player];
+  if (el && info) el.querySelector(".pips")?.replaceWith(discardPips(info, player));
 }
 
 // A held card has arrived: show it (and keep it shown if the table is drawn again meanwhile).
@@ -1348,27 +1419,24 @@ function dealIn(st) {
   const g = st.game;
   const you = st.you.seat;
   const keyOf = (p, i) => (p === you && g.me ? `h-${i}` : `hc-${p}-${i}`);
-  const deckEl = flyTarget("deck");
-  const deckRect = deckEl?.getBoundingClientRect();
-  const counter = deckEl?.querySelector(".pile-n");
+  const deckRect = flyTarget("deck")?.getBoundingClientRect();
   const order = [];
   const most = Math.max(...g.players.map((pl) => pl.hand));
   for (let i = 0; i < most; i++) for (let p = 0; p < g.players.length; p++) if (i < g.players[p].hand) order.push([p, i]);
-  let left = g.deck + order.length;
-  if (counter) counter.textContent = left;
   const gap = order.length > 8 ? 95 : 120;
   order.forEach(([p, i], n) => {
     const key = keyOf(p, i);
     const face = p === you && g.me ? g.me.hand[i] : null;
-    setTimeout(() => {
-      if (counter && S.state === st) counter.textContent = --left;
-      sfx.card();
-    }, n * gap);
     fly(deckRect, () => flyTarget(key), cardBack(), {
       delay: n * gap,
       dur: 520,
       arc: 30,
       flip: face ? (wrap) => flipTo(wrap, agentCard(face)) : null,
+      onStart: () => {
+        S.ui.deckHold--;
+        paintDeck();
+        sfx.card();
+      },
       done: () => land(key),
     });
   });
@@ -1387,17 +1455,27 @@ function cardSized(rect) {
 // Fly a copy of `node` from `fromRect` to the element `toEl` (or a function returning it, looked up when the
 // flight starts, so it lands where the target is by then). Until `delay` has passed the copy waits at its origin.
 let flyEnd = 0; // when the last card in the air lands
-function fly(fromRect, toEl, node, { delay = 0, dur = 560, flip = null, arc = 50, done = null, fade = false } = {}) {
+function fly(fromRect, toEl, node, { delay = 0, dur = 560, flip = null, arc = 50, done = null, fade = false, hidden = false, onStart = null } = {}) {
   flyEnd = Math.max(flyEnd, performance.now() + delay + dur);
   if (!fromRect || !fromRect.width) {
-    if (done) setTimeout(done, delay);
+    later(delay, () => {
+      onStart?.();
+      done?.();
+    });
     return;
   }
   fromRect = cardSized(fromRect);
   const wrap = flyBox(fromRect, node);
   wrap.style.transform = `translate(${fromRect.left}px, ${fromRect.top}px)`;
+  // `hidden`: something else stands in for the card until it takes off
+  if (hidden) wrap.style.visibility = "hidden";
   fx.append(wrap);
-  setTimeout(() => {
+  const epoch = S.epoch;
+  later(delay, () => {
+    // timers run late when the page is busy: the table stays locked until this card has really landed
+    S.busyUntil = Math.max(S.busyUntil, performance.now() + dur + 60);
+    wrap.style.visibility = "";
+    onStart?.();
     const el = typeof toEl === "function" ? toEl() : toEl;
     const to = el ? cardSized(el.getBoundingClientRect()) : null;
     const tx = to ? to.left + to.width / 2 - fromRect.width / 2 : fromRect.left;
@@ -1409,15 +1487,15 @@ function fly(fromRect, toEl, node, { delay = 0, dur = 560, flip = null, arc = 50
       { transform: `translate(${tx}px, ${ty}px) scale(${scale}) rotate(0deg)`, opacity: fade ? 0 : 1 },
     ];
     const anim = wrap.animate(frames, { duration: dur, easing: "cubic-bezier(.4,.1,.25,1)", fill: "both" });
-    if (flip) setTimeout(() => flip(wrap), dur * 0.35);
+    if (flip) later(dur * 0.35, () => flip(wrap));
     anim.finished.then(
       () => {
         wrap.remove();
-        done?.();
+        if (epoch === S.epoch) done?.();
       },
       () => wrap.remove(),
     );
-  }, delay);
+  });
 }
 
 // A fixed box at `rect` holding a card sized to it (cards scale their text with --w).
@@ -1454,8 +1532,13 @@ function playEvents(prev, next, events, rects) {
   const you = next.you.seat;
   const start = performance.now();
   let t = 0;
-  const at = (ms, fn) => setTimeout(fn, ms);
+  const at = later;
   const mine = (p) => p === you;
+  // When the cards that stay in a hand close the gap: once the last card has left it, and before the next one arrives.
+  const leave = {}; // player -> when the last card of their hand took off
+  const slideAt = {}; // player -> when the cards that stay start to slide
+  const departs = (p, when) => (leave[p] = Math.max(leave[p] ?? 0, when));
+  const slideStart = (p) => (slideAt[p] ??= leave[p] === undefined ? t : leave[p] + 140);
   // stack counts animate up when their card lands
   const stackHold = {};
   const holdStack = (side, key) => {
@@ -1482,12 +1565,23 @@ function playEvents(prev, next, events, rects) {
     switch (ev.kind) {
       case "discard": {
         const from = rects[ev._from] || rects[`hand-${ev.player}`];
-        fly(from, flyTarget(`disc-${ev.player}`), ev.card ? agentCard(ev.card) : cardBack(), { delay: t, dur: 480, fade: true });
+        departs(ev.player, t);
+        fly(from, flyTarget(`disc-${ev.player}`), ev.card ? agentCard(ev.card) : cardBack(), {
+          delay: t,
+          dur: 480,
+          fade: true,
+          done: () => {
+            S.ui.discHold[ev.player]--;
+            paintDiscards(ev.player);
+          },
+        });
         at(t, () => sfx.card());
         t += 380;
         break;
       }
       case "draw": {
+        // the new cards wait until the hand has closed the gap the played ones left
+        t = Math.max(t, slideStart(ev.player) + 220);
         ev.cards.forEach((card, i) => {
           const ref = ev._to?.[i]?.ref;
           const target = () => (ref && flyTarget(ref)) || handTarget(next, ev.player);
@@ -1495,6 +1589,10 @@ function playEvents(prev, next, events, rects) {
             delay: t + i * 110,
             dur: 520,
             flip: card ? (wrap) => flipTo(wrap, agentCard(card)) : null,
+            onStart: () => {
+              S.ui.deckHold--;
+              paintDeck();
+            },
             done: () => (ref ? land(ref) : bump(target())),
           });
         });
@@ -1507,6 +1605,7 @@ function playEvents(prev, next, events, rects) {
           const card = which === "up" ? ev.up : ev.down;
           const from = rects[ev._from?.[which]] || rects[`hand-${ev.player}`];
           const target = flyTarget(`slot-${which}`);
+          departs(ev.player, t);
           fly(from, target, card ? agentCard(card) : cardBack(), {
             delay: t,
             dur: 600,
@@ -1549,8 +1648,8 @@ function playEvents(prev, next, events, rects) {
         }
         t += flipMs + 120;
         const t0 = t;
-        fly(rects[takenFrom], flyTarget(`stack-${ev.side}-${ev.card}`) || flyTarget(`tab-${ev.side}`), agentCard(ev.card), { delay: t0, dur: 620, arc: 30, done: () => landStack(ev.side, ev.card) });
-        fly(rects[leftFrom], flyTarget(`stack-${active}-${ev.other}`) || flyTarget(`tab-${active}`), agentCard(ev.other), { delay: t0 + 140, dur: 620, arc: 30, done: () => landStack(active, ev.other) });
+        fly(rects[takenFrom], flyTarget(`stack-${ev.side}-${ev.card}`) || flyTarget(`tab-${ev.side}`), agentCard(ev.card), { delay: t0, dur: 620, arc: 30, hidden: true, done: () => landStack(ev.side, ev.card) });
+        fly(rects[leftFrom], flyTarget(`stack-${active}-${ev.other}`) || flyTarget(`tab-${active}`), agentCard(ev.other), { delay: t0 + 140, dur: 620, arc: 30, hidden: true, done: () => landStack(active, ev.other) });
         at(t0, () => sfx.card());
         t += 820;
         break;
@@ -1606,9 +1705,21 @@ function playEvents(prev, next, events, rects) {
       }
       case "ability_recruit": {
         holdStack(ev.side, ev.card);
-        const from = ev.source === "smoke_screen" ? rects.deck : rects[ev._from] || rects[`hand-${ev.player}`];
+        const smoke = ev.source === "smoke_screen";
+        const from = smoke ? rects.deck : rects[ev._from] || rects[`hand-${ev.player}`];
+        if (!smoke) departs(ev.player, t);
         at(t, () => sfx.ability());
-        fly(from, flyTarget(`stack-${ev.side}-${ev.card}`) || flyTarget(`tab-${ev.side}`), agentCard(ev.card), { delay: t, dur: 640, done: () => landStack(ev.side, ev.card) });
+        fly(from, flyTarget(`stack-${ev.side}-${ev.card}`) || flyTarget(`tab-${ev.side}`), agentCard(ev.card), {
+          delay: t,
+          dur: 640,
+          onStart: smoke
+            ? () => {
+                S.ui.deckHold--;
+                paintDeck();
+              }
+            : null,
+          done: () => landStack(ev.side, ev.card),
+        });
         t += 760;
         break;
       }
@@ -1642,18 +1753,25 @@ function playEvents(prev, next, events, rects) {
         break;
     }
   }
-  S.busyUntil = Math.max(start + t + 150, flyEnd + 60);
+  // the hands that lost cards but got none back (deck empty) or gained some: the others slide now
+  for (const sl of S.ui.slides) sl.at = start + slideStart(sl.player);
+  applySlides();
+  S.busyUntil = Math.max(start + t + 150, flyEnd + 60, ...S.ui.slides.map((sl) => sl.at + SLIDE_MS + 60));
   S.ui.flyFrom = null;
   // safety: whatever is still held becomes visible at the end
   at(S.busyUntil - start + 300, () => {
     if (S.state !== next) return;
     S.ui.hold = {};
+    S.ui.deckHold = 0;
+    S.ui.discHold = {};
+    paintDeck();
+    for (const p of Object.keys(next.game.players)) paintDiscards(Number(p));
     for (const el of document.querySelectorAll(".arriving")) el.classList.remove("arriving");
   });
 }
 
 function showBanner(key, fromRect, delay) {
-  setTimeout(() => {
+  later(delay, () => {
     const card = marketCard(key, { cls: "banner-card" });
     const wrap = h("div", { class: "ability-pop" }, card);
     fx.append(wrap);
@@ -1670,7 +1788,7 @@ function showBanner(key, fromRect, delay) {
       );
     }
     setTimeout(() => wrap.remove(), 1550);
-  }, delay);
+  });
 }
 
 function turnBanner(text) {
@@ -1718,5 +1836,5 @@ window.addEventListener("resize", () => {
 });
 document.addEventListener("pointerdown", unlockAudio, { once: true });
 // Read-only hook for the browser checks in scripts/ (ui_check.py).
-window.agentAvenue = { state: () => S.state, busy: () => S.ui.sending || S.pending.length > 0 || locked() };
+window.agentAvenue = { state: () => S.state, busy: () => S.ui.sending || S.pending.length > 0 || locked(), unfollowed: () => S.unfollowed || 0, unfollowedLast: () => S.unfollowedLast };
 boot();

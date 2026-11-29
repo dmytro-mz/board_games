@@ -459,7 +459,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `${layoutOf(g.layout).name} · move ${g.turn + (g.current == null ? 0 : 1)}${g.move_limit ? ` of ${g.move_limit * 2}` : ""}`;
   const before = [
-    h("span", { class: "brand", title: "Leave", onclick: leaveTable }, brandMark("brand-mark-top"), h("span", { class: "brand-word" }, "Marble Sumo")),
+    h("span", { class: "brand" }, brandMark("brand-mark-top"), h("span", { class: "brand-word" }, "Marble Sumo")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")),
     h("span", { class: "round-info" }, info),

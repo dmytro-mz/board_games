@@ -523,7 +523,7 @@ function renderTop() {
   morph(
     top,
     [
-      h("span", { class: "brand", title: "Home", onclick: leaveTable }, "SKYJO"),
+      h("span", { class: "brand" }, "SKYJO"),
       h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
       h("span", { class: "round-info" }, info),
       h("span", { class: "spacer" }),

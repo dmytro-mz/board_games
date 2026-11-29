@@ -521,7 +521,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Round ${g.round} of ${g.rounds} · ${g.deck_left} cards in the deck`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, "Lost Cities"),
+    h("span", { class: "brand" }, "Lost Cities"),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),

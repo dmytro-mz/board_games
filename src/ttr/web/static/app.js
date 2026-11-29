@@ -495,7 +495,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Turn ${Math.floor(g.turn / Math.max(1, st.seats.length)) + 1} · ${plural(g.tickets_left, "ticket")} left in the pile`;
   const before = [
-    h("span", { class: "brand", title: "Home", onclick: leaveTable }, "🚂 Ticket to Ride", h("small", {}, " Europe")),
+    h("span", { class: "brand" }, "🚂 Ticket to Ride", h("small", {}, " Europe")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
     h("span", { class: "round-info" }, info),
     h("span", { class: "spacer" }),

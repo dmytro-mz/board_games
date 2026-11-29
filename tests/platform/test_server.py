@@ -147,3 +147,16 @@ def test_bad_handshakes(client: TestClient) -> None:
     with client.websocket_connect(f"/ws/{code}") as ws:
         ws.send_json({"type": "hello", "token": "short"})
         assert ws.receive_json() == {"type": "fatal", "message": "Bad handshake"}
+
+
+def test_open_rooms_list_only_rooms_someone_joined(client: TestClient) -> None:
+    empty = client.post("/api/rooms").json()["room"]
+    code = client.post("/api/rooms").json()["room"]
+    with client.websocket_connect(f"/ws/{code}") as ws:
+        ws.send_json({"type": "hello", "token": TOKENS[0], "name": "Ann"})
+        _until(ws, "state")
+        rooms = {r["room"]: r for r in client.get("/api/rooms").json()["rooms"]}
+        assert empty not in rooms
+        assert rooms[code] == {"room": code, "leader": "Ann", "online": 1, "members": 1, "game": None}
+    rooms = {r["room"]: r for r in client.get("/api/rooms").json()["rooms"]}
+    assert rooms[code]["online"] == 0  # still listed, so a player who dropped out can return

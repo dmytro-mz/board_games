@@ -93,6 +93,21 @@ h1, h2, h3 { font-family: var(--display); font-weight: 800; letter-spacing: 0.01
 .home-form label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; color: var(--muted); }
 .or { text-align: center; color: var(--muted); font-size: 13px; }
 .join-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.rooms { display: grid; gap: 8px; margin-top: 12px; }
+.rooms[hidden] { display: none; }
+.room-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+.room-row {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 8px 12px;
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 236, 205, 0.05);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.room-row:hover { background: rgba(255, 236, 205, 0.1); }
+.room-row.idle { opacity: 0.6; }
+.room-code { font-family: var(--display); font-weight: 800; letter-spacing: 0.08em; }
+.room-info { display: grid; min-width: 0; }
+.room-info b, .room-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-info small { color: var(--muted); }
+.room-go { color: var(--accent, #e9b44c); font-weight: 700; }
 .center-msg { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; text-align: center; }
 .center-msg .home-card { display: grid; gap: 12px; }
 
