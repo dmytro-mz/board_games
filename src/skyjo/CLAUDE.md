@@ -39,6 +39,9 @@ configs/skyjo/*.yaml     training configs  ·  docs/  rules + research + experim
 - Web lobby offers only obs v4+ policies (any table size, `bots.MIN_WEB_OBS_VERSION`).
 - Web bots decide through `Table.think(key, ...)` (`Room._auto_move`, `_auto_setup`): off the event loop under
   `drive()`, inline when tests call `plan()` steps directly. Code before `think` in a step must have no side effects.
+- Web client renders with the shared `morph` (`/static/shared/dom.js`), handlers go through `onclick` attrs (never
+  `addEventListener` on a built node), so a re-render never swallows a click in flight. Setup flips are not gated on
+  the server's answer (`S.ui.sent`); the server queues them.
 - Web: the server is authoritative; clients only get `Room.state_for` snapshots, which must never
   contain face-down values (`tests/skyjo/test_web.py` checks this). Game rules stay in `skyjo/game/`.
 

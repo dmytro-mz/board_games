@@ -1,5 +1,5 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
-import { copyText, h, openDialog, sleep, toast } from "./dom.js";
+import { copyText, h, morph, openDialog, sleep, toast } from "/static/shared/dom.js";
 import { isMuted, setMuted, sfx, unlockAudio } from "./sound.js";
 
 // The turn timer only draws frames while a timer is running (`tickTimer`, kicked after every render).
@@ -44,7 +44,7 @@ const S = {
 localStorage.setItem(TOKEN_KEY, S.token);
 
 function freshUi() {
-  return { flipMode: false, hint: null, sideOpen: false, unread: 0, summaryHidden: false, summaryAt: 0, menu: false };
+  return { flipMode: false, hint: null, sent: new Set(), seen: new Set(), sideOpen: false, unread: 0, summaryHidden: false, summaryAt: 0, menu: false };
 }
 
 function newToken() {
@@ -177,6 +177,10 @@ function onMessage(msg) {
     case "error":
       toast(msg.message, true);
       sfx.error();
+      if (S.ui.sent.size) {
+        S.ui.sent.clear();
+        if (!S.busy) render();
+      }
       if (S.awaitSeq != null) {
         S.awaitSeq = null;
         if (!S.busy) render();
@@ -257,7 +261,9 @@ function beforeApply(prev, next) {
   if (turnChanged) {
     S.ui.flipMode = false;
     S.ui.hint = null;
+    S.ui.sent.clear();
   }
+  if (!g0 || !g1 || g0.round !== g1.round) S.ui.seen.clear();
   if (next.status !== prev?.status) {
     S.ui.summaryHidden = false;
     if ((next.status === "round_over" || next.status === "game_over") && prev?.status === "playing") {
@@ -299,6 +305,7 @@ document.addEventListener("visibilitychange", () => {
 
 function commit(state, ov = {}) {
   S.state = state;
+  ov.flipIn?.forEach((k) => S.ui.seen.add(k));
   if (S.awaitSeq != null && state.seq > S.awaitSeq) S.awaitSeq = null;
   const g = state.game;
   if (g && g.time_left != null) {
@@ -354,7 +361,7 @@ async function animate(prev, next) {
   if (ev.kind === "flip") {
     commit(next, { flipIn: new Set([key(ev.seat, ev.pos)]) });
     sfx.flip();
-    await sleep(140);
+    if (prev.game.phase !== "SETUP") await sleep(140); // setup flips happen all at once; never queue behind each other
     return;
   }
   if (ev.kind === "draw" || ev.kind === "take") {
@@ -513,8 +520,9 @@ function renderTop() {
   let info = "";
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Round ${g.round + 1} · lowest score wins · game ends at ${g.end_score}`;
-  top.replaceChildren(
-    ...[
+  morph(
+    top,
+    [
       h("span", { class: "brand", title: "Home", onclick: leaveTable }, "SKYJO"),
       h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
       h("span", { class: "round-info" }, info),
@@ -912,9 +920,9 @@ function renderTable(st, main, ov) {
     me == null
       ? h("div", { class: "watching" }, "👀 You're watching this game. You'll get a seat when the host returns to the lobby.")
       : h("div", { class: "me" }, playerPanel(st, me, ov, true));
-  const section = h("section", { class: "table" }, opponents, renderCenter(st, ov), bottom);
-  main.replaceChildren(section);
-  fitTable(section);
+  const section = h("section", { class: "table", id: "table" }, opponents, renderCenter(st, ov), bottom);
+  morph(main, section);
+  fitTable(main.firstElementChild);
 }
 
 // Opponent card size relative to yours, indexed by number of opponents - 1.
@@ -1014,6 +1022,7 @@ function playerPanel(st, seat, ov, mine) {
     {
       class: `player ${current ? "current" : ""} ${g.finisher === seat ? "finisher" : ""}`,
       "data-seat": seat,
+      "data-key": `seat${seat}`,
       style: { "--hue": seatHue(seat) },
     },
     flag,
@@ -1044,13 +1053,13 @@ function slotCard(st, seat, pos, v, ov, mine) {
   const k = key(seat, pos);
   const legal = g.legal;
   const myTurn = mine && isMyTurn(st);
-  const opts = { "data-pos": pos, flipIn: ov.flipIn?.has(k) };
+  const opts = { "data-pos": pos, flipIn: typeof v === "number" && (ov.flipIn?.has(k) || S.ui.seen.has(k)) };
   const classes = [];
   if (ov.glow?.has(k)) classes.push("glow");
   let onclick = null;
   if (myTurn && v !== "x" && v !== "ghost") {
     if (g.phase === "SETUP") {
-      if (legal.includes(FLIP + pos)) {
+      if (legal.includes(FLIP + pos) && !S.ui.sent.has(pos)) {
         classes.push("clickable", "flip-target");
         onclick = () => act(FLIP + pos);
       }
@@ -1072,14 +1081,21 @@ function slotCard(st, seat, pos, v, ov, mine) {
     const hint = S.ui.hint;
     if (hint != null && (hint === pos || (hint === FLIP + pos && (g.phase !== "PLACE_DRAWN" || S.ui.flipMode)))) classes.push("hint");
   }
-  const el = cardEl(v, { ...opts, cls: classes.join(" ") });
-  if (onclick) el.addEventListener("click", onclick);
-  return el;
+  return cardEl(v, { ...opts, cls: classes.join(" "), onclick });
 }
 
 // After sending a move, ignore input until the server's answer is on screen: the board may
 // still show an older state while animations drain, and a second click would be stale.
 function act(action) {
+  if (S.state?.game?.phase === "SETUP" && S.state.status === "playing") {
+    // Setup flips are independent and the server queues them, so never wait for another answer.
+    const pos = action - FLIP;
+    if (S.ui.sent.has(pos)) return;
+    S.ui.sent.add(pos);
+    send({ type: "action", action });
+    if (!S.busy) render();
+    return;
+  }
   if (S.awaitSeq != null) return;
   S.ui.hint = null;
   S.awaitSeq = S.lastSeq;
@@ -1097,8 +1113,7 @@ function renderCenter(st, ov) {
   const deckCls = [];
   if (legal.includes(DRAW)) deckCls.push("clickable");
   if (hint === DRAW && myTurn) deckCls.push("hint");
-  const deckCard = g.deck > 0 ? cardEl(null, { cls: deckCls.join(" ") }) : h("div", { class: "card empty" }, "empty");
-  if (legal.includes(DRAW)) deckCard.addEventListener("click", () => act(DRAW));
+  const deckCard = g.deck > 0 ? cardEl(null, { cls: deckCls.join(" "), onclick: legal.includes(DRAW) ? () => act(DRAW) : null }) : h("div", { class: "card empty" }, "empty");
 
   const discardValue = ov.discard !== undefined ? ov.discard : g.discard;
   const discardCls = [];
@@ -1117,21 +1132,23 @@ function renderCenter(st, ov) {
     };
     if (hint != null && hint >= FLIP && hint < DRAW && !S.ui.flipMode) discardCls.push("hint");
   }
-  const discardCard = discardValue == null ? h("div", { class: "card empty" }, "empty") : cardEl(discardValue, { cls: discardCls.join(" ") });
-  if (discardClick) discardCard.addEventListener("click", discardClick);
+  const discardCard = discardValue == null ? h("div", { class: "card empty" }, "empty") : cardEl(discardValue, { cls: discardCls.join(" "), onclick: discardClick });
 
   const holder = g.current;
   const handValue = ov.hideHand ? "ghost" : g.hand;
   let handCard;
   if (handValue == null) handCard = cardEl("ghost");
   else {
-    handCard = cardEl(handValue, { cls: myTurn && S.ui.flipMode ? "clickable" : "" });
-    if (myTurn && S.ui.flipMode) {
-      handCard.addEventListener("click", () => {
-        S.ui.flipMode = false;
-        render();
-      });
-    }
+    const cancelFlip = myTurn && S.ui.flipMode;
+    handCard = cardEl(handValue, {
+      cls: cancelFlip ? "clickable" : "",
+      onclick: cancelFlip
+        ? () => {
+            S.ui.flipMode = false;
+            render();
+          }
+        : null,
+    });
   }
   const handLabel = g.hand == null && !ov.hideHand ? "In hand" : holder === me ? "Your card" : `${st.seats[holder]?.name ?? ""}'s card`;
 
@@ -1197,7 +1214,7 @@ function statusInfo(st) {
 
 // ------------------------------------------------------------------ round / game summaries
 function closeOverlay() {
-  overlay.replaceChildren();
+  morph(overlay, []);
 }
 
 function renderOverlay() {
@@ -1207,7 +1224,8 @@ function renderOverlay() {
     return;
   }
   if (S.ui.summaryHidden) {
-    overlay.replaceChildren(
+    morph(
+      overlay,
       h(
         "div",
         { class: "mini-bar" },
@@ -1217,7 +1235,7 @@ function renderOverlay() {
     );
     return;
   }
-  overlay.replaceChildren(h("div", { class: "backdrop" }, st.status === "game_over" ? gameOverModal(st) : roundModal(st)));
+  morph(overlay, h("div", { class: "backdrop" }, st.status === "game_over" ? gameOverModal(st) : roundModal(st)));
 }
 
 function roundModal(st) {
