@@ -766,7 +766,7 @@ window.addEventListener("resize", () => {
 
 function avatar(seat, s, online) {
   const label = s.bot ? "🤖" : (s.name || "?").trim().charAt(0).toUpperCase();
-  return h("span", { class: `avatar ${s.bot ? "" : online ? "online" : "offline"}`, style: { "--hue": seatHue(seat) } }, label);
+  return h("span", { "data-key": "avatar", class: `avatar ${s.bot ? "" : online ? "online" : "offline"}`, style: { "--hue": seatHue(seat) } }, label);
 }
 
 function botInfo(keyName) {
@@ -921,6 +921,12 @@ function renderTable(st, main, ov) {
       ? h("div", { class: "watching" }, "👀 You're watching this game. You'll get a seat when the host returns to the lobby.")
       : h("div", { class: "me" }, playerPanel(st, me, ov, true));
   const section = h("section", { class: "table", id: "table" }, opponents, renderCenter(st, ov), bottom);
+  // `fitTable` owns these inline sizes; carry them over so morph doesn't strip and re-add them on every render.
+  const old = main.querySelector("#table");
+  if (old) {
+    section.setAttribute("style", old.getAttribute("style") || "");
+    opponents.setAttribute("style", old.querySelector(".opponents")?.getAttribute("style") || "");
+  }
   morph(main, section);
   fitTable(main.firstElementChild);
 }
@@ -1002,9 +1008,13 @@ function playerPanel(st, seat, ov, mine) {
   const visible = boardCells.reduce((acc, v) => acc + (typeof v === "number" ? v : 0), 0);
 
   let flag = null;
-  if (playing && g.phase === "SETUP" && g.setup_left[seat] > 0) flag = h("span", { class: "turn-flag" }, mine ? "Flip 2 cards" : "Flipping…");
-  else if (current) flag = h("span", { class: `turn-flag ${g.finisher != null ? "last" : ""}` }, g.finisher != null ? "Last turn" : mine ? "Your turn" : "Playing");
-  else if (playing && hasLastTurn(g, seat, n)) flag = h("span", { class: "turn-flag last", style: { opacity: 0.7 } }, "1 turn left");
+  if (playing && g.phase === "SETUP" && g.setup_left[seat] > 0) flag = h("span", { class: "turn-flag", "data-key": "flag" }, mine ? "Flip 2 cards" : "Flipping…");
+  else if (current) flag = h("span", { class: `turn-flag ${g.finisher != null ? "last" : ""}`, "data-key": "flag" }, g.finisher != null ? "Last turn" : mine ? "Your turn" : "Playing");
+  else if (playing && hasLastTurn(g, seat, n)) flag = h("span", { class: "turn-flag last", "data-key": "flag", style: { opacity: 0.7 } }, "1 turn left");
+
+  // Always present (hidden when empty): morph would otherwise move the board when the flag comes and goes,
+  // and moving an element restarts the flip animations of its cards.
+  flag ||= h("span", { class: "turn-flag hidden", "data-key": "flag" });
 
   const badges = [];
   if (bot && !s.name.startsWith(bot.label)) badges.push(bot.label);
@@ -1014,7 +1024,7 @@ function playerPanel(st, seat, ov, mine) {
   const isHost = st.host === S.me;
   const takeOver =
     isHost && playing && !s.bot && !s.connected && !s.autoplay
-      ? h("button", { class: "btn small take-over", onclick: () => send({ type: "autoplay", seat, on: true }) }, "🤖 Let a bot play")
+      ? h("button", { class: "btn small take-over", "data-key": "take-over", onclick: () => send({ type: "autoplay", seat, on: true }) }, "🤖 Let a bot play")
       : null;
 
   return h(
@@ -1028,20 +1038,20 @@ function playerPanel(st, seat, ov, mine) {
     flag,
     h(
       "div",
-      { class: "pinfo" },
+      { class: "pinfo", "data-key": "info" },
       avatar(seat, s, s.connected),
-      h("span", { class: "pname", title: s.name }, s.name, mine ? " (you)" : ""),
-      badges.length ? h("span", { class: "pbadge" }, badges.join(" · ")) : null,
+      h("span", { class: "pname", "data-key": "name", title: s.name }, s.name, mine ? " (you)" : ""),
+      badges.length ? h("span", { class: "pbadge", "data-key": "badge" }, badges.join(" · ")) : null,
       h(
         "span",
-        { class: `pscore ${total >= g.end_score * 0.8 ? "danger" : ""}`, title: "Total score · visible cards this round" },
+        { "data-key": "score", class: `pscore ${total >= g.end_score * 0.8 ? "danger" : ""}`, title: "Total score · visible cards this round" },
         h("b", {}, total),
         h("small", {}, `round: ${visible >= 0 ? "+" : ""}${visible}`),
       ),
     ),
     h(
       "div",
-      { class: "board", "data-seat": seat },
+      { class: "board", "data-key": "board", "data-seat": seat },
       boardCells.map((v, pos) => slotCard(st, seat, pos, v, ov, mine)),
     ),
     takeOver,
@@ -1164,10 +1174,10 @@ function renderCenter(st, ov) {
   const status = h(
     "div",
     { class: `status ${info.mine ? "mine" : ""} ${info.final ? "final" : ""}` },
-    info.final ? h("span", { class: "final-banner" }, info.final) : null,
-    h("span", { class: "stext" }, info.parts),
+    info.final ? h("span", { class: "final-banner", "data-key": "banner" }, info.final) : null,
+    h("span", { class: "stext", "data-key": "text" }, info.parts),
     info.mine && st.settings.hints && playing && me != null
-      ? h("button", { class: "btn small", title: "Ask the Expert bot (H)", onclick: () => send({ type: "hint" }) }, "💡 Hint")
+      ? h("button", { class: "btn small", "data-key": "hint", title: "Ask the Expert bot (H)", onclick: () => send({ type: "hint" }) }, "💡 Hint")
       : null,
     h("div", { class: "timer", id: "timer", style: { width: "0" } }),
   );
@@ -1262,19 +1272,19 @@ function roundModal(st) {
     humans.length
       ? h(
           "div",
-          { class: "ready-list", style: { marginTop: "14px" } },
+          { class: "ready-list", "data-key": "ready", style: { marginTop: "14px" } },
           humans.map((s) => h("span", { class: `chip ${s.ready ? "ok" : ""}` }, s.ready ? "✅" : s.connected ? "⏳" : "📴", " ", s.name)),
         )
-      : h("p", { class: "sub", style: { marginTop: "12px" } }, "Next round starts automatically…"),
+      : h("p", { class: "sub", "data-key": "auto", style: { marginTop: "12px" } }, "Next round starts automatically…"),
     h(
       "div",
       { class: "actions" },
-      h("span", { class: "grow" }, waitingFor.length ? `Waiting for ${waitingFor.join(", ")}` : ""),
-      h("button", { class: "btn ghost", onclick: () => ((S.ui.summaryHidden = true), renderOverlay()) }, "👀 Look at the boards"),
+      h("span", { class: "grow", "data-key": "waiting" }, waitingFor.length ? `Waiting for ${waitingFor.join(", ")}` : ""),
+      h("button", { class: "btn ghost", "data-key": "look", onclick: () => ((S.ui.summaryHidden = true), renderOverlay()) }, "👀 Look at the boards"),
       isHost && waitingFor.length && !(waitingFor.length === 1 && !meReady && me != null)
-        ? h("button", { class: "btn", onclick: () => send({ type: "continue" }) }, "Skip waiting")
+        ? h("button", { class: "btn", "data-key": "skip", onclick: () => send({ type: "continue" }) }, "Skip waiting")
         : null,
-      me != null && !meReady ? h("button", { class: "btn primary", onclick: () => send({ type: "ready" }) }, "Next round ▶") : null,
+      me != null && !meReady ? h("button", { class: "btn primary", "data-key": "ready", onclick: () => send({ type: "ready" }) }, "Next round ▶") : null,
     ),
   );
 }
