@@ -19,7 +19,11 @@ async def shoot(url: str, out: Path, width: int, height: int) -> int:
     errors: list[str] = []
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
-        page = await browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce", device_scale_factor=float(os.environ.get("SHOT_SCALE", "1")))
+        page = await browser.new_page(
+            viewport={"width": width, "height": height},
+            reduced_motion="reduce",
+            device_scale_factor=float(os.environ.get("SHOT_SCALE", "1")),
+        )
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
 
         def console(m: ConsoleMessage) -> None:

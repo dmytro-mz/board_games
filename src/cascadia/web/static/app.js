@@ -47,6 +47,7 @@ const S = {
   queue: [],
   pumpTimer: 0,
   busyUntil: 0,
+  vis: null, // while a move is animated: the table as it looks between its events (the market, scores, who is on turn)
   hold: new Set(), // things that have arrived but whose flight has not landed yet: they stay invisible
   last: {}, // seat -> the tile it placed last
   anim: 0, // counts applied states: an animation of an older state stops when a newer one is applied
@@ -247,6 +248,7 @@ function process(next, skip = false) {
     S.last = {};
   }
   syncUi(next);
+  S.vis = live && events.length ? visFrom(prev.game) : null;
   if (live) S.hold = holdsFor(events, next);
   else if (!fresh) S.hold.clear();
   render();
@@ -627,11 +629,14 @@ function renderPlayers(st) {
   const g = st.game;
   if (!box || !g) return;
   const viewing = viewSeat(st);
+  const players = S.vis?.players ?? g.players;
+  const scores = S.vis?.scores ?? g.scores;
+  const current = S.vis ? S.vis.current : g.current;
   const cards = st.seats.map((seat, i) => {
-    const p = g.players[i];
-    const sc = g.scores[i];
-    const over = g.phase === "over";
-    const active = !over && g.current === i;
+    const p = players[i];
+    const sc = scores[i];
+    const over = g.phase === "over" && !S.vis;
+    const active = !over && current === i && g.phase !== "over";
     const bot = seat.bot ? botInfo(seat.bot) : null;
     const sub = bot ? `${bot.label} ${"★".repeat(bot.stars)}` : seat.autoplay ? "autopilot" : seat.connected ? (i === st.you.seat ? "you" : "online") : "offline";
     const winner = over && g.result?.winners.includes(i);
@@ -654,22 +659,25 @@ function renderMarket(st) {
   const box = $("#market");
   const g = st.game;
   if (!box || !g) return;
-  const mine = g.me?.my_turn && g.phase === "select";
+  const mine = g.me?.my_turn && g.phase === "select" && !S.vis;
   const mode = S.ui.mode;
+  const tiles = S.vis ? S.vis.tiles : g.tiles;
+  const tokens = S.vis ? S.vis.tokens : g.tokens;
+  const left = S.vis ? S.vis.stack : g.stack;
   const pairs = [0, 1, 2, 3].map((i) => {
-    const tid = g.tiles[i];
-    const tok = g.tokens[i];
+    const tid = tiles[i];
+    const tok = tokens[i];
     const tileSel = mode === "nature" && S.ui.nTile === i;
     const tokSel = (mode === "nature" && S.ui.nToken === i) || (mode === "wipe" && S.ui.wipe.has(i));
     const tileBtn = tid == null
       ? h("div", { class: "m-tile empty", "data-key": `mt${i}` })
-      : h("button", { class: `m-tile${mine ? " live" : ""}${mode === "nature" ? " pickable" : ""}${tileSel ? " chosen" : ""}${heldCls(`mt${i}`)}`, "data-key": `mt${i}`, "data-slot": i, disabled: !mine, onclick: () => clickTile(i), title: mine ? "Take this tile with its token" : "" }, tileSvg(tileInfo(tid), tileInfo(tid).edges, { size: 104 }));
+      : h("button", { class: `m-tile${mine ? " live" : ""}${mode === "nature" ? " pickable" : ""}${tileSel ? " chosen" : ""}`, "data-key": `mt${i}`, "data-slot": i, disabled: !mine, onclick: () => clickTile(i), title: mine ? "Take this tile with its token" : "" }, tileSvg(tileInfo(tid), tileInfo(tid).edges, { size: 104 }));
     const tokBtn = tok == null
       ? h("div", { class: "m-token empty", "data-key": `mk${i}` })
-      : h("button", { class: `m-token${mine ? " live" : ""}${mode === "nature" || mode === "wipe" ? " pickable" : ""}${tokSel ? " chosen" : ""}${heldCls(`mk${i}`)}`, "data-key": `mk${i}`, "data-slot": i, disabled: !mine, onclick: () => clickToken(i), title: mine ? (mode === "wipe" ? "Wipe this token" : "Take this token with its tile") : "" }, tokenSvg(tok, 54));
+      : h("button", { class: `m-token${mine ? " live" : ""}${mode === "nature" || mode === "wipe" ? " pickable" : ""}${tokSel ? " chosen" : ""}`, "data-key": `mk${i}`, "data-slot": i, disabled: !mine, onclick: () => clickToken(i), title: mine ? (mode === "wipe" ? "Wipe this token" : "Take this token with its tile") : "" }, tokenSvg(tok, 54));
     return h("div", { class: `pair${mine && !mode ? " live" : ""}`, "data-key": `pair${i}`, "data-slot": i }, tileBtn, tokBtn);
   });
-  const stack = h("div", { class: "supply", "data-key": "stack", title: `${plural(g.stack, "tile")} left in the stack` }, h("div", { class: "back", id: "stack" }, s("svg", { viewBox: "-104 -104 208 208", width: 54, height: 54 }, s("use", { href: "#back", x: -100, y: -100, width: 200, height: 200 }))), h("b", {}, g.stack), h("small", {}, "tiles"));
+  const stack = h("div", { class: "supply", "data-key": "stack", title: `${plural(left, "tile")} left in the stack` }, h("div", { class: "back", id: "stack" }, s("svg", { viewBox: "-104 -104 208 208", width: 54, height: 54 }, s("use", { href: "#back", x: -100, y: -100, width: 200, height: 200 }))), h("b", {}, left), h("small", {}, "tiles"));
   const bagTotal = Object.values(g.bag).reduce((a, b) => a + b, 0);
   const bagTip = ANIMALS.map((a) => `${g.bag[a]} ${a}`).join(" · ");
   const bag = h("div", { class: "supply", "data-key": "bag", title: `In the bag: ${bagTip}` }, h("div", { class: "bag", id: "bag" }, bagSvg()), h("b", {}, bagTotal), h("small", {}, "tokens"));
@@ -1167,21 +1175,36 @@ function captureRects() {
   return rects;
 }
 
-// What stays hidden until its animation lands, for a state's events.
-function holdsFor(events, st) {
+// What stays hidden until its animation lands, for a state's events (the market is drawn from `S.vis` instead).
+function holdsFor(events) {
   const hold = new Set();
-  const g = st.game;
   for (const ev of events) {
     if (ev.kind === "pick") hold.add("hand");
     else if (ev.kind === "tile") hold.add(`bt${ev.seat}:${key(ev.q, ev.r)}`);
     else if (ev.kind === "token") hold.add(`bk${ev.seat}:${key(ev.q, ev.r)}`);
-    else if (ev.kind === "refill") {
-      hold.add(`mt${ev.tile_slot}`);
-      hold.add(`mk${ev.token_slot}`);
-    } else if (ev.kind === "wipe") for (const i of ev.slots) hold.add(`mk${i}`);
   }
-  void g;
   return hold;
+}
+
+// The table before a move's events: the animation advances it event by event until it is the real one.
+function visFrom(g) {
+  return { tiles: [...g.tiles], tokens: [...g.tokens], stack: g.stack, players: g.players, scores: g.scores, current: g.current };
+}
+
+function visEnd() {
+  S.vis = null;
+  const st = S.state;
+  if (!st?.game) return;
+  renderMarket(st);
+  renderPlayers(st);
+}
+
+// The players' boards, points and Nature Tokens catch up once the tile and token have landed.
+function visStats() {
+  if (!S.vis) return;
+  S.vis.players = S.vis.scores = null;
+  const st = S.state;
+  if (st?.game) renderPlayers(st);
 }
 
 function release(...keys) {
@@ -1223,9 +1246,10 @@ const marketRect = (kind, i) => rectOf(q1(`.${kind === "tile" ? "m-tile" : "m-to
 
 async function runEvents(events, rects, st, stamp) {
   const alive = () => stamp === S.anim;
+  const hasToken = events.some((e) => e.kind === "token");
+  const market = () => renderMarket(S.state);
   for (const ev of events) {
     if (!alive()) return;
-    const g = S.state.game;
     switch (ev.kind) {
       case "nature":
         sfx.spend();
@@ -1234,11 +1258,12 @@ async function runEvents(events, rects, st, stamp) {
         break;
       case "pick": {
         sfx.pick();
+        S.vis.tiles[ev.tile_slot] = null;
+        S.vis.tokens[ev.token_slot] = null;
+        market();
         const info = tileInfo(ev.tile);
-        const to = rectOf(q1("#handtile"));
-        const toTok = rectOf(q1("#handtoken"));
-        const f1 = flight(tileSvg(info, info.edges, { size: 104 }), rects.tile[ev.tile_slot], to, { dur: 700, arc: 40, rot: -6 });
-        const f2 = flight(tokenSvg(ev.token, 54), rects.token[ev.token_slot], toTok, { dur: 700, delay: 90, arc: 30 });
+        const f1 = flight(tileSvg(info, info.edges, { size: 104 }), rects.tile[ev.tile_slot], rectOf(q1("#handtile")), { dur: 700, arc: 40, rot: -6 });
+        const f2 = flight(tokenSvg(ev.token, 54), rects.token[ev.token_slot], rectOf(q1("#handtoken")), { dur: 700, delay: 90, arc: 30 });
         await Promise.all([f1, f2, sleep(MS.pick - 60)]);
         if (!alive()) return;
         release("hand");
@@ -1263,15 +1288,18 @@ async function runEvents(events, rects, st, stamp) {
           await flight(tileSvg(info, edges, { size: 104 }), rects.hand, map, { dur: 520, arc: 30, fade: true });
           if (!alive()) return;
           release(`bt${ev.seat}:${k}`);
-          ripple(map);
+          if (!hasToken) visStats();
+          ripple(rectOf(q1(`.pcard[data-seat="${ev.seat}"] .p-map`)));
           await sleep(MS.tile - 520);
         }
+        if (!hasToken) visStats();
         break;
       }
       case "token": {
         const viewing = viewSeat(S.state) === ev.seat;
         const k = key(ev.q, ev.r);
         release(`bk${ev.seat}:${k}`);
+        visStats();
         sfx.token();
         const chip = q1(`.pcard[data-seat="${ev.seat}"] .nature-chip`);
         if (viewing && S.board) {
@@ -1302,14 +1330,16 @@ async function runEvents(events, rects, st, stamp) {
       }
       case "refill": {
         sfx.refill();
+        S.vis.stack -= 1;
+        market();
         const info = tileInfo(ev.tile);
-        const toT = marketRect("tile", ev.tile_slot);
-        const toK = marketRect("token", ev.token_slot);
-        const f1 = flight(tileSvg(info, info.edges, { size: 104 }), shrink(rects.stack, 0.9), toT, { dur: 620, arc: 18 });
-        const f2 = flight(tokenSvg(ev.token, 54), shrink(rects.bag, 0.7), toK, { dur: 620, delay: 120, arc: 14 });
+        const f1 = flight(tileSvg(info, info.edges, { size: 104 }), shrink(rects.stack, 0.9), marketRect("tile", ev.tile_slot), { dur: 620, arc: 18 });
+        const f2 = flight(tokenSvg(ev.token, 54), shrink(rects.bag, 0.7), marketRect("token", ev.token_slot), { dur: 620, delay: 120, arc: 14 });
         await Promise.all([f1, f2]);
         if (!alive()) return;
-        release(`mt${ev.tile_slot}`, `mk${ev.token_slot}`);
+        S.vis.tiles[ev.tile_slot] = ev.tile;
+        S.vis.tokens[ev.token_slot] = ev.token;
+        market();
         popEl(q1(`.m-tile[data-key="mt${ev.tile_slot}"]`));
         popEl(q1(`.m-token[data-key="mk${ev.token_slot}"]`), 60);
         await sleep(MS.refill - 640);
@@ -1317,27 +1347,52 @@ async function runEvents(events, rects, st, stamp) {
       }
       case "wipe": {
         sfx.wipe();
-        const banner = ev.why === "four" ? "Overpopulation! Four equal tokens are wiped" : ev.why === "three" ? "Three equal tokens wiped" : "Tokens wiped";
-        smallBanner(banner);
-        const clones = ev.slots.map((slot, n) => {
-          const r = rects.token[slot];
-          if (!r || !ev.old[n]) return Promise.resolve();
-          return flight(tokenSvg(ev.old[n], 54), r, { ...r, left: r.left, top: r.top }, { dur: 600, fade: true, rot: 40, ease: "ease-in" });
-        });
-        await Promise.all(clones);
+        smallBanner(ev.why === "four" ? "Overpopulation! Four equal tokens are wiped" : ev.why === "three" ? "Three equal tokens wiped" : "Tokens wiped");
+        const shake = ev.slots.map((slot) => q1(`.m-token[data-key="mk${slot}"]`)?.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-14deg) scale(1.06)", opacity: 1, offset: 0.2 }, { transform: "rotate(12deg) scale(1.06)", opacity: 1, offset: 0.4 }, { transform: "rotate(-10deg) scale(1)", opacity: 0.9, offset: 0.6 }, { transform: "rotate(30deg) scale(0.4)", opacity: 0 }], { duration: 600, easing: "ease-in", fill: "forwards" }).finished);
+        await Promise.all(shake.filter(Boolean).map((p) => p.catch(() => {})));
         if (!alive()) return;
-        release(...ev.slots.map((i) => `mk${i}`));
+        ev.slots.forEach((slot, n) => {
+          S.vis.tokens[slot] = ev.new[n];
+        });
+        market();
+        document.querySelectorAll("#market .m-token").forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
         ev.slots.forEach((slot, n) => popEl(q1(`.m-token[data-key="mk${slot}"]`), n * 90));
         await sleep(MS.wipe - 600);
         break;
       }
-      case "discard":
+      case "discard": {
         sfx.discard();
-        await sleep(MS.discard);
+        const out = [q1(`.m-tile[data-key="mt${ev.tile_slot}"]`), q1(`.m-token[data-key="mk${ev.token_slot}"]`)];
+        await Promise.all(out.filter(Boolean).map((el) => el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.6) translateY(20px)" }], { duration: 420, easing: "ease-in", fill: "forwards" }).finished.catch(() => {})));
+        if (!alive()) return;
+        S.vis.tiles[ev.tile_slot] = null;
+        S.vis.tokens[ev.token_slot] = null;
+        market();
+        document.querySelectorAll("#market .m-tile, #market .m-token").forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+        await sleep(MS.discard - 420);
         break;
-      case "slide":
+      }
+      case "slide": {
+        const before = { tile: {}, token: {} };
+        for (const [from] of ev.tiles) before.tile[from] = marketRect("tile", from);
+        for (const [from] of ev.tokens) before.token[from] = marketRect("token", from);
+        const tiles = [null, null, null, null];
+        const tokens = [null, null, null, null];
+        for (const [from, to] of ev.tiles) tiles[to] = S.vis.tiles[from];
+        for (const [from, to] of ev.tokens) tokens[to] = S.vis.tokens[from];
+        S.vis.tiles = tiles;
+        S.vis.tokens = tokens;
+        market();
+        const glide = (el, a) => {
+          const b = rectOf(el);
+          if (!el || !a || !b || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1)) return;
+          el.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 480, easing: "cubic-bezier(.3,.7,.25,1)" });
+        };
+        for (const [from, to] of ev.tiles) glide(q1(`.m-tile[data-key="mt${to}"]`), before.tile[from]);
+        for (const [from, to] of ev.tokens) glide(q1(`.m-token[data-key="mk${to}"]`), before.token[from]);
         await sleep(MS.slide);
         break;
+      }
       case "game_over":
         sfx.end();
         await sleep(MS.game_over);
@@ -1346,6 +1401,7 @@ async function runEvents(events, rects, st, stamp) {
         break;
     }
   }
+  if (alive()) visEnd();
 }
 
 const shrink = (r, k) => (r ? { left: r.left + (r.width * (1 - k)) / 2, top: r.top + (r.height * (1 - k)) / 2, width: r.width * k, height: r.height * k } : r);

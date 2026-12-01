@@ -44,7 +44,8 @@ async def click(page: Page, selector: str, what: str, nth: int | None = None, rn
     i = nth if nth is not None else (rng.randrange(n) if rng else 0)
     try:
         await loc.nth(i).click(force=True, timeout=2500)
-    except Exception:
+    except Exception as e:
+        print(f"click failed: {what} ({selector}): {str(e).splitlines()[0]}")
         return False
     SEEN.add(what)
     return True
@@ -106,11 +107,13 @@ async def select_turn(page: Page, rng: random.Random, room: Room) -> None:
         await click(page, ".m-token.live", "pick-token", nth=slot)
 
 
-async def place_turn(page: Page, rng: random.Random) -> None:
+async def place_turn(page: Page, rng: random.Random) -> bool:
+    """One placement; True when the move was confirmed and applied."""
+    placed = False
     spots = page.locator("#board .spot")
     n = await spots.count()
     if not n:
-        return
+        return False
     await spots.nth(rng.randrange(n)).click(force=True)
     SEEN.add("spot")
     for _ in range(rng.randrange(0, 4)):
@@ -140,15 +143,21 @@ async def place_turn(page: Page, rng: random.Random) -> None:
         await click(page, ".pcard[data-seat='0']", "view-mine")
         await page.wait_for_timeout(60)
     confirm = page.locator("#dock button.primary:has-text('Place')")
-    for _ in range(20):
-        if await confirm.count() and await confirm.is_enabled():
-            break
-        await page.wait_for_timeout(50)
-    if await confirm.count() and await confirm.is_enabled():
-        await confirm.click()
-        SEEN.add("place")
-    elif rng.random() < 0.5:
-        await page.keyboard.press("Enter")
+    try:
+        for _ in range(20):
+            if await confirm.count() and await confirm.is_enabled(timeout=500):
+                break
+            await page.wait_for_timeout(50)
+        if await confirm.count() and await confirm.is_enabled(timeout=500):
+            await confirm.click(timeout=2000)
+            SEEN.add("place")
+            await page.wait_for_selector("#dock .step", state="detached", timeout=15000)
+            placed = True
+        elif rng.random() < 0.5:
+            await page.keyboard.press("Enter")
+    except Exception as e:  # the dock was replaced under us (a new state): look again next round
+        print(f"place retry: {str(e)[:300]}")
+    return placed
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -163,7 +172,9 @@ async def run(args: argparse.Namespace) -> int:
     async with serving(app, room, args.port) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME, headless=not args.headed)
         w, h = (int(x) for x in args.size.split("x"))
-        page = await browser.new_page(viewport={"width": w, "height": h}, reduced_motion="no-preference" if args.motion else "reduce")
+        page = await browser.new_page(
+            viewport={"width": w, "height": h}, reduced_motion="no-preference" if args.motion else "reduce"
+        )
 
         def console(m: ConsoleMessage) -> None:
             if m.type == "error" and "Failed to load resource" not in m.text:
@@ -171,7 +182,14 @@ async def run(args: argparse.Namespace) -> int:
 
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", console)
-        page.on("response", lambda r: errors.append(f"http {r.status}: {r.url}") if r.status >= 400 and not r.url.endswith("favicon.ico") else None)
+        page.on(
+            "response",
+            lambda r: (
+                errors.append(f"http {r.status}: {r.url}")
+                if r.status >= 400 and not r.url.endswith("favicon.ico")
+                else None
+            ),
+        )
         await page.goto(url)
         await page.wait_for_selector("#lobby")
         # the lobby: pick a scoring card, family card toggles, the rule book, chat
@@ -190,8 +208,20 @@ async def run(args: argparse.Namespace) -> int:
         await page.press(".chat-form input", "Enter")
         await click(page, ".reactions button", "reaction")
         await click(page, "button[title='Chat & log']", "chat-close")
+        await page.wait_for_timeout(400)  # the drawer takes 250 ms to slide away
         await click(page, "button:has-text('Start the')", "start")
-        await page.wait_for_selector("#board .tile")
+        try:
+            await page.wait_for_selector("#board .tile", timeout=8000)
+        except Exception:
+            Path("shots/cascadia/ui").mkdir(parents=True, exist_ok=True)
+            await page.screenshot(path="shots/cascadia/ui/failure.png")
+            print(
+                "inputs so far:",
+                sorted(SEEN),
+                "| start buttons:",
+                await page.locator("button:has-text('Start the')").count(),
+            )
+            raise
         stuck = 0
         turns = 0
         shots = Path("shots/cascadia/ui")
@@ -211,16 +241,22 @@ async def run(args: argparse.Namespace) -> int:
                     await page.wait_for_timeout(80)
                 await select_turn(page, rng, room)
             else:
-                await place_turn(page, rng)
-                turns += 1
+                turns += await place_turn(page, rng)
                 if args.shots and turns in (1, 8, 15):
                     shots.mkdir(parents=True, exist_ok=True)
                     await page.screenshot(path=str(shots / f"turn{turns}.png"))
             await page.wait_for_timeout(120 if args.motion else 40)
             if rng.random() < 0.04:
-                await click(page, "button[title^='Scoring cards']", "score-drawer") if w <= 1180 else None
-                await click(page, ".scard", "card-detail")
-                await page.keyboard.press("Escape")
+                narrow = w <= 1180
+                if narrow:
+                    await click(page, "button[title^='Scoring cards']", "score-drawer")
+                    await page.wait_for_timeout(350)
+                if await click(page, ".scard", "card-detail"):
+                    await page.wait_for_selector(".card-modal")
+                    await page.keyboard.press("Escape")
+                if narrow:
+                    await click(page, ".close-score", "score-drawer-close")
+                    await page.wait_for_timeout(350)
         if args.shots:
             shots.mkdir(parents=True, exist_ok=True)
             await page.wait_for_timeout(1500)

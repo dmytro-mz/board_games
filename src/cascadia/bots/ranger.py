@@ -30,6 +30,8 @@ class Style:
     depth: float = 0.5  # weight of the next token of the same animal
     corridor: float = 1.0  # weight of habitat corridors
     deny: float = 0.0  # weight of keeping good pairs away from the player after us
+    top: int = TOP_TILES  # tile placements that get a closer look for the token
+    wipe_below: float = 3.0  # wipes three equal tokens when the best pair is worth less than this
 
 
 class RangerBot:
@@ -131,7 +133,7 @@ class RangerBot:
         if options is None:
             options = cache[tile_id] = self._tile_options(view, ctx, tile, spots)
         best: tuple[float, Any] = (-1e9, None)
-        for value, spot, rot in options[:TOP_TILES]:
+        for value, spot, rot in options[: self.style.top]:
             tokens = self._token_options(view, ctx, animal, tile, spot)
             place = tokens[0] if tokens and tokens[0][0] > -0.5 else (0.0, None)
             total = value + place[0]
@@ -170,7 +172,7 @@ class RangerBot:
             if cv >= best_value + cost:
                 self._plan = (view.turn, view.tiles[ci], cplan)
                 return {"type": "nature_pick", "tile": ci, "token": cj}
-        if view.can_wipe3 and best_value < 3.0:
+        if view.can_wipe3 and best_value < self.style.wipe_below:
             return {"type": "wipe3"}
         self._plan = (view.turn, view.tiles[best_slot], best_plan)
         return {"type": "pick", "slot": best_slot}

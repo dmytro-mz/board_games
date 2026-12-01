@@ -30,8 +30,8 @@ REGISTRY: dict[str, BotInfo] = {
             "forager",
             "Forager",
             1,
-            "Takes the best-looking pair and places it without much of a plan. Never spends Nature Tokens.",
-            Style(noise=3.0, nature=False, depth=0.0, corridor=0.6),
+            "Takes a pair that looks fine and places it without much of a plan. Never spends Nature Tokens.",
+            Style(noise=6.0, nature=False, depth=0.0, corridor=0.4),
         ),
         BotInfo(
             "ranger",
@@ -45,9 +45,9 @@ REGISTRY: dict[str, BotInfo] = {
             "biologist",
             "Biologist",
             3,
-            "The same eye with no slips: thinks further ahead about its scoring cards and corridors, and denies the "
-            "pairs rivals want.",
-            Style(noise=0.0, nature=True, depth=0.6, corridor=1.1, deny=0.25),
+            "The same eye with no slips: looks at more places for every tile, thinks further ahead about its scoring "
+            "cards and corridors, and takes pairs its rivals want.",
+            Style(noise=0.0, nature=True, depth=0.5, corridor=1.1, deny=0.4, top=6, wipe_below=4.0),
         ),
     )
 }

@@ -21,7 +21,7 @@ from PIL import Image
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
-from demo import TOKEN, prepare, serving
+from demo import prepare, serving
 
 from boardgames.testing import game_app
 from cascadia.game.engine import Phase
@@ -33,7 +33,9 @@ async def film(page, count: int, every: int, crop: tuple[int, int, int, int] | N
     frames = []
     t0 = time.monotonic()
     for _ in range(count):
-        data = await page.screenshot(clip={"x": crop[0], "y": crop[1], "width": crop[2], "height": crop[3]} if crop else None)
+        data = await page.screenshot(
+            clip={"x": crop[0], "y": crop[1], "width": crop[2], "height": crop[3]} if crop else None
+        )
         frames.append((time.monotonic() - t0, data))
         await asyncio.sleep(max(0, every / 1000 - 0.04))
     return frames

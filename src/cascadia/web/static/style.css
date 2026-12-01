@@ -173,7 +173,8 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .seat-tools .stars { color: var(--accent); font-size: 0.7rem; letter-spacing: 1px; }
 .seat-tools .bot-add:last-child { margin-left: auto; }
 .settings { display: grid; gap: 14px; }
-.setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.setting .label { flex: 1 1 180px; min-width: 0; }
 .setting.stack { flex-direction: column; align-items: stretch; gap: 8px; }
 .setting .label { display: grid; font-size: 1rem; font-weight: 800; }
 .setting .label small { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
@@ -238,10 +239,12 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .pair.live:hover { background: rgba(239, 188, 79, 0.16); border-color: var(--accent); transform: translateY(-2px); }
 .m-tile, .m-token { border: none; background: transparent; padding: 0; cursor: default; display: grid; place-items: center; position: relative; line-height: 0; border-radius: 14px; min-width: 0; }
 .m-tile.live, .m-token.live { cursor: pointer; }
-.m-tile svg { width: clamp(58px, 6.4vw, 100px); height: auto; display: block; overflow: visible; }
-.m-token svg { width: clamp(30px, 3.4vw, 52px); height: auto; display: block; overflow: visible; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)); }
-.m-tile.empty { width: clamp(58px, 6.4vw, 100px); aspect-ratio: 1; border: 2px dashed var(--line); border-radius: 50%; opacity: 0.4; transform: scale(0.8); }
-.m-token.empty { width: clamp(30px, 3.4vw, 52px); aspect-ratio: 1; border: 2px dashed var(--line); border-radius: 50%; opacity: 0.4; }
+.m-tile svg { width: var(--mt); height: auto; display: block; overflow: visible; }
+.m-token svg { width: var(--mk); height: auto; display: block; overflow: visible; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)); }
+.market { --mt: clamp(58px, 6.4vw, 100px); --mk: clamp(30px, 3.4vw, 52px); }
+.m-tile.empty { width: var(--mt); aspect-ratio: 208 / 212; }
+.m-token.empty { width: var(--mk); aspect-ratio: 1; }
+.m-tile.empty::after, .m-token.empty::after { content: ""; position: absolute; inset: 14%; border: 2px dashed var(--line); border-radius: 50%; opacity: 0.5; }
 .m-tile.pickable:hover, .m-token.pickable:hover { filter: brightness(1.12); }
 .m-tile.chosen, .m-token.chosen { box-shadow: 0 0 0 3px var(--accent), 0 0 18px rgba(239, 188, 79, 0.55); border-radius: 18px; }
 .m-token.chosen { border-radius: 50%; }
@@ -461,8 +464,7 @@ table.final td small { color: var(--muted); font-size: 0.7rem; }
   .supply .bag svg { width: 30px; height: 34px; }
   .pairs { gap: 4px; }
   .pair { flex-direction: column; padding: 4px 2px; }
-  .m-tile svg { width: clamp(46px, 14vw, 90px); }
-  .m-token svg { width: clamp(26px, 8vw, 44px); }
+  .market { --mt: clamp(46px, 14vw, 90px); --mk: clamp(26px, 8vw, 44px); }
   .dock-in { flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
   .hand-tile svg { width: 66px; }
   .hand-token svg { width: 36px; }
