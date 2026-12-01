@@ -18,6 +18,7 @@ console = Console()
 # Games that have their own commands (bot matches, training…), mounted as `bg <key> <command>`.
 GAME_TOOLS = {
     "avenue": "Agent Avenue: bot matches",
+    "cascadia": "Cascadia: bot matches",
     "karak": "Karak: bot matches and AI training",
     "lostcities": "Lost Cities: bot matches",
     "pandemic": "Pandemic: bot win rates",

@@ -1,0 +1,274 @@
+// All the art of the game, drawn here in SVG (nothing is copied from the published game):
+//   - terrain textures as <pattern>s that run on across neighbouring tiles
+//   - the five animals as silhouettes on coloured discs (wildlife tokens and tile icons)
+//   - the pine cone (Nature Tokens, keystone marks), the tile back and a few small marks
+// `installDefs()` puts one hidden <svg> with all of it into the page; everything else just references it by id.
+
+export const TERRAIN_COLOR = { mountain: "#7d8798", forest: "#2c6a3a", prairie: "#f1c22f", wetland: "#a6c83b", river: "#2f7fc0" };
+export const ANIMAL_COLOR = { bear: "#6f4c3a", elk: "#c9a35b", salmon: "#e65c7b", hawk: "#5fabe4", fox: "#f28b2d" };
+export const ANIMAL_DARK = { bear: "#3f291f", elk: "#8d6d2e", salmon: "#a8304f", hawk: "#2f77b4", fox: "#b5560f" };
+const CREAM = "#fff6df";
+const INK = "#2a1d14";
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Positions that make a shape of radius `r` at (x, y) wrap around a square pattern of side `size`.
+function wrapped(x, y, r, size) {
+  const xs = [x];
+  const ys = [y];
+  if (x < r) xs.push(x + size);
+  if (x > size - r) xs.push(x - size);
+  if (y < r) ys.push(y + size);
+  if (y > size - r) ys.push(y - size);
+  return xs.flatMap((px) => ys.map((py) => [px, py]));
+}
+
+const f1 = (n) => Math.round(n * 10) / 10;
+
+// ------------------------------------------------------------------ terrain patterns
+function forest() {
+  const S = 200;
+  const r = rng(11);
+  const greens = ["#1f5a33", "#2a7040", "#348049", "#256339", "#2c6a3a"];
+  let out = `<rect width="${S}" height="${S}" fill="#2a6638"/>`;
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = [r() * S, r() * S];
+    out += wrapped(x, y, 40, S).map(([px, py]) => `<ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(26 + r() * 20)}" ry="${f1(20 + r() * 16)}" fill="${r() < 0.5 ? "#1c5230" : "#3a8650"}" opacity="0.22"/>`).join("");
+  }
+  const trees = [];
+  for (let i = 0; i < 74; i++) trees.push([r() * S, r() * S, 7 + r() * 7, Math.floor(r() * greens.length)]);
+  trees.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, rad, c] of trees) {
+    for (const [px, py] of wrapped(x, y, rad + 2, S)) {
+      out += `<circle cx="${f1(px + 1.5)}" cy="${f1(py + 2.2)}" r="${f1(rad)}" fill="#143d22" opacity="0.35"/>`;
+      out += `<circle cx="${f1(px)}" cy="${f1(py)}" r="${f1(rad)}" fill="${greens[c]}"/>`;
+      out += `<circle cx="${f1(px - rad * 0.3)}" cy="${f1(py - rad * 0.35)}" r="${f1(rad * 0.5)}" fill="#6db77a" opacity="0.42"/>`;
+    }
+  }
+  return pattern("forest", S, out);
+}
+
+function prairie() {
+  const S = 200;
+  const r = rng(23);
+  let out = `<rect width="${S}" height="${S}" fill="#f0c02d"/>`;
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = [r() * S, r() * S];
+    out += wrapped(x, y, 50, S).map(([px, py]) => `<ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(30 + r() * 26)}" ry="${f1(14 + r() * 12)}" fill="${r() < 0.5 ? "#f8d655" : "#dca21a"}" opacity="0.3" transform="rotate(${f1(r() * 40 - 20)} ${f1(px)} ${f1(py)})"/>`).join("");
+  }
+  const cols = ["#d89a17", "#f9de6c", "#e8b227", "#c98a10", "#fbe58a"];
+  for (let i = 0; i < 190; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const h = 6 + r() * 9;
+    const lean = (r() - 0.5) * 7;
+    const col = cols[Math.floor(r() * cols.length)];
+    for (const [px, py] of wrapped(x, y, 12, S)) {
+      out += `<path d="M${f1(px)} ${f1(py)} q${f1(lean * 0.4)} ${f1(-h * 0.6)} ${f1(lean)} ${f1(-h)}" stroke="${col}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.8"/>`;
+    }
+  }
+  return pattern("prairie", S, out);
+}
+
+function wetland() {
+  const S = 220;
+  const r = rng(37);
+  let out = `<rect width="${S}" height="${S}" fill="#a2c539"/>`;
+  for (let i = 0; i < 14; i++) {
+    const [x, y] = [r() * S, r() * S];
+    out += wrapped(x, y, 50, S).map(([px, py]) => `<ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(26 + r() * 28)}" ry="${f1(18 + r() * 16)}" fill="${r() < 0.5 ? "#bcd85a" : "#86ab2b"}" opacity="0.4"/>`).join("");
+  }
+  for (let i = 0; i < 9; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const rx = 17 + r() * 17;
+    const ry = 9 + r() * 10;
+    const rot = f1(r() * 50 - 25);
+    for (const [px, py] of wrapped(x, y, rx + 4, S)) {
+      out += `<ellipse cx="${f1(px)}" cy="${f1(py + 1.5)}" rx="${f1(rx + 3)}" ry="${f1(ry + 3)}" fill="#7da22a" opacity="0.8" transform="rotate(${rot} ${f1(px)} ${f1(py)})"/>`;
+      out += `<ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="#2f9298" transform="rotate(${rot} ${f1(px)} ${f1(py)})"/>`;
+      out += `<ellipse cx="${f1(px - rx * 0.15)}" cy="${f1(py - ry * 0.2)}" rx="${f1(rx * 0.62)}" ry="${f1(ry * 0.55)}" fill="#6dbfbd" opacity="0.7" transform="rotate(${rot} ${f1(px)} ${f1(py)})"/>`;
+    }
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const h = 5 + r() * 7;
+    for (const [px, py] of wrapped(x, y, 8, S)) out += `<path d="M${f1(px)} ${f1(py)} l${f1((r() - 0.5) * 3)} ${f1(-h)}" stroke="${r() < 0.5 ? "#5f7f1a" : "#d6e87a"}" stroke-width="1.4" stroke-linecap="round" opacity="0.8"/>`;
+  }
+  return pattern("wetland", S, out);
+}
+
+function river() {
+  const S = 200;
+  const r = rng(53);
+  let out = `<rect width="${S}" height="${S}" fill="#2c7cbd"/>`;
+  for (let i = 0; i < 14; i++) {
+    const [x, y] = [r() * S, r() * S];
+    out += wrapped(x, y, 50, S).map(([px, py]) => `<ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(30 + r() * 30)}" ry="${f1(14 + r() * 12)}" fill="${r() < 0.5 ? "#4a98d6" : "#1d68a8"}" opacity="0.35"/>`).join("");
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const w = 10 + r() * 12;
+    for (const [px, py] of wrapped(x, y, w + 2, S)) out += `<path d="M${f1(px)} ${f1(py)} q${f1(w * 0.25)} -4 ${f1(w * 0.5)} 0 t${f1(w * 0.5)} 0" stroke="#d6ecfb" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="${f1(0.28 + r() * 0.3)}"/>`;
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = 20 + r() * 160;
+    const y = 20 + r() * 160;
+    const w = 9 + r() * 10;
+    const pts = Array.from({ length: 7 }, (_, k) => {
+      const a = (k / 7) * Math.PI * 2;
+      const rad = w * (0.75 + r() * 0.5);
+      return `${f1(x + Math.cos(a) * rad * 1.3)},${f1(y + Math.sin(a) * rad * 0.8)}`;
+    }).join(" ");
+    out += `<polygon points="${pts}" fill="none" stroke="#e9f4fc" stroke-width="3" opacity="0.5" stroke-linejoin="round"/>`;
+    out += `<polygon points="${pts}" fill="#707a80" stroke="#575f64" stroke-width="1.2" stroke-linejoin="round"/>`;
+    out += `<ellipse cx="${f1(x - w * 0.3)}" cy="${f1(y - w * 0.25)}" rx="${f1(w * 0.55)}" ry="${f1(w * 0.28)}" fill="#a7b1b6" opacity="0.8"/>`;
+  }
+  return pattern("river", S, out);
+}
+
+function mountain() {
+  const S = 220;
+  const r = rng(71);
+  let out = `<rect width="${S}" height="${S}" fill="#6f7888"/>`;
+  for (let i = 0; i < 60; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    for (const [px, py] of wrapped(x, y, 14, S)) out += `<path d="M${f1(px)} ${f1(py)} l${f1(5 + r() * 9)} ${f1(-3 - r() * 5)}" stroke="#58616f" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>`;
+  }
+  const peaks = [];
+  for (let i = 0; i < 9; i++) peaks.push([r() * S, 40 + r() * (S - 40), 38 + r() * 46]);
+  peaks.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, h] of peaks) {
+    const w = h * 0.62;
+    for (const [px, py] of wrapped(x, y, h, S)) {
+      const ax = px + (r() - 0.5) * 6;
+      const ay = py - h;
+      out += `<polygon points="${f1(px - w)},${f1(py)} ${f1(ax)},${f1(ay)} ${f1(px)},${f1(py)}" fill="#97a3b6"/>`;
+      out += `<polygon points="${f1(px)},${f1(py)} ${f1(ax)},${f1(ay)} ${f1(px + w)},${f1(py)}" fill="#5a6477"/>`;
+      const cap = h * 0.52;
+      const cl = (px - w) + (w * (1 - cap / h)) * 1;
+      out += `<polygon points="${f1(ax)},${f1(ay)} ${f1(ax - w * 0.52)},${f1(ay + cap)} ${f1(ax - w * 0.2)},${f1(ay + cap * 0.7)} ${f1(ax)},${f1(ay + cap * 0.92)} ${f1(ax + w * 0.18)},${f1(ay + cap * 0.62)} ${f1(ax + w * 0.5)},${f1(ay + cap)}" fill="#f4f8fc" opacity="0.96"/>`;
+      out += `<polygon points="${f1(ax)},${f1(ay)} ${f1(ax + w * 0.5)},${f1(ay + cap)} ${f1(ax + w * 0.18)},${f1(ay + cap * 0.62)} ${f1(ax)},${f1(ay + cap * 0.92)}" fill="#c3d2e4" opacity="0.9"/>`;
+      void cl;
+    }
+  }
+  return pattern("mountain", S, out);
+}
+
+function pattern(name, size, inner) {
+  return `<pattern id="pat-${name}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${inner}</pattern>`;
+}
+
+// ------------------------------------------------------------------ animals
+// Silhouettes in a -50..50 box, facing left, cream on the token colour.
+const ANIMAL_ART = {
+  bear: `<g fill="${CREAM}">
+      <rect x="-17" y="10" width="11" height="23" rx="5.5"/><rect x="-3" y="12" width="10" height="21" rx="5"/>
+      <rect x="13" y="10" width="11" height="23" rx="5.5"/><rect x="26" y="11" width="10" height="21" rx="5"/>
+      <ellipse cx="5" cy="2" rx="29" ry="18"/><ellipse cx="-4" cy="-8" rx="18" ry="14"/>
+      <circle cx="-28" cy="-2" r="11.5"/><ellipse cx="-38" cy="3.5" rx="8.5" ry="6"/><circle cx="-23" cy="-13.5" r="4.6"/>
+      <circle cx="35" cy="-3" r="3.5"/>
+    </g><circle cx="-31" cy="-5" r="1.9" fill="${INK}"/><ellipse cx="-44" cy="2" rx="2.7" ry="2.2" fill="${INK}"/>`,
+  elk: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-9 14 L-11 40 M0 16 L-1 40 M19 16 L21 40 M28 12 L33 40" stroke-width="4.6" fill="none"/>
+      <ellipse cx="9" cy="4" rx="25" ry="13" stroke="none"/>
+      <path d="M-15 5 L-27 -17 L-12 -21 L-1 -2 Z" stroke-width="2"/>
+      <ellipse cx="-30" cy="-21" rx="10.5" ry="6.4" transform="rotate(-22 -30 -21)" stroke="none"/>
+      <path d="M-24 -26 L-18 -34 L-14 -28 Z" stroke-width="1.4"/>
+      <path d="M34 0 q5 -4 4 -9" stroke-width="3" fill="none"/>
+      <path d="M-26 -27 Q-23 -42 -9 -46 M-22 -36 L-31 -45 M-16 -41 L-19 -49 M-11 -44.5 L-2 -42 M-9 -46 L-6 -50" stroke-width="2.7" fill="none"/>
+    </g><circle cx="-34" cy="-22" r="1.6" fill="${INK}"/>`,
+  salmon: `<g fill="${CREAM}">
+      <path d="M-42 1 C-30 -14 -7 -18 12 -10 C20 -7 26 -3 31 -10 L43 -19 C39 -8 39 9 43 19 L31 10 C26 3 20 7 12 10 C-7 18 -30 14 -42 1 Z"/>
+      <path d="M-6 -14 L2 -26 L16 -11 Z"/><path d="M-4 12 L6 24 L14 11 Z" opacity="0.9"/>
+    </g>
+    <circle cx="-31" cy="-3" r="2.6" fill="${INK}"/><path d="M-22 -9 Q-17 0 -22 9" stroke="${INK}" stroke-width="1.8" fill="none" opacity="0.55" stroke-linecap="round"/>
+    <g fill="${INK}" opacity="0.4"><circle cx="-6" cy="-5" r="1.6"/><circle cx="4" cy="-8" r="1.6"/><circle cx="2" cy="3" r="1.5"/><circle cx="14" cy="-3" r="1.5"/><circle cx="-12" cy="3" r="1.4"/></g>`,
+  hawk: `<g fill="${CREAM}">
+      <path d="M5 -9 C17 -26 35 -27 48 -12 L41 -10 L46 -3 L37 -3 L40 4 L29 2 C22 7 14 9 5 8 Z"/>
+      <path d="M-5 -9 C-17 -26 -35 -27 -48 -12 L-41 -10 L-46 -3 L-37 -3 L-40 4 L-29 2 C-22 7 -14 9 -5 8 Z"/>
+      <ellipse cx="0" cy="3" rx="8" ry="19"/><circle cx="0" cy="-19" r="6.4"/>
+      <path d="M-7 18 L7 18 L11 40 L5 36 L0 42 L-5 36 L-11 40 Z"/>
+    </g><path d="M-3 -23 L0 -31 L3 -23 Z" fill="${INK}" opacity="0.8"/><circle cx="-2.4" cy="-20" r="1.2" fill="${INK}"/><circle cx="2.4" cy="-20" r="1.2" fill="${INK}"/>`,
+  fox: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-5 11 L-8 36 M4 13 L3 36 M17 13 L19 36 M26 9 L31 36" stroke-width="4.4" fill="none"/>
+      <ellipse cx="7" cy="3" rx="23" ry="12.5" stroke="none"/>
+      <path d="M22 -1 C37 -5 51 -22 44 -44 C38 -32 30 -26 18 -16 Z" stroke-width="2"/>
+      <path d="M-43 3 L-30 -7 L-26 -11 L-24 -26 L-14 -12 L-9 -26 L-3 -7 L-8 8 L-26 9 Z" stroke-width="2"/>
+    </g><path d="M44 -44 C41 -38 38 -34 35 -31 C40 -32 43 -36 44 -44 Z" fill="${INK}" opacity="0.28"/><circle cx="-22" cy="-3" r="1.8" fill="${INK}"/><ellipse cx="-43.5" cy="2.5" rx="2.6" ry="2.1" fill="${INK}"/>`,
+};
+
+const CONE = (fill, ink) => `<g>
+  <ellipse cx="0" cy="3" rx="13.5" ry="22" fill="${fill}"/>
+  <g fill="none" stroke="${ink}" stroke-width="1.7" stroke-linecap="round" opacity="0.75">
+    <path d="M-10 -8 Q0 -2 10 -8 M-12 0 Q0 7 12 0 M-12 8 Q0 15 12 8 M-9 16 Q0 22 9 16"/>
+    <path d="M-5 -16 L-2 24 M5 -16 L2 24 M-10 -9 L-6 22 M10 -9 L6 22 M0 -19 L0 25"/>
+  </g>
+  <path d="M-3 -22 L0 -31 L3 -22 Z" fill="${fill}"/>
+</g>`;
+
+const discDefs = () =>
+  Object.entries(ANIMAL_COLOR)
+    .map(
+      ([a, c]) => `
+  <radialGradient id="g-${a}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity="0.38"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${ANIMAL_DARK[a]}"/></radialGradient>
+  <symbol id="an-${a}" viewBox="-50 -50 100 100" overflow="visible">${ANIMAL_ART[a]}</symbol>
+  <symbol id="tok-${a}" viewBox="-50 -50 100 100" overflow="visible">
+    <circle r="48" fill="${ANIMAL_DARK[a]}" opacity="0.55" cy="3"/>
+    <circle r="47" fill="url(#g-${a})" stroke="${CREAM}" stroke-opacity="0.85" stroke-width="3.2"/>
+    <circle r="40.5" fill="none" stroke="#000" stroke-opacity="0.12" stroke-width="1.5"/>
+    <g transform="scale(0.78) translate(0 2)">${ANIMAL_ART[a]}</g>
+  </symbol>
+  <symbol id="ic-${a}" viewBox="-50 -50 100 100" overflow="visible">
+    <circle r="46" fill="${c}" fill-opacity="0.94" stroke="${CREAM}" stroke-opacity="0.75" stroke-width="3.4"/>
+    <g transform="scale(0.78) translate(0 2)">${ANIMAL_ART[a]}</g>
+  </symbol>`,
+    )
+    .join("");
+
+function extras() {
+  return `
+  <linearGradient id="g-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="1" stop-color="#fff" stop-opacity="0.05"/></linearGradient>
+  <radialGradient id="g-nature" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#8bc08a"/><stop offset="0.5" stop-color="#3f8a56"/><stop offset="1" stop-color="#1f5a36"/></radialGradient>
+  <symbol id="cone" viewBox="-20 -34 40 68" overflow="visible">${CONE("#9b6a3c", "#4a2c14")}</symbol>
+  <symbol id="cone-white" viewBox="-20 -34 40 68" overflow="visible">${CONE("#fffaf0", "#b9ab8d")}</symbol>
+  <symbol id="nature" viewBox="-50 -50 100 100" overflow="visible">
+    <circle r="48" fill="#123d24" opacity="0.55" cy="3"/>
+    <circle r="47" fill="url(#g-nature)" stroke="#e7f3d9" stroke-opacity="0.85" stroke-width="3.2"/>
+    <circle r="40.5" fill="none" stroke="#000" stroke-opacity="0.15" stroke-width="1.5"/>
+    <g transform="translate(0 2) scale(1.1) rotate(18)">${CONE("#b98350", "#4a2c14")}</g>
+  </symbol>
+  <symbol id="back" viewBox="-100 -100 200 200" overflow="visible">
+    <polygon points="0,-100 86.6,-50 86.6,50 0,100 -86.6,50 -86.6,-50" fill="#21503c"/>
+    <polygon points="0,-90 78,-45 78,45 0,90 -78,45 -78,-45" fill="#2d6a4d" stroke="#8ec5a0" stroke-opacity="0.5" stroke-width="2"/>
+    <path d="M-70 40 L-36 -6 L-16 20 L10 -22 L38 18 L52 4 L70 40 Z" fill="#1f4b38"/>
+    <path d="M0 -50 L-20 -12 L-9 -12 L-26 14 L-12 14 L-30 42 L30 42 L12 14 L26 14 L9 -12 L20 -12 Z" fill="#a8d5b3"/>
+    <rect x="-4" y="42" width="8" height="12" fill="#a8d5b3"/>
+  </symbol>`;
+}
+
+export function installDefs() {
+  if (document.getElementById("cascadia-defs")) return;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("id", "cascadia-defs");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+  svg.innerHTML = `<defs>${mountain()}${forest()}${prairie()}${wetland()}${river()}${discDefs()}${extras()}</defs>`;
+  document.body.prepend(svg);
+}
+
+export { CREAM, INK };

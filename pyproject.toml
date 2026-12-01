@@ -27,6 +27,7 @@ build-backend = "uv_build"
 module-name = [
     "boardgames",
     "avenue",
+    "cascadia",
     "catan",
     "codenames",
     "karak",
