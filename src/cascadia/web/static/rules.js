@@ -49,12 +49,13 @@ const ANIMAL_NAME = { bear: "Bear", elk: "Elk", salmon: "Salmon", hawk: "Hawk", 
 export function cardFace(config, animal, letter, { full = false, onclick = null } = {}) {
   const family = letter === "F";
   const table = family ? config.family_card : config.cards[animal][letter];
-  const rows = table.rows.map(([a, b]) => h("tr", {}, h("td", {}, a), h("td", { class: "pts" }, h("b", {}, b))));
+  const rows = table.rows.map(([a, b]) => h("span", { class: `srow${String(a).length > 9 ? " wide" : ""}` }, h("span", { class: "k" }, a), h("b", {}, b)));
   return h(
     "div",
     { class: `scard ${animal}${full ? " full" : ""}`, "data-animal": animal, "data-letter": letter, onclick },
     h("div", { class: "scard-head" }, tokenSvg(animal, 34), h("div", { class: "scard-title" }, h("small", {}, ANIMAL_NAME[animal]), table.title), h("span", { class: "scard-letter" }, family ? "★" : letter)),
-    h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, table.head[0]), h("th", {}, table.head[1]))), h("tbody", {}, rows)),
+    h("div", { class: "scard-sub" }, `${table.head[0] || "Each"} → ${table.head[1].toLowerCase()}`),
+    h("div", { class: "scard-rows" }, rows),
     full ? h("p", { class: "scard-text" }, family ? "Every group of the same animal scores by its size, in any shape. Groups of one animal never touch." : CARD_TEXT[animal][letter]) : null,
   );
 }

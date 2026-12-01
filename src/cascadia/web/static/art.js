@@ -175,12 +175,14 @@ function pattern(name, size, inner) {
 // Silhouettes in a -50..50 box, facing left, cream on the token colour.
 const ANIMAL_ART = {
   bear: `<g fill="${CREAM}">
-      <rect x="-17" y="10" width="11" height="23" rx="5.5"/><rect x="-3" y="12" width="10" height="21" rx="5"/>
-      <rect x="13" y="10" width="11" height="23" rx="5.5"/><rect x="26" y="11" width="10" height="21" rx="5"/>
-      <ellipse cx="5" cy="2" rx="29" ry="18"/><ellipse cx="-4" cy="-8" rx="18" ry="14"/>
-      <circle cx="-28" cy="-2" r="11.5"/><ellipse cx="-38" cy="3.5" rx="8.5" ry="6"/><circle cx="-23" cy="-13.5" r="4.6"/>
-      <circle cx="35" cy="-3" r="3.5"/>
-    </g><circle cx="-31" cy="-5" r="1.9" fill="${INK}"/><ellipse cx="-44" cy="2" rx="2.7" ry="2.2" fill="${INK}"/>`,
+      <rect x="-17" y="9" width="12" height="24" rx="6"/><rect x="-3" y="11" width="11" height="22" rx="5.5"/>
+      <rect x="14" y="9" width="12" height="24" rx="6"/><rect x="27" y="10" width="11" height="22" rx="5.5"/>
+      <ellipse cx="9" cy="3" rx="29" ry="17"/><ellipse cx="-3" cy="-9" rx="17" ry="13"/>
+      <ellipse cx="-19" cy="-1" rx="14" ry="13"/>
+      <circle cx="-29" cy="-1" r="11"/><ellipse cx="-39" cy="4" rx="8" ry="5.4"/>
+      <circle cx="-35" cy="-12" r="4.4"/><circle cx="-24" cy="-13" r="4.4"/>
+      <circle cx="38" cy="-2" r="3.6"/>
+    </g><circle cx="-32" cy="-4" r="1.9" fill="${INK}"/><ellipse cx="-45" cy="3" rx="2.6" ry="2.1" fill="${INK}"/><path d="M-41 8 Q-37 11 -32 8" stroke="${INK}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity="0.6"/>`,
   elk: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
       <path d="M-9 14 L-11 40 M0 16 L-1 40 M19 16 L21 40 M28 12 L33 40" stroke-width="4.6" fill="none"/>
       <ellipse cx="9" cy="4" rx="25" ry="13" stroke="none"/>

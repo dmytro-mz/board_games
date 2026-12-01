@@ -19,7 +19,7 @@ src/boardgames/          the platform (one package)
   static/                the room page (index.html, app.js, style.css, thumbs/<game>.avif)
   static/shared/         modules games import: platform.js (identity, URLs, leaveRoom, frameLoop),
                          dom.js (h/s/morph/toast/dialog)
-src/<game>/              one top-level package per game: avenue codenames karak lostcities pandemic phase10
+src/<game>/              one top-level package per game: avenue cascadia codenames karak lostcities pandemic phase10
                          catan skyjo skyteam sumo toybattle ttr. Inside: game/ (pure rules engine), bots/, web/room.py, web/spec.py,
                          web/static/ (vanilla JS client), cli.py (bot tools), plus game-specific bits (rl/, nn/…).
                          Each has its own CLAUDE.md with the game's invariants.
@@ -44,7 +44,7 @@ Inside a game: `game/` ← `bots/` ← `web/`; never import upwards.
   `src/boardgames/static/thumbs/<key>.avif` (a 640 px wide screenshot of a running game, converted with
   `uv run python scripts/platform/thumb.py shot.png <key>`).
 - The game's `Room` follows `games.GameRoom`: `join/connect/disconnect/handle/set_host/describe/drive/close`,
-  `status` ("lobby" while in its own lobby), `host_id`, `members` (with `.token`). Ten rooms get most of that
+  `status` ("lobby" while in its own lobby), `host_id`, `members` (with `.token`). Twelve rooms get most of that
   from `boardgames.table.Table`; Sky Team implements it directly (it never had the shared skeleton).
 - The game's client lives at `/g/<key>/`: `index.html` loads `/g/<key>/static/…`; `app.js` computes
   `BASE = gameBase(import.meta.url)` and uses it for `api/…` and `ws/…`; identity comes from

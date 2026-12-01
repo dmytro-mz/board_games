@@ -197,7 +197,7 @@ async def main() -> None:
     ap.add_argument("--rooms", default="1,10,40")
     ap.add_argument("--clients", type=int, default=4)
     ap.add_argument("--secs", type=float, default=30)
-    ap.add_argument("--games", default="ttr,pandemic,karak,skyjo,phase10,lostcities,toybattle,sumo,catan,avenue")
+    ap.add_argument("--games", default="ttr,pandemic,karak,skyjo,phase10,lostcities,toybattle,sumo,catan,avenue,cascadia")
     ap.add_argument("--delay-scale", type=float, default=1.0)
     ap.add_argument("--json", type=Path, default=None)
     ap.add_argument("--project", type=Path, default=None, help="serve from another checkout (e.g. the baseline)")

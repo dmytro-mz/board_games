@@ -1,6 +1,6 @@
 """Screenshot a URL with Chrome via Playwright; prints any JS errors (visual checks during development).
 
-uv run python scripts/catan/shot.py URL OUT.png [WIDTH HEIGHT]   (SHOT_CLICK / SHOT_HOVER=css-selector act first)
+uv run python scripts/catan/shot.py URL OUT.png [WIDTH HEIGHT]   (SHOT_CLICK / SHOT_HOVER=css-selector act first; SHOT_SCALE=2 for a sharper picture, SHOT_CLIP=x,y,w,h)
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ async def shoot(url: str, out: Path, width: int, height: int) -> int:
     errors: list[str] = []
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
-        page = await browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        page = await browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce", device_scale_factor=float(os.environ.get("SHOT_SCALE", "1")))
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
 
         def console(m: ConsoleMessage) -> None:
@@ -41,7 +41,9 @@ async def shoot(url: str, out: Path, width: int, height: int) -> int:
         if hover := os.environ.get("SHOT_HOVER"):
             await page.hover(hover)
             await page.wait_for_timeout(300)
-        await page.screenshot(path=str(out))
+        clip = os.environ.get("SHOT_CLIP")  # "x,y,w,h": only this part of the page
+        box = dict(zip(("x", "y", "width", "height"), map(float, clip.split(",")), strict=True)) if clip else None
+        await page.screenshot(path=str(out), clip=box)
         await browser.close()
     for e in errors:
         print(e)

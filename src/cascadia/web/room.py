@@ -91,27 +91,22 @@ class Seat:
 
 
 def event_seconds(events: list[Event]) -> float:
-    """How long the browsers take to animate these events (bots wait for it before their next move)."""
-    t = 0.0
-    for ev in events:
-        kind = ev["kind"]
-        if kind == "pick":
-            t += 0.85
-        elif kind == "tile":
-            t += 0.8
-        elif kind == "token":
-            t += 0.75
-        elif kind in ("discard_token", "discard", "slide"):
-            t += 0.6
-        elif kind == "refill":
-            t += 0.85
-        elif kind == "wipe":
-            t += 1.5
-        elif kind == "nature":
-            t += 0.3
-        elif kind == "game_over":
-            t += 0.8
-    return t
+    """How long the browsers take to animate these events (bots wait for it before their next move).
+
+    The same numbers as `MS` in app.js: the token pops while the middle is refilled, so it counts for little."""
+    seconds = {
+        "pick": 0.8,
+        "tile": 0.65,
+        "token": 0.1,
+        "refill": 0.85,
+        "discard_token": 0.6,
+        "discard": 0.6,
+        "slide": 0.6,
+        "wipe": 1.5,
+        "nature": 0.3,
+        "game_over": 0.8,
+    }
+    return sum(seconds.get(ev["kind"], 0.0) for ev in events)
 
 
 def catalogue() -> dict[str, Any]:

@@ -62,7 +62,12 @@ export function tileArt(edges, cx, cy) {
 }
 
 // Where the animal icons of a tile sit (relative to its centre): one big, or two or three smaller.
-export function iconSpots(n, keystone) {
+export function iconSpots(n, keystone, big = false) {
+  if (big) {
+    if (keystone || n === 1) return [[0, 0, 42]];
+    if (n === 2) return [[-36, 2, 34], [36, 2, 34]];
+    return [[0, -32, 30], [-37, 22, 30], [37, 22, 30]];
+  }
   if (keystone) return [[0, 0, 33]];
   if (n === 1) return [[0, 0, 31]];
   if (n === 2) return [[-30, 2, 26], [30, 2, 26]];
@@ -70,7 +75,7 @@ export function iconSpots(n, keystone) {
 }
 
 // The tile drawn at world centre (cx, cy). `info` is the catalogue entry; `edges` the terrain on each direction.
-export function tileNode(info, edges, cx, cy, { token = null, id = null, cls = "", icons = true } = {}) {
+export function tileNode(info, edges, cx, cy, { token = null, id = null, cls = "", icons = true, big = false } = {}) {
   const parts = [
     s("polygon", { class: "t-shadow", points: hexPoints(cx, cy + 6, R - 1), fill: "#06120d", "fill-opacity": 0.34 }),
     ...tileArt(edges, cx, cy),
@@ -78,12 +83,12 @@ export function tileNode(info, edges, cx, cy, { token = null, id = null, cls = "
     s("polygon", { class: "t-edge", points: hexPoints(cx, cy, R - 0.8), fill: "none", stroke: "#0b1a14", "stroke-opacity": 0.6, "stroke-width": 2.2, "stroke-linejoin": "round" }),
   ];
   if (icons && info) {
-    const spots = iconSpots(info.animals.length, info.keystone);
+    const spots = iconSpots(info.animals.length, info.keystone, big);
     const g = s("g", { class: `icons${token ? " covered" : ""}`, transform: `translate(${f(cx)} ${f(cy)})` });
     info.animals.forEach((a, i) => {
       const [x, y, r] = spots[i];
       g.append(s("use", { href: `#ic-${a}`, x: x - r, y: y - r, width: r * 2, height: r * 2 }));
-      if (info.keystone) g.append(s("use", { href: "#cone-white", x: x + 15, y: y + 8, width: 17, height: 29, class: "keycone" }));
+      if (info.keystone) g.append(s("use", { href: "#cone-white", x: x + r * 0.45, y: y + r * 0.25, width: r * 0.52, height: r * 0.88, class: "keycone" }));
     });
     parts.push(g);
   }
@@ -93,7 +98,7 @@ export function tileNode(info, edges, cx, cy, { token = null, id = null, cls = "
 
 // A stand-alone drawing of a tile (the market, the hand, flying copies), centred in a 200 x 210 box.
 export function tileSvg(info, edges, { token = null, size = 80, cls = "", icons = true } = {}) {
-  return s("svg", { class: `tile-svg ${cls}`, viewBox: "-104 -104 208 212", width: size, height: Math.round((size * 212) / 208), "aria-hidden": "true" }, tileNode(info, edges, 0, 0, { token, icons }));
+  return s("svg", { class: `tile-svg ${cls}`, viewBox: "-104 -104 208 212", width: size, height: Math.round((size * 212) / 208), "aria-hidden": "true" }, tileNode(info, edges, 0, 0, { token, icons, big: size <= 130 }));
 }
 
 export const tokenSvg = (animal, size = 40, cls = "") => s("svg", { class: `token-svg ${cls}`, viewBox: "-52 -52 104 104", width: size, height: size, "aria-hidden": "true" }, s("use", { href: `#tok-${animal}`, x: -50, y: -50, width: 100, height: 100 }));

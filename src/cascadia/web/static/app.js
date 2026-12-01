@@ -14,7 +14,9 @@ const ANIMAL_NAME = { bear: "bear", elk: "elk", salmon: "salmon", hawk: "hawk", 
 const TERRAINS = ["mountain", "forest", "prairie", "wetland", "river"];
 const TERRAIN_NAME = { mountain: "Mountains", forest: "Forests", prairie: "Prairies", wetland: "Wetlands", river: "Rivers" };
 const SUMMARY_DELAY = 1500;
-const MS = { pick: 850, tile: 800, token: 750, refill: 850, wipe: 1500, nature: 300, discard: 600, slide: 600, discard_token: 600, game_over: 800 };
+// How long each step of a move takes; the token pops while the middle is refilled, so it only waits a moment. The
+// server's bots wait for the same total (`event_seconds` in room.py).
+const MS = { pick: 800, tile: 650, token: 100, refill: 850, wipe: 1500, nature: 300, discard: 600, slide: 600, discard_token: 600, game_over: 800 };
 const eventMs = (events) => events.reduce((t, e) => t + (MS[e.kind] || 0), 0);
 
 const app = document.getElementById("app");
@@ -1250,42 +1252,41 @@ async function runEvents(events, rects, st, stamp) {
         const k = key(ev.q, ev.r);
         S.last[ev.seat] = { q: ev.q, r: ev.r };
         if (viewing && S.board) {
-          const to = S.board.screenRect(ev.q, ev.r);
           const mover = ev.seat === S.state.you.seat;
-          if (!mover) await flight(tileSvg(info, edges, { size: 104, icons: true }), rects.hand, to, { dur: 560, arc: 50, rot: ev.rot ? 0 : 0 });
+          if (!mover) await flight(tileSvg(info, edges, { size: 104 }), rects.hand, S.board.screenRect(ev.q, ev.r), { dur: 520, arc: 50 });
+          if (!alive()) return;
           release(`bt${ev.seat}:${k}`);
-          await sleep(10);
           popTile(k, mover);
-          await sleep(mover ? 0 : 140);
+          await sleep(mover ? 260 : MS.tile - 520);
         } else {
-          await flight(tileSvg(info, edges, { size: 104 }), rects.hand, rectOf(q1(`.pcard[data-seat="${ev.seat}"] .p-map`)), { dur: 520, arc: 30, fade: true });
+          const map = rectOf(q1(`.pcard[data-seat="${ev.seat}"] .p-map`));
+          await flight(tileSvg(info, edges, { size: 104 }), rects.hand, map, { dur: 520, arc: 30, fade: true });
+          if (!alive()) return;
           release(`bt${ev.seat}:${k}`);
-          ripple(rectOf(q1(`.pcard[data-seat="${ev.seat}"] .p-map`)));
+          ripple(map);
+          await sleep(MS.tile - 520);
         }
-        await sleep(MS.tile - 700);
         break;
       }
       case "token": {
         const viewing = viewSeat(S.state) === ev.seat;
         const k = key(ev.q, ev.r);
         release(`bk${ev.seat}:${k}`);
+        sfx.token();
+        const chip = q1(`.pcard[data-seat="${ev.seat}"] .nature-chip`);
         if (viewing && S.board) {
-          sfx.token();
           const rect = S.board.screenRect(ev.q, ev.r);
           popToken(k);
           ripple(rect, "#fff6df");
           if (ev.nature) {
             sfx.keystone();
-            const to = rectOf(q1(`.pcard[data-seat="${ev.seat}"] .nature-chip`));
-            await sleep(180);
-            flight(natureSvg(40), rect, to, { dur: 700, arc: 60, scaleFrom: 0.8 }).then(() => bump(q1(`.pcard[data-seat="${ev.seat}"] .nature-chip`)));
+            flight(natureSvg(40), rect, rectOf(chip), { dur: 760, delay: 160, arc: 60, scaleFrom: 0.8 }).then(() => bump(chip));
           }
         } else {
-          sfx.token();
           ripple(rectOf(q1(`.pcard[data-seat="${ev.seat}"] .p-map`)));
           if (ev.nature) {
             sfx.keystone();
-            bump(q1(`.pcard[data-seat="${ev.seat}"] .nature-chip`), 200);
+            bump(chip, 200);
           }
         }
         await sleep(MS.token);
