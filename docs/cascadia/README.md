@@ -12,7 +12,8 @@ build the most harmonious corner of the Pacific Northwest.
 - **Three bots**: Forager, Ranger and Biologist see only what a human sees.
 - **Clear and calm**: terrain textures run on across neighbouring tiles; placing shows a ghost tile you turn (R, ↻,
   or click it), matching edges light up, tokens are placed on ringed tiles, and hovering a habitat in the score pad
-  lights its biggest corridor. The score pad keeps a live total for everyone.
+  lights its biggest corridor. The score pad keeps a live total for everyone. Until you press Place, **Change pick**
+  puts the pair back in the middle (the rulebook never calls a pick final); a spent Nature Token comes back.
 - **Smooth animations**: the pair flies to your hand, the tile settles, the token pops, the middle refills from the
   stack and the bag, wipes shake the tokens out; every state waits for the animation before it.
 

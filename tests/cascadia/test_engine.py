@@ -362,6 +362,76 @@ def test_nature_token_wipes_any_tokens_and_can_be_spent_several_times():
     assert g.phase == Phase.SELECT  # a wipe does not end the selection
 
 
+def test_a_player_may_change_their_mind_before_placing():
+    g = Game(2, seed=40)
+    seat = g.current
+    before = snapshot(g)
+    g.step(seat, {"type": "pick", "slot": 2})
+    assert g.phase == Phase.PLACE and g.tiles[2] is None and g.tokens[2] is None
+    events = g.step(seat, {"type": "unpick"})
+    assert [e["kind"] for e in events] == ["unpick"]
+    assert events[0]["tile_slot"] == 2 and events[0]["token_slot"] == 2 and events[0]["nature"] is False
+    after = snapshot(g)
+    assert after[:6] == before[:6] and after[7:] == before[7:]  # everything as it was (the move counter moved on)
+    assert g.phase == Phase.SELECT and g.picked is None and g.current == seat
+    g.check()
+    g.step(seat, {"type": "pick", "slot": 0})  # and another pair can be taken, and placed, as usual
+    g.step(seat, next(g.play_actions(seat)))
+    assert g.current != seat and g.players[seat].turns == 1
+    g.check()
+
+
+def test_changing_your_mind_gives_the_nature_token_back_and_keeps_wipes():
+    g = Game(2, seed=41)
+    seat = g.current
+    g.players[seat].nature = 1
+    tiles, tokens = list(g.tiles), list(g.tokens)
+    g.step(seat, {"type": "nature_pick", "tile": 1, "token": 3})
+    assert g.players[seat].nature == 0
+    events = g.step(seat, {"type": "unpick"})
+    assert [e["kind"] for e in events] == ["unpick", "nature"] and events[1]["left"] == 1
+    assert events[0]["nature"] is True
+    assert g.players[seat].nature == 1 and g.tiles == tiles and g.tokens == tokens
+    g.check()
+    # a wipe cannot be taken back: the new tokens were already drawn, and the free wipe stays used
+    g.step(seat, {"type": "nature_wipe", "slots": [0]})
+    assert g.players[seat].nature == 0
+    g.step(seat, {"type": "pick", "slot": 0})
+    g.step(seat, {"type": "unpick"})
+    assert g.players[seat].nature == 0  # an ordinary pick had cost nothing, so nothing comes back
+    g.check()
+
+
+def test_changing_your_mind_is_only_for_the_player_placing():
+    g = Game(2, seed=42)
+    seat = g.current
+    with pytest.raises(IllegalMove):
+        g.step(seat, {"type": "unpick"})  # nothing picked yet
+    g.step(seat, {"type": "pick", "slot": 0})
+    with pytest.raises(IllegalMove):
+        g.step(1 - seat, {"type": "unpick"})
+    state = snapshot(g)
+    with pytest.raises(IllegalMove):
+        g.step(seat, {"type": "pick", "slot": 1})  # still placing the first pair
+    assert snapshot(g) == state
+    g.step(seat, next(g.play_actions(seat)))
+    with pytest.raises(IllegalMove):
+        g.step(seat, {"type": "unpick"})  # the tile is on the board now
+
+
+def test_changing_your_mind_in_a_solo_game():
+    g = Game(1, seed=43)
+    tiles, tokens = list(g.tiles), list(g.tokens)
+    g.step(0, {"type": "pick", "slot": 1})
+    g.step(0, {"type": "unpick"})
+    assert g.tiles == tiles and g.tokens == tokens and not g.removed_tiles
+    g.check()
+    g.step(0, {"type": "pick", "slot": 2})
+    g.step(0, next(g.play_actions(0)))
+    assert g.players[0].turns == 1 and len(g.removed_tiles) == 1
+    g.check()
+
+
 def test_bad_nature_actions_change_nothing():
     g = Game(2, seed=17)
     seat = g.current

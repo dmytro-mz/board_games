@@ -16,7 +16,7 @@ const TERRAIN_NAME = { mountain: "Mountains", forest: "Forests", prairie: "Prair
 const SUMMARY_DELAY = 1500;
 // How long each step of a move takes; the token pops while the middle is refilled, so it only waits a moment. The
 // server's bots wait for the same total (`event_seconds` in room.py).
-const MS = { pick: 800, tile: 650, token: 100, refill: 850, wipe: 1500, nature: 300, discard: 600, slide: 600, discard_token: 600, game_over: 800 };
+const MS = { pick: 800, unpick: 800, tile: 650, token: 100, refill: 850, wipe: 1500, nature: 300, discard: 600, slide: 600, discard_token: 600, game_over: 800 };
 const eventMs = (events) => events.reduce((t, e) => t + (MS[e.kind] || 0), 0);
 
 const app = document.getElementById("app");
@@ -292,7 +292,7 @@ function afterApply(prev, next) {
   const was = prev?.game;
   const now = next.game;
   if (!now) return;
-  const mine = now.me?.my_turn && now.phase === "select" && !(was?.me?.my_turn && was.phase === "select" && was.turn === now.turn);
+  const mine = now.me?.my_turn && now.phase === "select" && !(was?.me?.my_turn && was.turn === now.turn);
   if (mine) {
     setTimeout(() => {
       sfx.turn();
@@ -913,6 +913,7 @@ function renderDock() {
     main = h("div", { class: "prompt" }, h("div", { class: "steps" }, steps));
     if (!info.keystone) buttons.push(h("button", { class: "btn icon", title: "Turn counter-clockwise (E)", onclick: () => rotate(-1) }, "↺"), h("button", { class: "btn icon", title: "Turn clockwise (R)", onclick: () => rotate(1) }, "↻"));
     buttons.push(h("button", { class: `btn${tokenSet === "bag" ? " on" : ""}`, title: "Don't place the token: it goes back into the bag", onclick: () => ((S.ui.token = S.ui.token === "bag" ? null : "bag"), sfx.select(), renderBoard(st), renderDock()) }, "↩ To the bag"));
+    buttons.push(h("button", { class: "btn", disabled: pending, title: g.picked.nature ? "Put the tile and token back and choose again. Your Nature Token comes back" : "Put the tile and token back and choose another pair", onclick: () => act({ type: "unpick" }) }, "⇄ Change pick"));
     buttons.push(h("button", { class: "btn primary", disabled: !spot || !tokenSet || pending, onclick: confirmPlay }, "✓ Place"));
     if (spot || tokenSet) buttons.push(h("button", { class: "btn ghost icon", title: "Start over (Esc)", onclick: () => { S.ui.spot = null; S.ui.token = null; renderBoard(st); renderDock(); } }, "✕"));
   } else {
@@ -1167,7 +1168,8 @@ const q1 = (sel) => document.querySelector(sel);
 
 // Where things were on screen before the new state replaced them.
 function captureRects() {
-  const rects = { tile: {}, token: {}, hand: rectOf(q1("#handtile")), handToken: rectOf(q1("#handtoken")), stack: rectOf(q1("#stack")), bag: rectOf(q1("#bag")), pair: {} };
+  const turning = S.state?.game?.me?.my_turn && S.state.game.phase === "place" ? S.ui.rot : 0; // how the hand tile is turned
+  const rects = { tile: {}, token: {}, hand: rectOf(q1("#handtile")), handToken: rectOf(q1("#handtoken")), turning, stack: rectOf(q1("#stack")), bag: rectOf(q1("#bag")), pair: {} };
   for (let i = 0; i < 4; i++) {
     rects.tile[i] = rectOf(q1(`.m-tile[data-key="mt${i}"]`));
     rects.token[i] = rectOf(q1(`.m-token[data-key="mk${i}"]`));
@@ -1267,6 +1269,22 @@ async function runEvents(events, rects, st, stamp) {
         await Promise.all([f1, f2, sleep(MS.pick - 60)]);
         if (!alive()) return;
         release("hand");
+        break;
+      }
+      case "unpick": {
+        sfx.deselect();
+        const info = tileInfo(ev.tile);
+        const edges = rotated(info.edges, info.keystone ? 0 : rects.turning);
+        const f1 = flight(tileSvg(info, edges, { size: 104 }), rects.hand, marketRect("tile", ev.tile_slot), { dur: 640, arc: 36 });
+        const f2 = flight(tokenSvg(ev.token, 54), rects.handToken, marketRect("token", ev.token_slot), { dur: 640, delay: 70, arc: 26 });
+        await Promise.all([f1, f2]);
+        if (!alive()) return;
+        S.vis.tiles[ev.tile_slot] = ev.tile;
+        S.vis.tokens[ev.token_slot] = ev.token;
+        market();
+        popEl(q1(`.m-tile[data-key="mt${ev.tile_slot}"]`));
+        popEl(q1(`.m-token[data-key="mk${ev.token_slot}"]`), 60);
+        await sleep(MS.unpick - 640);
         break;
       }
       case "tile": {

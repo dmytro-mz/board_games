@@ -1,12 +1,13 @@
 """Film animations frame by frame (animations on) and make a contact sheet: shots/cascadia/frames/<name>.png
 
-uv run python scripts/cascadia/frames.py [--what bot|mine|deal|wipe] [--size 1280x800] [--every 90] [--count 24]
+uv run python scripts/cascadia/frames.py [--what bot|mine|deal|wipe|unpick] [--size 1280x800] [--every 90] [--count 24]
 
 bot:  the bot on turn picks a pair (the pair flies to the hand), then places it (the tile flies to its board, the token
       pops on, the middle is refilled)
 mine: you place a pair: the ghost settles, the token pops, a Nature Token flies in from a keystone
 deal: the game starts: the middle is dealt and the starter tiles settle
 wipe: four equal tokens are wiped
+unpick: you take a pair, turn the tile, then press Change pick: the pair flies back to the middle
 """
 
 from __future__ import annotations
@@ -61,7 +62,9 @@ def sheet(frames, path: Path, cols: int = 4, width: int = 520) -> None:
 
 
 async def run(args: argparse.Namespace) -> None:
-    room = prepare("select" if args.what in ("bot", "mine", "wipe") else "lobby", turns=6, seed=args.seed, players=3)
+    room = prepare(
+        "select" if args.what in ("bot", "mine", "wipe", "unpick") else "lobby", turns=6, seed=args.seed, players=3
+    )
     room.close()
     game = room.game
     w, h = (int(x) for x in args.size.split("x"))
@@ -103,6 +106,15 @@ async def run(args: argparse.Namespace) -> None:
             await asyncio.sleep(0.1)
             await page.click("#dock button.primary:has-text('Place')")
             frames = await task
+        elif args.what == "unpick":
+            await page.click(".m-tile.live >> nth=1")
+            await page.wait_for_timeout(1400)
+            await page.keyboard.press("r")
+            await page.wait_for_timeout(300)
+            task = asyncio.create_task(film(page, args.count, args.every, crop))
+            await asyncio.sleep(0.1)
+            await page.click("#dock button:has-text('Change pick')")
+            frames = await task
         elif args.what == "wipe":
             assert game is not None
             tokens = ["fox", "fox", "fox", "fox"]
@@ -140,7 +152,7 @@ async def run(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--what", default="bot", choices=["bot", "mine", "deal", "wipe"])
+    ap.add_argument("--what", default="bot", choices=["bot", "mine", "deal", "wipe", "unpick"])
     ap.add_argument("--size", default="1280x800")
     ap.add_argument("--every", type=int, default=90)
     ap.add_argument("--count", type=int, default=24)

@@ -96,6 +96,7 @@ def event_seconds(events: list[Event]) -> float:
     The same numbers as `MS` in app.js: the token pops while the middle is refilled, so it counts for little."""
     seconds = {
         "pick": 0.8,
+        "unpick": 0.8,
         "tile": 0.65,
         "token": 0.1,
         "refill": 0.85,
@@ -370,6 +371,8 @@ class Room(Table):
                 spent = " by spending a Nature Token" if ev["nature"] else ""
                 tile, token = self._tile_text(ev["tile"]), f"{ICON[ev['token']]} {ev['token']}"
                 self._say(f"{self._name(ev['seat'])} takes a {tile} tile and a {token}{spent}", ev["seat"])
+            case "unpick":
+                self._say(f"{self._name(ev['seat'])} puts the pair back and chooses again", ev["seat"])
             case "nature":
                 pass
             case "wipe":

@@ -204,8 +204,10 @@ export class BoardView {
     const pad = R * 0.85;
     const w = b.x1 - b.x0 + 2 * pad;
     const h = b.y1 - b.y0 + 2 * pad;
-    const k = Math.min(this.box.w / w, this.box.h / h, 0.95);
-    return { k, x: this.box.w / 2 - ((b.x0 + b.x1) / 2) * k, y: this.box.h / 2 - ((b.y0 + b.y1) / 2) * k };
+    const room = this.box.w < 700 ? 46 : 0; // on a phone the zoom buttons take the right edge
+    const usable = this.box.w - room;
+    const k = Math.min(usable / w, this.box.h / h, 0.95);
+    return { k, x: usable / 2 - ((b.x0 + b.x1) / 2) * k, y: this.box.h / 2 - ((b.y0 + b.y1) / 2) * k };
   }
 
   place(animate = true) {

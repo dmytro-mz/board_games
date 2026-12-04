@@ -35,6 +35,9 @@ cascadia/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
   and the token on a tile or back to the bag, in one action: the order of the two does not matter to the rules).
   Four equal tokens are wiped automatically before every selection (and after wipes, until stable); wiped tokens go
   back into the bag only once everything is resolved.
+- Changing your mind: the rulebook never says a pick is final, so until `play` the player may `unpick` (a client button,
+  "Change pick"): the pair goes back to its slots, a Nature Token spent on a `nature_pick` is refunded; wipes (free or
+  Nature) are not undone, since new tokens were already drawn. No bot uses it. The turn timer keeps running.
 - The tile must touch a placed tile; terrains need not match. Tiles rotate freely (a one-habitat tile has one look).
   A token goes on an empty tile that shows its animal, the tile just placed included. A token on a keystone tile
   (one habitat, one animal; the starters' top tiles too) earns a Nature Token. Unspent Nature Tokens score 1 each.

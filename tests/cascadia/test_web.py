@@ -279,6 +279,25 @@ def test_events_name_what_the_browsers_animate():
     assert kinds[0] == "tile" and "refill" in kinds
 
 
+def test_the_pick_can_be_taken_back_through_the_protocol():
+    room, (host,) = _room(bots=1)
+    room.handle(host.member_id, {"type": "start"})
+    room.step_bots()  # the bot may go first
+    game = room.game
+    assert game is not None
+    tiles = list(game.tiles)
+    room.handle(host.member_id, {"type": "action", "action": {"type": "pick", "slot": 1}})
+    assert host.last_state["game"]["picked"]["tile"] == tiles[1]
+    room.handle(host.member_id, {"type": "action", "action": {"type": "unpick"}})
+    state = host.last_state
+    assert [e["kind"] for e in state["event"]["events"]] == ["unpick"]
+    assert state["game"]["picked"] is None and state["game"]["phase"] == "select" and state["game"]["tiles"] == tiles
+    assert "puts the pair back" in room.log[-1]["text"]
+    room.handle(host.member_id, {"type": "action", "action": {"type": "pick", "slot": 0}})
+    room.handle(host.member_id, {"type": "action", "action": next(game.play_actions(0))})
+    assert game.players[0].turns == 1
+
+
 def test_solo_snapshot_and_result():
     room, (host,) = _room(bots=0)
     room.handle(host.member_id, {"type": "start"})

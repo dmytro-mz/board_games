@@ -6,7 +6,9 @@ A turn has two parts. SELECT: the active player takes one of the four tile+token
 Token to take any tile with any token (`nature_pick`) or to wipe tokens (`nature_wipe`), or wipes three equal
 tokens for free once (`wipe3`). Four equal tokens are wiped automatically before each selection. PLACE: the player
 puts the tile next to their tiles and the token on a matching empty tile, or sends it back to the bag, in one
-`play` action (the order the two are placed in does not matter, so the engine takes them together).
+`play` action (the order the two are placed in does not matter, so the engine takes them together). Until then the
+player may change their mind (`unpick`): the pair goes back where it was and a spent Nature Token is returned. Wiped
+tokens stay wiped (new tokens were already drawn).
 
 Actions (JSON dicts, `Game.step(seat, action)`):
     {"type": "pick", "slot": 0..3}
@@ -14,6 +16,7 @@ Actions (JSON dicts, `Game.step(seat, action)`):
     {"type": "nature_wipe", "slots": [0..3, ...]}
     {"type": "wipe3"}
     {"type": "play", "tile": {"q", "r", "rot"}, "token": {"q", "r"} | null}
+    {"type": "unpick"}
 
 `step` returns the events it caused, for the browsers to animate (all public: nothing in this game is hidden except
 the order of the tile stacks and the bag). An illegal action raises `IllegalMove` and changes nothing.
@@ -238,9 +241,12 @@ class Game:
             else:
                 raise IllegalMove("Take a tile and a token first")
         else:
-            if kind != "play":
+            if kind == "unpick":
+                self._unpick(seat, events)
+            elif kind == "play":
+                self._play(seat, action, events)
+            else:
                 raise IllegalMove("Place your tile and token")
-            self._play(seat, action, events)
         self.moves += 1
         return events
 
@@ -273,6 +279,29 @@ class Game:
                 "nature": nature,
             }
         )
+
+    def _unpick(self, seat: int, events: list[Event]) -> None:
+        """Change of mind before placing: the pair goes back to its places, a spent Nature Token comes back."""
+        picked = self.picked
+        assert picked is not None
+        self.tiles[picked["tile_slot"]] = picked["tile"]
+        self.tokens[picked["token_slot"]] = picked["token"]
+        self.picked = None
+        self.phase = Phase.SELECT
+        events.append(
+            {
+                "kind": "unpick",
+                "seat": seat,
+                "tile": picked["tile"],
+                "token": picked["token"],
+                "tile_slot": picked["tile_slot"],
+                "token_slot": picked["token_slot"],
+                "nature": picked["nature"],
+            }
+        )
+        if picked["nature"]:
+            self.players[seat].nature += 1
+            events.append({"kind": "nature", "seat": seat, "left": self.players[seat].nature})
 
     @staticmethod
     def _hex(value: object) -> Hex:

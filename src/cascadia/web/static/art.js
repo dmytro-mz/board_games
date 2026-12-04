@@ -174,24 +174,30 @@ function pattern(name, size, inner) {
 // ------------------------------------------------------------------ animals
 // Silhouettes in a -50..50 box, facing left, cream on the token colour.
 const ANIMAL_ART = {
-  bear: `<g fill="${CREAM}">
-      <rect x="-17" y="9" width="12" height="24" rx="6"/><rect x="-3" y="11" width="11" height="22" rx="5.5"/>
-      <rect x="14" y="9" width="12" height="24" rx="6"/><rect x="27" y="10" width="11" height="22" rx="5.5"/>
-      <ellipse cx="9" cy="3" rx="29" ry="17"/><ellipse cx="-3" cy="-9" rx="17" ry="13"/>
-      <ellipse cx="-19" cy="-1" rx="14" ry="13"/>
-      <circle cx="-29" cy="-1" r="11"/><ellipse cx="-39" cy="4" rx="8" ry="5.4"/>
-      <circle cx="-35" cy="-12" r="4.4"/><circle cx="-24" cy="-13" r="4.4"/>
-      <circle cx="38" cy="-2" r="3.6"/>
-    </g><circle cx="-32" cy="-4" r="1.9" fill="${INK}"/><ellipse cx="-45" cy="3" rx="2.6" ry="2.1" fill="${INK}"/><path d="M-41 8 Q-37 11 -32 8" stroke="${INK}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity="0.6"/>`,
-  elk: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M-9 14 L-11 40 M0 16 L-1 40 M19 16 L21 40 M28 12 L33 40" stroke-width="4.6" fill="none"/>
-      <ellipse cx="9" cy="4" rx="25" ry="13" stroke="none"/>
-      <path d="M-15 5 L-27 -17 L-12 -21 L-1 -2 Z" stroke-width="2"/>
-      <ellipse cx="-30" cy="-21" rx="10.5" ry="6.4" transform="rotate(-22 -30 -21)" stroke="none"/>
-      <path d="M-24 -26 L-18 -34 L-14 -28 Z" stroke-width="1.4"/>
-      <path d="M34 0 q5 -4 4 -9" stroke-width="3" fill="none"/>
-      <path d="M-26 -27 Q-23 -42 -9 -46 M-22 -36 L-31 -45 M-16 -41 L-19 -49 M-11 -44.5 L-2 -42 M-9 -46 L-6 -50" stroke-width="2.7" fill="none"/>
-    </g><circle cx="-34" cy="-22" r="1.6" fill="${INK}"/>`,
+  bear: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linejoin="round" stroke-linecap="round">
+      <g opacity="0.6" stroke="none"><rect x="-3" y="14" width="12" height="26" rx="5.5"/><rect x="11" y="14" width="12" height="26" rx="5.5"/></g>
+      <path stroke-width="2" d="M-48 10 C-48 5 -44 1 -39 -2 C-37 -8 -34 -12 -30 -13 C-26 -14 -22 -13 -19 -17 C-15 -24 -10 -31 0 -31 C10 -31 18 -24 26 -20 C36 -17 42 -9 43 2 C44 9 42 15 41 19 L42 33 C42 38 39 40 35 40 L27 40 C23 40 21 38 21 34 L21 23 C15 25 -1 25 -8 23 L-8 33 C-8 38 -11 40 -15 40 L-25 40 C-29 40 -31 37 -30 33 L-28 22 C-30 19 -32 17 -36 16 C-41 16 -45 15 -47 13 C-48 12 -48 11 -48 10 Z"/>
+      <circle cx="-27" cy="-14" r="5" stroke="none"/>
+    </g>
+    <circle cx="-27" cy="-14" r="2.3" fill="${INK}" fill-opacity="0.2"/>
+    <circle cx="-36" cy="-3" r="2.1" fill="${INK}"/><ellipse cx="-47" cy="9" rx="2.9" ry="2.5" fill="${INK}"/>
+    <path d="M-45 14 Q-39 17 -33 13" stroke="${INK}" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.5"/>`,
+  elk: `<g transform="translate(3 8) scale(0.94)"><g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke-width="5.2">
+        <path d="M-10 14 L-12 28 L-10 41"/><path d="M-1 16 L-2 28 L0 41"/><path d="M20 16 L23 28 L21 41"/><path d="M29 12 L33 27 L32 41"/>
+      </g>
+      <ellipse cx="9" cy="4" rx="26" ry="14" stroke="none"/>
+      <path d="M33 -6 C39 -10 42 -4 40 3 C38 4 34 4 32 0 Z" stroke-width="1.5"/>
+      <path stroke-width="2" d="M-21 -29 C-14 -22 -9 -12 -2 -8 L-9 16 C-20 10 -28 0 -29 -13 Z"/>
+      <path stroke-width="1.6" d="M-20 -33 C-29 -34 -37 -28 -44 -19 C-46 -16 -45 -12 -42 -12 C-38 -11 -33 -13 -28 -15 C-22 -17 -17 -23 -20 -33 Z"/>
+      <path stroke-width="1.4" d="M-19 -30 C-15 -37 -9 -39 -5 -36 C-8 -32 -13 -28 -18 -25 Z"/>
+      <g fill="none" stroke-width="3.4">
+        <path d="M-25 -33 C-32 -43 -24 -53 -8 -53"/>
+        <path d="M-29 -42 L-39 -47"/><path d="M-25 -48 L-31 -56"/><path d="M-17 -52 L-19 -60"/><path d="M-11 -53 L-4 -58"/>
+      </g>
+    </g>
+    <circle cx="-31" cy="-24" r="2" fill="${INK}"/><ellipse cx="-43.5" cy="-15" rx="2.3" ry="1.9" fill="${INK}"/>
+    <path d="M-17 -29 C-14 -33 -10 -35 -7 -34" stroke="${INK}" stroke-opacity="0.2" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>`,
   salmon: `<g fill="${CREAM}">
       <path d="M-42 1 C-30 -14 -7 -18 12 -10 C20 -7 26 -3 31 -10 L43 -19 C39 -8 39 9 43 19 L31 10 C26 3 20 7 12 10 C-7 18 -30 14 -42 1 Z"/>
       <path d="M-6 -14 L2 -26 L16 -11 Z"/><path d="M-4 12 L6 24 L14 11 Z" opacity="0.9"/>
@@ -205,11 +211,11 @@ const ANIMAL_ART = {
       <path d="M-7 18 L7 18 L11 40 L5 36 L0 42 L-5 36 L-11 40 Z"/>
     </g><path d="M-3 -23 L0 -31 L3 -23 Z" fill="${INK}" opacity="0.8"/><circle cx="-2.4" cy="-20" r="1.2" fill="${INK}"/><circle cx="2.4" cy="-20" r="1.2" fill="${INK}"/>`,
   fox: `<g fill="${CREAM}" stroke="${CREAM}" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M-5 11 L-8 36 M4 13 L3 36 M17 13 L19 36 M26 9 L31 36" stroke-width="4.4" fill="none"/>
+      <path d="M-6 11 L-9 36 M4 13 L3 36 M17 13 L19 36 M26 9 L31 36" stroke-width="5.8" fill="none"/>
       <ellipse cx="7" cy="3" rx="23" ry="12.5" stroke="none"/>
-      <path d="M22 -1 C37 -5 51 -22 44 -44 C38 -32 30 -26 18 -16 Z" stroke-width="2"/>
+      <path d="M20 1 C40 5 54 -10 49 -31 C47 -40 42 -45 36 -45 C40 -35 34 -23 17 -14 Z" stroke-width="2.4"/>
       <path d="M-43 3 L-30 -7 L-26 -11 L-24 -26 L-14 -12 L-9 -26 L-3 -7 L-8 8 L-26 9 Z" stroke-width="2"/>
-    </g><path d="M44 -44 C41 -38 38 -34 35 -31 C40 -32 43 -36 44 -44 Z" fill="${INK}" opacity="0.28"/><circle cx="-22" cy="-3" r="1.8" fill="${INK}"/><ellipse cx="-43.5" cy="2.5" rx="2.6" ry="2.1" fill="${INK}"/>`,
+    </g><path d="M36 -45 C41 -45 46 -41 48 -34 C44 -35 40 -38 36 -45 Z" fill="${INK}" opacity="0.25"/><circle cx="-22" cy="-3" r="1.8" fill="${INK}"/><ellipse cx="-43.5" cy="2.5" rx="2.6" ry="2.1" fill="${INK}"/>`,
 };
 
 const CONE = (fill, ink) => `<g>

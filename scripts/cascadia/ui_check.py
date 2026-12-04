@@ -5,9 +5,12 @@ uv run python scripts/cascadia/ui_check.py [--players 3] [--solo] [--size 1280x8
 
 The human seat uses every input path: taking a pair by its tile or its token, placing the tile on a spot and turning
 it (keys, buttons, a click on the ghost), putting the token on a ringed tile or back in the bag, Esc to start over,
-the Nature Token menu (any tile + any token, wiping tokens), the free wipe of three equal tokens, switching to the
+"Change pick" (the pair goes back to the middle and another is taken), the Nature Token menu (any tile + any token, wiping tokens), the free wipe of three equal tokens, switching to the
 other boards, the score panel, the rule book, chat, and the final scores. `--motion` plays with animations on (the
 bots' moves are queued behind them); without it the browser asks for reduced motion.
+
+It also checks the layout all the way through: the lobby scrolls at the window's edge and has no gaps, the left rail
+(the players) has one fixed width and never grows a horizontal scroll bar.
 """
 
 from __future__ import annotations
@@ -70,6 +73,49 @@ def boost(room: Room, rng: random.Random) -> None:
     room._emit({"kind": "presence"})
 
 
+LAYOUT = """
+() => {
+  const out = [];
+  const rail = document.querySelector(".rail.left");
+  if (rail && getComputedStyle(rail).display === "grid") {
+    if (rail.scrollWidth > rail.clientWidth) out.push(`the player rail scrolls sideways (${rail.scrollWidth} > ${rail.clientWidth})`);
+    const card = rail.querySelector(".pcard");
+    if (card) out.push(`w:${Math.round(card.getBoundingClientRect().width * 2) / 2}`);
+  }
+  const lobby = document.querySelector(".lobby");
+  const main = document.querySelector("main.main");
+  if (lobby && main && lobby.offsetWidth !== main.offsetWidth) out.push(`the lobby scrolls inside a column (${lobby.offsetWidth} of ${main.offsetWidth})`);
+  if (document.querySelector("#fitbtn.on")) out.push("the camera left auto-fit although nobody panned or zoomed");
+  for (const el of document.querySelectorAll(".setting.stack .label")) if (el.offsetHeight > 80) out.push(`a table rule leaves a gap (${el.offsetHeight}px)`);
+  return out;
+}
+"""
+
+
+async def layout(page: Page, errors: list[str], widths: set[str]) -> None:
+    for item in await page.evaluate(LAYOUT):
+        if item.startswith("w:"):
+            widths.add(item)
+        elif item not in errors:
+            errors.append(item)
+
+
+INSIDE = """
+(sel) => [...document.querySelectorAll(sel)].map((el, i) => {
+  const b = el.getBoundingClientRect();
+  const host = document.querySelector("#board").getBoundingClientRect();
+  const x = b.left + b.width / 2, y = b.top + b.height / 2;
+  const free = el.contains(document.elementFromPoint(x, y)); // not under the zoom buttons or anything else
+  return free && x > host.left + 8 && x < host.right - 8 && y > host.top + 8 && y < host.bottom - 8 ? i : -1;
+}).filter((i) => i >= 0)
+"""
+
+
+async def inside(page: Page, selector: str) -> list[int]:
+    """Indices of the board's elements (spots, targets) that are on screen: a player pans to reach the others."""
+    return await page.evaluate(INSIDE, selector)
+
+
 async def my_turn(page: Page) -> str | None:
     """'select', 'place' or None, from the dock."""
     if not await exists(page, "#dockin.mine"):
@@ -110,11 +156,18 @@ async def select_turn(page: Page, rng: random.Random, room: Room) -> None:
 async def place_turn(page: Page, rng: random.Random) -> bool:
     """One placement; True when the move was confirmed and applied."""
     placed = False
-    spots = page.locator("#board .spot")
-    n = await spots.count()
-    if not n:
+    if rng.random() < 0.2 and await click(page, "#dock button:has-text('Change pick')", "change-pick"):
+        try:  # the pair is back in the middle: four live pairs again, and the table asks for a pick
+            await page.wait_for_function("document.querySelectorAll('.m-tile.live').length === 4", timeout=8000)
+            await page.wait_for_selector("#dock .step", state="detached", timeout=4000)
+        except Exception as e:
+            raise AssertionError(f"Change pick did not give the pair back: {str(e)[:200]}") from None
         return False
-    await spots.nth(rng.randrange(n)).click(force=True)
+    spots = page.locator("#board .spot")
+    seen = await inside(page, "#board .spot")
+    if not seen:
+        return False
+    await spots.nth(rng.choice(seen)).click(force=True)
     SEEN.add("spot")
     for _ in range(rng.randrange(0, 4)):
         how = rng.random()
@@ -125,16 +178,19 @@ async def place_turn(page: Page, rng: random.Random) -> bool:
             await page.keyboard.press("e")
         elif how < 0.8:
             await click(page, "#dock button[title^='Turn clockwise']", "button-rotate")
-        else:
+        elif await inside(page, "#board .tile.ghost"):
             await page.locator("#board .tile.ghost").click(force=True, timeout=2000)
             SEEN.add("ghost-rotate")
     if rng.random() < 0.15:  # start over, then place again
         await page.keyboard.press("Escape")
         SEEN.add("escape")
-        await page.locator("#board .spot").nth(0).click(force=True)
+        again = await inside(page, "#board .spot")
+        if again:
+            await spots.nth(again[0]).click(force=True)
     targets = page.locator("#board .target")
-    if await targets.count() and rng.random() < 0.85:
-        await targets.nth(rng.randrange(await targets.count())).locator("polygon").click(force=True)
+    near = await inside(page, "#board .target")
+    if near and rng.random() < 0.85:
+        await targets.nth(rng.choice(near)).locator("polygon").click(force=True)
         SEEN.add("token-target")
     elif not await exists(page, "#dock .step.done:nth-child(2)"):
         await click(page, "#dock button:has-text('To the bag')", "to-bag")
@@ -190,8 +246,10 @@ async def run(args: argparse.Namespace) -> int:
                 else None
             ),
         )
+        widths: set[str] = set()
         await page.goto(url)
         await page.wait_for_selector("#lobby")
+        await layout(page, errors, widths)
         # the lobby: pick a scoring card, family card toggles, the rule book, chat
         await click(page, "button[data-card='bear-C']", "card-pick")
         await click(page, "button[data-card='hawk-random']", "card-random")
@@ -224,6 +282,7 @@ async def run(args: argparse.Namespace) -> int:
             raise
         stuck = 0
         turns = 0
+        last = None
         shots = Path("shots/cascadia/ui")
         while not await exists(page, ".over-modal"):
             state = await my_turn(page)
@@ -232,16 +291,29 @@ async def run(args: argparse.Namespace) -> int:
                 stuck += 1
                 if stuck > (1500 if args.motion else 600):
                     errors.append("stuck: nothing happened for a long time")
+                    Path("shots/cascadia/ui").mkdir(parents=True, exist_ok=True)
+                    await page.screenshot(path="shots/cascadia/ui/stuck.png")
                     break
                 continue
             stuck = 0
+            await layout(page, errors, widths)
+            if any("auto-fit" in e for e in errors) and not args.keep_going:
+                await page.screenshot(path="shots/cascadia/ui/autofit.png")
+                print("last action:", last)
+                break
+            last = state
             if state == "select":
                 if room.game is not None:
                     boost(room, rng)
                     await page.wait_for_timeout(80)
                 await select_turn(page, rng, room)
             else:
-                turns += await place_turn(page, rng)
+                try:
+                    turns += await place_turn(page, rng)
+                except Exception:
+                    Path("shots/cascadia/ui").mkdir(parents=True, exist_ok=True)
+                    await page.screenshot(path="shots/cascadia/ui/failure.png")
+                    raise
                 if args.shots and turns in (1, 8, 15):
                     shots.mkdir(parents=True, exist_ok=True)
                     await page.screenshot(path=str(shots / f"turn{turns}.png"))
@@ -261,6 +333,8 @@ async def run(args: argparse.Namespace) -> int:
             shots.mkdir(parents=True, exist_ok=True)
             await page.wait_for_timeout(1500)
             await page.screenshot(path=str(shots / "over.png"))
+        if len(widths) > 1:
+            errors.append(f"the player cards changed width during the game: {sorted(widths)}")
         await click(page, ".over-modal button:has-text('Look at the boards')", "look")
         await click(page, "#dock button:has-text('Final scores')", "final-scores")
         await browser.close()
@@ -278,6 +352,7 @@ def main() -> None:
     ap.add_argument("--motion", action="store_true", help="play with animations on")
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--keep-going", action="store_true", help="do not stop at the first camera problem")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--delay", type=float, default=0.02, help="the bots' delay scale")
     ap.add_argument("--port", type=int, default=8771)

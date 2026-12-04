@@ -91,6 +91,7 @@ export function showRules(config, tab = "play", game = null) {
           li(h("b", {}, "Refill. "), "The middle gets a new tile and a new token, and the next player goes."),
         ),
         h("p", {}, "You may place the token first and the tile second, or on the tile you just laid: the table lets you do both before you confirm."),
+        h("p", {}, "Changed your mind? Until you press Place, ⇄ Change pick puts the tile and token back in the middle so you can take another pair (a Nature Token you spent on the pick comes back; tokens that were wiped stay wiped)."),
       ),
       sec(
         "Too many of one animal",
