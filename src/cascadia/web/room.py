@@ -29,6 +29,7 @@ from cascadia.game.engine import (
     IllegalMove,
     Phase,
 )
+from cascadia.game.figures import FIGURES
 from cascadia.game.tiles import ANIMAL_TITLES, ANIMALS, TERRAIN_TITLES
 
 log = logging.getLogger(__name__)
@@ -125,6 +126,7 @@ def catalogue() -> dict[str, Any]:
         "dirs": [list(d) for d in tiledata.DIRS],
         "cards": scoring.CARD_TABLES,
         "family_card": scoring.FAMILY_TABLE,
+        "figures": FIGURES,
         "card_letters": list(CARD_SETS),
         "card_choices": list(CARD_CHOICES),
         "tiles_by_players": TILES_BY_PLAYERS,

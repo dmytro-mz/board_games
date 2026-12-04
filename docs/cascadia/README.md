@@ -8,7 +8,9 @@ build the most harmonious corner of the Pacific Northwest.
 - **The rulebook's game**: the 85 habitat tiles (25 keystones) and 5 starter tiles exactly as in the box, the 20
   wildlife scoring cards (A–D for bear, elk, salmon, hawk and fox; pick them per animal or at random), habitat
   corridors and majorities, Nature Tokens (take any tile + any token, or wipe tokens), automatic and optional wipes
-  of three or four equal tokens, the solo game with its rating chart, and the Family card.
+  of three or four equal tokens, the solo game with its rating chart, and the Family card. Every scoring card is
+  drawn like the printed ones: little hex formations next to their points (or, for the cards that count what
+  stands around an animal or along a line of sight, an example board), plus a line of text.
 - **Three bots**: Forager, Ranger and Biologist see only what a human sees.
 - **Clear and calm**: terrain textures run on across neighbouring tiles; placing shows a ghost tile you turn (R, ↻,
   or click it), matching edges light up, tokens are placed on ringed tiles, and hovering a habitat in the score pad

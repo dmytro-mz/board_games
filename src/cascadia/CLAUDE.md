@@ -11,6 +11,7 @@ The game is called Cascadia (the owner's choice). The root `CLAUDE.md` rules app
 cascadia/game/   rules engine, pure Python, no I/O                                           (lowest layer)
   tiles.py        the 85 habitat tiles, the 5 starter clusters, hex geometry (axial q,r, pointy-top)
   scoring.py      the 20 wildlife cards (A-D x 5 animals) + the Family card, corridors, majorities, solo ratings
+  figures.py      the pictures on those cards: hex formations as data (tests score every one with the real scorer)
   engine.py       Game (step / select_actions / play_actions / scores / check), View (a bot's copy)
 cascadia/bots/   ranger.py (one heuristic bot, three Styles) · __init__ (REGISTRY: forager, ranger, biologist)
 cascadia/runner.py play_game(bots, seed)             cascadia/cli.py  `bg cascadia eval -a ranger,forager -n 200`
@@ -25,6 +26,7 @@ cascadia/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
   (`SHOT_SCALE=2 SHOT_CLIP=x,y,w,h` for a sharp crop)
 - Click through a whole game in Chrome: `uv run python scripts/cascadia/ui_check.py [--solo] [--players 4] [--motion] [--shots]`
   (fails on JS errors or a stuck table; `--motion` plays with animations on, bots' moves queue behind them)
+- Photograph the scoring cards as the rule book draws them: `uv run python scripts/cascadia/cards.py [--phone] [--modal]`
 - Film animations: `uv run python scripts/cascadia/frames.py --what bot|mine|deal|wipe [--crop x,y,w,h]` → `shots/cascadia/frames/`
 - Draw every tile and starter: `uv run python scripts/cascadia/gallery.py --out docs/cascadia/tiles.png`
 
@@ -81,10 +83,13 @@ tiles per pair of habitats and 32 icons per animal are tested too (`test_tiles.p
 - Nothing on the table is hidden except the order of the stack and the bag: snapshots carry counts only. Everyone gets
   the same public snapshot plus `me` (spots and token targets while placing). Legality lives in the engine only.
 - Client: `art.js` (terrain `<pattern>`s in world space so a habitat runs on across tiles, animals as symbols),
+  `figures.js` (draws the card pictures from `config.figures`: one panel per table row, or one example board),
   `board.js` (hex drawing, `BoardView`: pan/zoom camera as a CSS transform on one `<g>`, patched with `morph`; mini
   maps), `app.js` (lobby, table, dock; states queue behind the running animation (`S.busyUntil`); things that have
   arrived stay invisible (`S.hold`) until their flight lands), `rules.js`, `sound.js` (synthesised).
   The animal marks printed on a tile (`op-<animal>`: pale chip, coloured animal and ring) look nothing like a placed
   token (`tok-<animal>`: solid coloured disc, cream animal); keep them apart, players mistook them for each other.
+  The card pictures are data in `game/figures.py` (one board per table row, or one example); change a card's table
+  and its pictures together: `tests/cascadia/test_figures.py` scores every picture with the real scorer.
   Waiting pulses are HTML (`.pcard.active::after`) animating opacity/transform only; the board has no looping
   animation (an idle table draws no frames).

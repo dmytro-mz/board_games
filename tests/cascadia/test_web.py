@@ -420,10 +420,11 @@ def test_config_serves_the_whole_catalogue_once():
         config = client.get("/api/config").json()
         assert [b["key"] for b in config["bots"]] == list(REGISTRY)
         assert len(config["tiles"]) == 100
+        assert config["figures"]["elk"]["B"]["mode"] == "panels" and config["figures"]["family"]["F"]["items"]
         code = client.post("/api/rooms").json()["room"]
         page = client.get(f"/r/{code}")
         assert page.status_code == 200 and "/g/cascadia/static/~" in page.text
-        for name in ("app.js", "board.js", "art.js", "rules.js", "sound.js", "style.css"):
+        for name in ("app.js", "board.js", "art.js", "rules.js", "figures.js", "sound.js", "style.css"):
             assert client.get(f"/static/{name}").status_code == 200
 
 

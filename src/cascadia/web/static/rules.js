@@ -2,6 +2,7 @@
 
 import { h, openDialog } from "/static/shared/dom.js";
 import { iconSvg, natureSvg, tokenSvg } from "./board.js";
+import { figureExample, figurePanel } from "./figures.js";
 
 const ANIMALS = ["bear", "elk", "salmon", "hawk", "fox"];
 
@@ -46,6 +47,15 @@ export const CARD_TEXT = {
 
 const ANIMAL_NAME = { bear: "Bear", elk: "Elk", salmon: "Salmon", hawk: "Hawk", fox: "Fox" };
 
+// The table of a card. A full card draws its formations like the printed cards (one picture for each row, or one
+// example board under the table); the small card on the rail keeps the compact table.
+function faceRows(config, table, rows, animal, letter, full) {
+  const fig = full ? config.figures?.[letter === "F" ? "family" : animal]?.[letter] : null;
+  if (!fig) return [h("div", { class: "scard-rows" }, rows)];
+  if (fig.mode === "panels") return [h("div", { class: "figs" }, fig.items.map((item, i) => figurePanel(item, animal, table.rows[i])))];
+  return [h("div", { class: "scard-rows" }, rows), h("div", { class: "figs" }, fig.items.map((item) => figureExample(item, animal)))];
+}
+
 export function cardFace(config, animal, letter, { full = false, onclick = null } = {}) {
   const family = letter === "F";
   const table = family ? config.family_card : config.cards[animal][letter];
@@ -55,7 +65,7 @@ export function cardFace(config, animal, letter, { full = false, onclick = null 
     { class: `scard ${animal}${full ? " full" : ""}`, "data-animal": animal, "data-letter": letter, onclick },
     h("div", { class: "scard-head" }, tokenSvg(animal, 34), h("div", { class: "scard-title" }, h("small", {}, ANIMAL_NAME[animal]), table.title), h("span", { class: "scard-letter" }, family ? "★" : letter)),
     h("div", { class: "scard-sub" }, `${table.head[0] || "Each"} → ${table.head[1].toLowerCase()}`),
-    h("div", { class: "scard-rows" }, rows),
+    ...faceRows(config, table, rows, animal, letter, full),
     full ? h("p", { class: "scard-text" }, family ? "Every group of the same animal scores by its size, in any shape. Groups of one animal never touch." : CARD_TEXT[animal][letter]) : null,
   );
 }

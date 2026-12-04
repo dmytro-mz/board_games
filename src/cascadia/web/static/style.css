@@ -353,6 +353,15 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .scard.full:hover { transform: none; }
 .scard.full .srow { font-size: 0.84rem; }
 .scard.full .srow b { font-size: 0.8rem; }
+/* the formations on a full card */
+.figs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 2px 0 4px; }
+.fig { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px; padding: 5px 8px 5px; border-radius: 12px; background: rgba(60, 40, 10, 0.08); color: #4a4330; }
+.fig-foot { display: flex; align-items: center; gap: 6px; }
+.fig-pts { flex: none; min-width: 28px; height: 28px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: #2d7a52; color: #fff; font-weight: 800; font-size: 0.86rem; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.fig-foot small, .fig-cap { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.03em; color: #6d5f3f; text-align: center; line-height: 1.15; }
+.fig-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.fig.example { flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px 5px; }
+.fig.example .fig-cap { font-size: 0.72rem; }
 .scard .scard-text, .rsec .scard .scard-text { margin: 8px 0 2px; font-size: 0.82rem; line-height: 1.4; color: #4a4330; }
 .pad { width: 100%; border-collapse: collapse; background: rgba(0, 0, 0, 0.24); border: 2px solid var(--line); border-radius: 16px; overflow: hidden; font-size: 0.86rem; }
 .pad th { text-align: left; padding: 8px 10px; font-family: var(--display); color: var(--accent); background: rgba(0, 0, 0, 0.2); }
@@ -395,7 +404,7 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .rsec p, .rsec li { line-height: 1.5; color: #e4ecdd; }
 .rsec p { margin: 4px 0; }
 .rsec ol, .rsec ul { margin: 4px 0; padding-left: 22px; display: grid; gap: 4px; }
-.scard-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.scard-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 8px; }
 .ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
 .over-modal { width: min(720px, 100%); text-align: center; }
 .over-head h2 { font-size: 2.2rem; color: var(--accent); margin-bottom: 2px; }
