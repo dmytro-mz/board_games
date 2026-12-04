@@ -26,6 +26,7 @@ GAME_KEYS = (
     "catan",
     "avenue",
     "skyteam",
+    "cascadia",
 )
 
 
