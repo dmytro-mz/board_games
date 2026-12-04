@@ -84,5 +84,7 @@ tiles per pair of habitats and 32 icons per animal are tested too (`test_tiles.p
   `board.js` (hex drawing, `BoardView`: pan/zoom camera as a CSS transform on one `<g>`, patched with `morph`; mini
   maps), `app.js` (lobby, table, dock; states queue behind the running animation (`S.busyUntil`); things that have
   arrived stay invisible (`S.hold`) until their flight lands), `rules.js`, `sound.js` (synthesised).
+  The animal marks printed on a tile (`op-<animal>`: pale chip, coloured animal and ring) look nothing like a placed
+  token (`tok-<animal>`: solid coloured disc, cream animal); keep them apart, players mistook them for each other.
   Waiting pulses are HTML (`.pcard.active::after`) animating opacity/transform only; the board has no looping
   animation (an idle table draws no frames).

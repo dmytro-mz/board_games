@@ -216,9 +216,10 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .pcard.viewing { border-color: rgba(244, 236, 214, 0.55); background: rgba(255, 255, 255, 0.08); }
 .pcard.active { border-color: rgba(239, 188, 79, 0.9); }
 .pcard::after { content: ""; position: absolute; inset: -4px; border-radius: 19px; border: 3px solid var(--accent); opacity: 0; pointer-events: none; }
-.pcard.active::after { animation: halo 1.7s ease-in-out infinite; will-change: transform, opacity; }
+/* the player on turn: a calm ring that pulses twice when the turn starts (an idle table draws no frames) */
+.pcard.active::after { opacity: 0.4; animation: halo 1.4s ease-in-out 2; }
 .pcard.winner { border-color: var(--accent); box-shadow: inset 0 4px 0 var(--accent), 0 0 22px rgba(239, 188, 79, 0.3); }
-@keyframes halo { 50% { opacity: 0.6; transform: scale(1.02); } }
+@keyframes halo { 50% { opacity: 0.85; transform: scale(1.025); } }
 .p-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .p-id { flex: 1 1 0; min-width: 0; display: grid; }
 .p-id b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.98rem; }

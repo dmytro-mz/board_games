@@ -256,6 +256,22 @@ const discDefs = () =>
     )
     .join("");
 
+const recolor = (animal, color) => ANIMAL_ART[animal].replaceAll(CREAM, color);
+
+// The marks printed on a tile ("this animal fits here"): pale chips with the animal in its own colour, so they are never
+// mistaken for a placed token (a solid coloured disc with a cream animal).
+const markDefs = () =>
+  Object.entries(ANIMAL_COLOR)
+    .map(
+      ([a, c]) => `
+  <symbol id="op-${a}" viewBox="-50 -50 100 100" overflow="visible">
+    <circle r="46" fill="${CREAM}" fill-opacity="0.9"/>
+    <circle r="43.5" fill="none" stroke="${c}" stroke-width="6"/>
+    <g transform="scale(0.72) translate(0 2)">${recolor(a, ANIMAL_DARK[a])}</g>
+  </symbol>`,
+    )
+    .join("");
+
 function extras() {
   return `
   <linearGradient id="g-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="1" stop-color="#fff" stop-opacity="0.05"/></linearGradient>
@@ -285,7 +301,7 @@ export function installDefs() {
   svg.setAttribute("height", "0");
   svg.setAttribute("aria-hidden", "true");
   svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-  svg.innerHTML = `<defs>${mountain()}${forest()}${prairie()}${wetland()}${river()}${discDefs()}${extras()}</defs>`;
+  svg.innerHTML = `<defs>${mountain()}${forest()}${prairie()}${wetland()}${river()}${discDefs()}${markDefs()}${extras()}</defs>`;
   document.body.prepend(svg);
 }
 

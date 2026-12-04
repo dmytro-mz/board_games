@@ -245,9 +245,9 @@ async def bench_game(pw: Any, base: str, hub: Any, key: str, size: tuple[int, in
         recipe.setup(room, [])  # bots fill the seats; the player keeps their own seat
         # ---- idle at the table: bots play up to the player's turn, then everyone waits for them
         await asyncio.sleep(args.settle)
-        # the animation of the last move (and a "your turn" banner) is not idle time: wait for the room's own estimate
+        # the animation of the last move, the "your turn" banner and the turn pulse are not idle time: wait for the room's own estimate
         animating = getattr(room, "busy_until", 0.0) - time.monotonic()
-        await asyncio.sleep(min(max(animating, 0.0), 10.0) + 2.0)
+        await asyncio.sleep(min(max(animating, 0.0), 10.0) + 3.5)
         a = await metrics(cdp)
         seq = getattr(room, "seq", 0)
         await asyncio.sleep(args.idle)

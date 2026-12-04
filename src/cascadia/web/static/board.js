@@ -87,7 +87,7 @@ export function tileNode(info, edges, cx, cy, { token = null, id = null, cls = "
     const g = s("g", { class: `icons${token ? " covered" : ""}`, transform: `translate(${f(cx)} ${f(cy)})` });
     info.animals.forEach((a, i) => {
       const [x, y, r] = spots[i];
-      g.append(s("use", { href: `#ic-${a}`, x: x - r, y: y - r, width: r * 2, height: r * 2 }));
+      g.append(s("use", { href: `#op-${a}`, x: x - r, y: y - r, width: r * 2, height: r * 2 }));
       if (info.keystone) g.append(s("use", { href: "#cone-white", x: x + r * 0.45, y: y + r * 0.25, width: r * 0.52, height: r * 0.88, class: "keycone" }));
     });
     parts.push(g);
