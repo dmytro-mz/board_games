@@ -33,6 +33,7 @@ module-name = [
     "catan",
     "codenames",
     "harmonies",
+    "crew",
     "karak",
     "lostcities",
     "lotrduel",
