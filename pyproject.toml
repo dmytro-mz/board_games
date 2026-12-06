@@ -30,6 +30,7 @@ module-name = [
     "cascadia",
     "catan",
     "codenames",
+    "crew",
     "karak",
     "lostcities",
     "pandemic",

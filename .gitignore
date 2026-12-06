@@ -32,3 +32,5 @@ logs/
 
 # Sky Team: finished scenarios, local to whoever runs the server
 progress.json
+# The Crew: the crew's logbook
+crew_logbook.json

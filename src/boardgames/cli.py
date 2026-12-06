@@ -24,6 +24,7 @@ GAME_TOOLS = {
     "pandemic": "Pandemic: bot win rates",
     "phase10": "Phase 10: bot matches",
     "catan": "Catan: bot matches",
+    "crew": "The Crew: Mission Deep Sea: bot missions",
     "sumo": "Marble Sumo: bot matches",
     "toybattle": "Toy Battle: bot matches and terrain balance",
     "skyjo": "Skyjo: strategies, tournaments and RL training",
@@ -53,6 +54,9 @@ def serve(
     skyjo_bot: Annotated[
         list[str] | None, typer.Option(help="Skyjo: extra bot spec, e.g. 'ev:reveal_bonus=0.5'")
     ] = None,
+    crew_logbook: Annotated[
+        Path | None, typer.Option(help="The Crew: file that remembers finished missions (default ./crew_logbook.json)")
+    ] = None,
     skyteam_progress: Annotated[
         Path | None, typer.Option(help="Sky Team: file that remembers finished scenarios (default ./progress.json)")
     ] = None,
@@ -79,6 +83,7 @@ def serve(
         "codenames": {"pictures": codenames_pictures, "test": codenames_test},
         "skyjo": skyjo,
         "skyteam": {"progress": skyteam_progress},
+        "crew": {"logbook": crew_logbook or Path("crew_logbook.json")},
     }
     web = create_app(public_url=public_url, lan_url=lan_url, game_options=options)
     console.print("[bold yellow]Board games server[/]")
