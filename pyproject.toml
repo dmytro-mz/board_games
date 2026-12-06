@@ -1,7 +1,7 @@
 [project]
 name = "boardgames"
 version = "0.1.0"
-description = "Board game night in the browser: one server, one room, thirteen games with bots"
+description = "Board game night in the browser: one server, one room, fourteen games with bots"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -30,6 +30,7 @@ module-name = [
     "cascadia",
     "catan",
     "codenames",
+    "harmonies",
     "karak",
     "lostcities",
     "pandemic",
