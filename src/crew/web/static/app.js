@@ -774,8 +774,7 @@ function stageAssign(st) {
         pool.map((t) => {
           const def = taskDef(t.id);
           const clickable = mineTurn && takeable.has(t.id);
-          const el = taskCard(def, { n: g.n, diff: true, key: `tk${t.id}`, cls: `${clickable ? "pick" : ""}${mineTurn && !clickable ? " nope" : ""}`.trim() });
-          if (clickable) el.onclick = () => act({ type: "take", task: t.id });
+          const el = taskCard(def, { n: g.n, diff: true, key: `tk${t.id}`, cls: `${clickable ? "pick" : ""}${mineTurn && !clickable ? " nope" : ""}`.trim(), onclick: clickable ? () => act({ type: "take", task: t.id }) : null });
           if (sel.mode === "free" && me != null && sel.allowed.includes(me)) {
             return h("div", { class: "pool-item", "data-key": `pi${t.id}` }, el, h("div", { class: "give" }, sel.allowed.filter((s) => !(def.no_captain && s === g.captain)).map((s) => h("button", { class: `give-btn c-${st.seats[s].color}`, title: `Give to ${seatName(st, s)}`, onclick: () => act({ type: "assign", task: t.id, seat: s }) }, avatar(st.seats[s], true, !!st.seats[s].bot)))));
           }

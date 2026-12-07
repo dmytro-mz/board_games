@@ -1,7 +1,7 @@
 [project]
 name = "boardgames"
 version = "0.1.0"
-description = "Board game night in the browser: one server, one room, thirteen games with bots"
+description = "Board game night in the browser: one server, one room, fourteen games with bots"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -83,4 +83,4 @@ testpaths = ["tests"]
 # importlib: every game has its own tests/<game>/test_engine.py, so module names must not collide.
 addopts = "-q --import-mode=importlib"
 # Shared helper modules of these suites (`from pandemic_helpers import ...`).
-pythonpath = ["tests/pandemic", "tests/phase10"]
+pythonpath = ["tests/pandemic", "tests/phase10", "tests/crew"]
