@@ -22,6 +22,7 @@ from PIL import Image
 STAGES = {
     "avenue": ["lobby", "play", "recruit", "over"],
     "cascadia": ["lobby", "select", "place", "over"],
+    "crew": ["lobby", "assign", "prep", "play", "over"],
     "codenames": ["lobby", "clue", "guess", "over"],
     "karak": ["lobby", "play"],
     "lostcities": ["lobby", "play", "draw", "round", "over"],

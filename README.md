@@ -1,6 +1,6 @@
 # Game night
 
-Thirteen board games in one place, played in the browser with friends and bots. One person runs a small Python server;
+Fourteen board games in one place, played in the browser with friends and bots. One person runs a small Python server;
 everyone else opens one link, votes for a game, and plays.
 
 | Game | Players | Bots | Kind |
@@ -18,6 +18,7 @@ everyone else opens one link, votes for a game, and plays.
 | Agent Avenue | 2–4 | yes | competitive |
 | Cascadia | 1–4 | yes | competitive |
 | Sky Team | 2 | no | co-op |
+| The Crew: Mission Deep Sea | 3–5 | yes | co-op |
 
 ## Quick start
 
