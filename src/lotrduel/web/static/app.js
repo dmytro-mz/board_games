@@ -486,6 +486,7 @@ function showChapterBanner(ch) {
 }
 
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const narrowScreen = () => window.matchMedia("(max-width: 900px)").matches;
 
 function flyCard(id, from, destEl, dur, toDiscard = false) {
   if (calm.matches) return;
@@ -640,7 +641,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Chapter ${ROMAN[g.chapter]}`;
   const before = [h("span", { class: "brand" }, "Duel for Middle-earth"), h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code), h("span", { class: "round-info" }, info), h("span", { class: "spacer" }), st?.status === "lobby" ? h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")) : null, iconBtn("❓", "How to play", () => rulesDialog(S.cfg))].filter(Boolean);
-  const after = [iconBtn("📜", "Chronicle", toggleSide, "only-narrow"), iconBtn("⋯", "Menu", toggleMenu)];
+  const after = [iconBtn("💬", "Chat (hidden until you open it)", toggleChat, "chat-btn", S.ui.chatOpen ? 0 : S.ui.unread), iconBtn("📜", "Chronicle", toggleSide, "only-narrow"), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.replaceChildren(h("span", { class: "top-l" }), volumeControl, h("span", { class: "top-r" }));
   morph(top.firstChild, before);
   morph(top.lastChild, after);
@@ -798,22 +799,24 @@ function renderChat() {
     send({ type: "chat", text });
     input.value = "";
   } }, input, h("button", { class: "btn small" }, "Send"));
-  const toggleBtn = h("button", { class: "chat-toggle", onclick: toggleChat, "aria-expanded": String(open) }, "💬 Chat", S.ui.unread && !open ? h("span", { class: "badge-dot inline" }, S.ui.unread) : null, h("span", { class: "chev" }, open ? "▾" : "▸"));
-  const body = open ? h("div", { class: "chat-body" }, h("div", { class: "feed chat-feed", id: "chatfeed" }, S.log.filter((e) => e.kind === "chat").map(chatEntry)), h("div", { class: "reactions" }, (S.cfg.reactions || []).map((emoji) => h("button", { title: "React", onclick: () => send({ type: "react", emoji }) }, emoji))), form) : null;
-  box.replaceChildren(...[toggleBtn, body].filter(Boolean));
+  box.classList.toggle("hidden", !open);
+  const body = open ? h("div", { class: "chat-body" }, h("div", { class: "chat-head" }, h("span", {}, "💬 Chat"), h("button", { class: "icon-btn", title: "Close the chat", onclick: toggleChat }, "✕")), h("div", { class: "feed chat-feed", id: "chatfeed" }, S.log.filter((e) => e.kind === "chat").map(chatEntry)), h("div", { class: "reactions" }, (S.cfg.reactions || []).map((emoji) => h("button", { title: "React", onclick: () => send({ type: "react", emoji }) }, emoji))), form) : null;
+  box.replaceChildren(...[body].filter(Boolean));
   const feed = $("#chatfeed");
   if (feed) feed.scrollTop = feed.scrollHeight;
 }
 
 function renderSideButtons() {
-  renderChat();
+  renderTop();
 }
 
 function toggleChat() {
   S.ui.chatOpen = !S.ui.chatOpen;
   localStorage.setItem("lotrduel.chat", S.ui.chatOpen ? "1" : "0");
   if (S.ui.chatOpen) S.ui.unread = 0;
+  if (narrowScreen()) $("#side")?.classList.toggle("open", S.ui.chatOpen); // the chat shares the drawer with the Chronicle
   renderChat();
+  renderTop();
   layout(true);
 }
 
@@ -890,12 +893,9 @@ function renderLobby(st, main) {
     h("div", { class: "seat-list" }, seatRows),
     spectators.length ? h("p", { class: "waiting" }, "Watching: ", spectators.map((s) => s.name).join(", ")) : null,
     mySeat == null && n < 2 ? h("div", { style: { marginTop: "10px" } }, h("button", { class: "btn primary", onclick: () => send({ type: "sit" }) }, "Take a seat")) : null,
-  );
-  const botsPanel = h(
-    "div",
-    { class: "panel" },
-    h("h3", {}, "Play against a bot", isHost ? null : h("small", {}, "host only")),
-    h("div", { class: "bot-grid" }, S.bots.map((b) => h("button", { class: "bot-btn", disabled: !isHost || n >= 2, title: b.description, onclick: () => send({ type: "add_bot", bot: b.key }) }, h("span", { class: "bname" }, b.label), h("span", { class: "stars" }, "★".repeat(b.stars), h("span", { style: { opacity: 0.3 } }, "★".repeat(5 - b.stars))), h("span", { class: "bdesc" }, b.description)))),
+    isHost && n < 2
+      ? h("div", { class: "seat-tools" }, S.bots.map((b) => h("button", { class: "btn small bot-add", "data-key": `bot-${b.key}`, title: `${b.label}: ${b.description}`, onclick: () => send({ type: "add_bot", bot: b.key }) }, "🤖+ ", b.label, " ", h("span", { class: "stars" }, "★".repeat(b.stars)))))
+      : null,
   );
   const set = st.settings;
   const change = (k, v) => send({ type: "settings", changes: { [k]: v } });
@@ -925,7 +925,7 @@ function renderLobby(st, main) {
   const actions = isHost
     ? h("div", { class: "lobby-actions" }, h("button", { class: "btn", disabled: n < 2, onclick: () => send({ type: "swap" }), title: "Swap the seats" }, "🔀 Swap seats"), h("button", { class: "btn primary big", disabled: n < 2, onclick: () => send({ type: "start" }) }, n < 2 ? "Waiting for an opponent" : "⚔️ Begin the duel"))
     : h("div", { class: "lobby-actions" }, h("span", { class: "waiting" }, `Waiting for ${hostName} to start the game…`));
-  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-hero" }, h("h1", {}, "The Lord of the Rings"), h("h2", {}, "Duel for Middle-earth"), h("p", {}, "Race to Mount Doom, rally the free peoples, or conquer the map.")), h("div", { class: "lobby-grid" }, seatsPanel, h("div", { class: "lobby-col" }, botsPanel, settingsPanel)), actions));
+  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-hero" }, h("h1", {}, "The Lord of the Rings"), h("h2", {}, "Duel for Middle-earth"), h("p", {}, "Race to Mount Doom, rally the free peoples, or conquer the map.")), h("div", { class: "lobby-grid" }, seatsPanel, h("div", { class: "lobby-col" }, settingsPanel)), actions));
 }
 
 // ------------------------------------------------------------------ the table

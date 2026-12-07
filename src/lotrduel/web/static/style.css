@@ -203,9 +203,9 @@ svg { display: block; }
 .chip-card.c-grey { background: #6a665f; } .chip-card.c-purple { background: #6e3a8c; } .chip-card.c-yellow { background: #a8801c; }
 .chip-tile { background: #7a5a22; } .chip-token { background: #1f4a2c; }
 .chat { border-top: 1px solid var(--line); background: #0002; }
-.chat-toggle { width: 100%; display: flex; align-items: center; gap: 4px; padding: 8px 12px; border: 0; background: transparent; color: var(--dim); font-weight: 600; text-align: left; }
-.chat-toggle .chev { margin-left: auto; }
-.chat-toggle:hover { color: var(--ink); }
+.chat-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px 4px; font-weight: 700; color: var(--dim); }
+.seat-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.seat-tools .stars { color: var(--gold); font-size: 11px; letter-spacing: 1px; }
 .chat-body { display: flex; flex-direction: column; padding: 0 8px 8px; }
 .chat-feed { height: 110px; flex: none; background: #0003; border-radius: 8px; }
 .reactions { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
@@ -384,12 +384,6 @@ svg { display: block; }
 .tag.host { color: var(--gold); } .tag.you { color: #8ac8ff; } .tag.stars { color: var(--gold); }
 .versus-line { text-align: center; font: 700 11px var(--font-h); letter-spacing: .3em; color: var(--dim); }
 .seat-empty, .waiting { color: var(--dim); font-size: 14px; padding: 6px; }
-.bot-grid { display: grid; gap: 8px; }
-.bot-btn { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: #0004; }
-.bot-btn:hover:not(:disabled) { border-color: var(--gold); background: #ffffff0c; }
-.bot-btn:disabled { opacity: .5; cursor: not-allowed; }
-.bot-btn .bname { font-weight: 700; } .bot-btn .stars { color: var(--gold); }
-.bot-btn .bdesc { grid-column: 1 / -1; font-size: 12.5px; color: var(--dim); }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #ffffff0d; }
 .setting .label { display: flex; flex-direction: column; font-weight: 600; }
 .setting small { color: var(--dim); font-weight: 400; font-size: 12px; }

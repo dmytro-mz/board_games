@@ -106,10 +106,7 @@ async def play(args: argparse.Namespace, seed: int) -> int:
     errors: list[str] = []
     room = Room("DEMO", delay_scale=0.02, seed=seed)
     me = room.join(TOKEN, "Dima")
-    room.handle(me.id, {"type": "add_bot", "bot": args.bot})
     room.handle(me.id, {"type": "settings", "changes": {"sides": "fixed", "bot_speed": "fast", "hints": True}})
-    if args.sauron:
-        room.handle(me.id, {"type": "swap"})
     app = game_app("lotrduel", delay_scale=0.02)
     w, h = (int(x) for x in args.size.split("x"))
     shots = Path("shots/lotrduel/ui") if args.shots else None
@@ -136,25 +133,29 @@ async def play(args: argparse.Namespace, seed: int) -> int:
             ),
         )
         await page.goto(url)
+        # the bots are small buttons in the players panel, offered only while a seat is free
+        await page.wait_for_selector(f'.bot-add[data-key="bot-{args.bot}"]')
+        if shots:
+            shots.mkdir(parents=True, exist_ok=True)
+            await page.screenshot(path=str(shots / "lobby-empty.png"))
+        await page.click(f'.bot-add[data-key="bot-{args.bot}"]')
         await page.wait_for_selector("text=Begin the duel")
+        assert await page.locator(".bot-add").count() == 0, "no bot buttons once both seats are taken"
+        if args.sauron:
+            await page.click("text=Swap seats")
         if shots:
             shots.mkdir(parents=True, exist_ok=True)
             await page.screenshot(path=str(shots / "lobby.png"))
         await page.click("text=Begin the duel")
-        # chat is optional and hidden by default: nothing of it is on the page until the button is pressed
-        await page.wait_for_selector(".chat-toggle", state="attached")
+        # chat is optional and hidden by default: nothing of it is on the page until the top-bar button is pressed
+        await page.wait_for_selector(".chat-btn")
         assert await page.locator(".chat-body, .chat-form").count() == 0, "the chat must be hidden by default"
-        narrow = w <= 900  # the chronicle (and the chat) sits in a drawer on narrow screens
-        if narrow:
-            await page.click('[title="Chronicle"]')
-        await page.click(".chat-toggle")
+        await page.click(".chat-btn")
         await page.fill(".chat-form input", "hello from the check")
         await page.press(".chat-form input", "Enter")
         await page.wait_for_selector(".chat-feed .entry.chat")
-        await page.click(".chat-toggle")
+        await page.click(".chat-body .icon-btn")
         assert await page.locator(".chat-body").count() == 0
-        if narrow:
-            await page.click('[title="Chronicle"]')
         seen: set[str] = set()
         idle = 0
         steps = 0
