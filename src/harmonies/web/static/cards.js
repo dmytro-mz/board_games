@@ -3,7 +3,7 @@
 // space for each cube and the points it is worth.
 
 import { h, s } from "/static/shared/dom.js";
-import { cubeBody, hexPoints, hexXY, PALETTE, stackBody, THICK } from "./pieces.js";
+import { cubeBody, hexPoints, hexXY, PALETTE, stackBody } from "./pieces.js";
 import { cardArt, skyDefs } from "./scenes.js";
 
 const STRIP = { blue: "#2f9fd0", gray: "#8d909c", green: "#82b23c", yellow: "#e9b928", red: "#d2483c" };
@@ -24,7 +24,8 @@ function artGroup(id) {
   return g;
 }
 
-// Turn the pattern to the orientation that is widest (the bottom of a card is wide and short).
+// Turn the pattern to the orientation that is widest (the bottom of a card is wide and short); of equal ones take the
+// one with the cube on the right, like the printed cards.
 function bestTurn(pattern) {
   let best = null;
   for (let t = 0; t < 6; t++) {
@@ -32,8 +33,10 @@ function bestTurn(pattern) {
     const pts = cells.map((c) => hexXY(c.q, c.r, 1));
     const w = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)) + 2;
     const hgt = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y)) + 1.8;
-    const score = hgt / w; // lower is wider
-    if (!best || score < best.score - 1e-6) best = { score, cells, t };
+    const cubeX = pts[cells.findIndex((c) => c.cube)].x;
+    const cubeY = pts[cells.findIndex((c) => c.cube)].y;
+    const score = hgt / w - cubeX * 0.001 + cubeY * 0.0001; // lower is wider, cube to the right
+    if (!best || score < best.score - 1e-9) best = { score, cells, t };
   }
   return best.cells;
 }
@@ -43,36 +46,50 @@ function turn(q, r, times) {
   return { q, r };
 }
 
-// The pattern as little tokens. `region` is [x, y, w, h] in card units.
-export function patternGroup(card, region = [4, 118, 72, 46], marker = true) {
+// The pattern as little tokens on cream hex tiles, in units of the tile's radius: a token is 0.74 wide, each token of
+// a stack lifts the next one by 0.3 (so a stack of three is plainly three), the cube is a small one on top.
+const TOKEN_R = 0.72, LIFT = 0.42, SINK = 0.14;
+
+// `region` is [x, y, w, h] in card units.
+export function patternGroup(card, region = [2, 100, 74, 66], marker = true, maxSize = 15) {
   const cells = bestTurn(card.pattern);
-  const pts = cells.map((c) => ({ ...c, ...hexXY(c.q, c.r, 1) }));
+  const pts = cells.map((c) => ({ ...c, ...hexXY(c.q, c.r, 1), h: (c.st[0] === "*" ? 2 : c.st.length) }));
   const x0 = Math.min(...pts.map((p) => p.x)) - 1, x1 = Math.max(...pts.map((p) => p.x)) + 1;
-  const y0 = Math.min(...pts.map((p) => p.y)) - 0.87 - 0.35, y1 = Math.max(...pts.map((p) => p.y)) + 0.87;
+  const top = (p) => p.y - SINK - TOKEN_R - (p.h - 1) * LIFT - (p.cube && marker ? 0.28 : 0);
+  const y0 = Math.min(...pts.map((p) => Math.min(top(p), p.y - 0.87))), y1 = Math.max(...pts.map((p) => p.y + 0.87));
   const [rx, ry, rw, rh] = region;
-  const size = Math.min(13, rw / (x1 - x0), rh / (y1 - y0));
+  const size = Math.min(maxSize, rw / (x1 - x0), rh / (y1 - y0));
   const ox = rx + rw / 2 - ((x0 + x1) / 2) * size;
-  const oy = ry + rh / 2 - ((y0 + y1) / 2) * size + size * 0.2;
-  const k = (size * 0.74) / 42;
-  const order = [...pts].sort((a, b) => a.y - b.y);
+  const oy = ry + rh - y1 * size - 1; // sit on the bottom of the region
+  const k = (size * TOKEN_R) / 42;
+  const thick = (LIFT * size) / k; // token thickness in token units
+  const cubeK = (size * 0.78) / 26.6;
+  const order = [...pts].sort((a, b) => a.y - b.y || a.x - b.x);
   return s(
     "g",
     { class: "pattern" },
     order.map((p) => {
       const x = ox + p.x * size, y = oy + p.y * size;
-      const isCubeCell = p.cube;
-      // a Building's base can be brown, gray or red: show it gray with the red on top
-      const draw = p.st[0] === "*" ? ["gray", "red"] : p.st;
+      // a Building's base can be brown, gray or red: the printed cards show a red one under the red token
+      const draw = p.st[0] === "*" ? ["red", "red"] : p.st;
+      const lift = (draw.length - 1) * LIFT * size;
       return s(
         "g",
-        { transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` },
-        s("polygon", { points: hexPoints(size, size * 0.06), fill: "#fff", "fill-opacity": 0.82, stroke: "#6a5a40", "stroke-opacity": 0.5, "stroke-width": 0.5 }),
-        s("g", { transform: `scale(${k}) translate(0 4)` }, stackBody(draw)),
-        isCubeCell && marker ? s("g", { transform: `translate(0 ${(-(draw.length - 1) * THICK - 4) * k - 1})` }, s("g", { transform: `scale(${Math.max(0.5, size / 15)})` }, cubeBody(0.7))) : null,
+        { transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})`, "data-cell": `${p.q},${p.r}` },
+        s("polygon", { points: hexPoints(size, 0), fill: "#000", "fill-opacity": 0.28, transform: `translate(0.6 1.2)` }),
+        s("polygon", { points: hexPoints(size, 0), fill: "#f2e4c0", stroke: "#fff6dc", "stroke-width": size * 0.07, "stroke-linejoin": "round" }),
+        s("polygon", { points: hexPoints(size, size * 0.12), fill: "none", stroke: "#b49a68", "stroke-opacity": 0.55, "stroke-width": size * 0.04 }),
+        s("g", { transform: `translate(0 ${(-SINK * size).toFixed(2)}) scale(${k})` }, stackBody(draw, thick)),
+        p.cube && marker ? s("g", { transform: `translate(0 ${(-SINK * size - lift - size * 0.34).toFixed(2)}) scale(${cubeK})` }, cubeBody(1)) : null,
         p.st[0] === "*" ? s("title", {}, "A Building: a red token on a brown, gray or red one") : null,
       );
     }),
   );
+}
+
+// The habitat alone, big and in its true layout (the rule book's card viewer).
+export function patternSvg(card, px = 340) {
+  return s("svg", { viewBox: "0 0 100 66", width: px, class: "hab-svg", role: "img", "aria-label": `${card.name}: the habitat` }, patternGroup(card, [2, 2, 96, 62], true, 28));
 }
 
 // What each Spirit card scores: the piece, how many of it (a note), and the points.
@@ -81,7 +98,7 @@ const SPIRIT_ROWS = {
   butterfly: [[["yellow"], 5, "group"]],
   deer: [[["brown", "green"], 4, "h2"], [["brown", "brown", "green"], 4, "h3"]],
   owl: [[["green"], 3, "h1"], [["brown", "green"], 3, "h2"], [["brown", "brown", "green"], 1, "h3"]],
-  raven: [[["gray", "red"], 4, "group"]],
+  cat: [[["gray", "red"], 4, "group"]],
   stork: [[["gray", "red"], 6, "2+"]],
   ram: [[["gray", "gray"], 4, "h2"], [["gray", "gray", "gray"], 4, "h3"]],
   marmot: [[["gray"], 3, "h1"], [["gray", "gray"], 3, "h2"], [["gray", "gray", "gray"], 1, "h3"]],
@@ -106,13 +123,13 @@ function strip(card, placed, big) {
           "g",
           { class: `slot${has ? " full" : ""}`, "data-slot": i, transform: `translate(90 ${y})` },
           s("circle", { r: 7.4, fill: "#000", "fill-opacity": 0.22, stroke: STRIP_DARK[color], "stroke-width": 0.8 }),
-          has ? s("g", { class: "slot-cube", transform: "translate(0 1.2)" }, cubeBody(0.5)) : null,
+          has ? s("g", { class: "slot-cube", transform: "translate(0 1.2)" }, cubeBody(0.34)) : null,
           s("text", { y: 16, "text-anchor": "middle", class: "pts" }, descending[i]),
         ),
       );
     }
   } else {
-    const slot = placed ? null : s("g", { class: "slot full", "data-slot": 0, transform: "translate(90 13)" }, s("circle", { r: 7.4, fill: "#000", "fill-opacity": 0.22, stroke: STRIP_DARK[color], "stroke-width": 0.8 }), s("g", { class: "slot-cube", transform: "translate(0 1.2)" }, cubeBody(0.5)));
+    const slot = placed ? null : s("g", { class: "slot full", "data-slot": 0, transform: "translate(90 13)" }, s("circle", { r: 7.4, fill: "#000", "fill-opacity": 0.22, stroke: STRIP_DARK[color], "stroke-width": 0.8 }), s("g", { class: "slot-cube", transform: "translate(0 1.2)" }, cubeBody(0.34)));
     parts.push(slot || s("g", { class: "slot", "data-slot": 0, transform: "translate(90 13)" }, s("circle", { r: 7.4, fill: "#000", "fill-opacity": 0.22, stroke: STRIP_DARK[color], "stroke-width": 0.8 })));
     (SPIRIT_ROWS[card.key] || []).forEach(([stack, pts, note], i, rows) => {
       const y = 42 + i * (rows.length > 2 ? 40 : 46);
@@ -146,7 +163,7 @@ export function cardEl(card, opts = {}) {
       "g",
       { "clip-path": `url(#${clip})` },
       artGroup(card.id),
-      s("rect", { y: 100, width: 100, height: 70, fill: "url(#card-shade)" }),
+      s("rect", { y: 96, width: 100, height: 74, fill: "url(#card-shade)" }),
       spirit ? s("rect", { width: 100, height: 170, fill: "none", stroke: "#fff", "stroke-opacity": 0.5, "stroke-width": 5 }) : null,
       patternGroup(card),
       strip(card, placed, opts.big),

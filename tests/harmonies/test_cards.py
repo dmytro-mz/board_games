@@ -25,7 +25,7 @@ def test_points_grow_with_every_cube():
 def test_rule_book_examples():
     by = {c.key: c for c in ANIMALS}
     assert by["shrew"].points == (5, 10, 17)  # the card on the rule book's page 7
-    assert by["eagle"].points == (5, 11)
+    assert by["falcon"].points == (5, 11)
     assert by["raccoon"].points == (6, 12)
     assert by["flamingo"].points[1:] == (10, 16)
     assert by["fennec"].points[1:] == (9, 16)

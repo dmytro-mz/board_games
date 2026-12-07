@@ -20,7 +20,7 @@ RIVER_EXTRA = 4
 
 SOLO_SUNS = ((160, 8), (150, 7), (140, 6), (130, 5), (110, 4), (90, 3), (70, 2), (40, 1))
 SOLO_FACE_BONUS = {"A": 1, "B": 0}
-SOLO_SPIRIT_BONUS = {None: 2, "lion": 1, "butterfly": 1, "raven": 1, "stork": 1}  # the other Spirits: 0
+SOLO_SPIRIT_BONUS = {None: 2, "lion": 1, "butterfly": 1, "cat": 1, "stork": 1}  # the other Spirits: 0
 
 Stacks = list[tuple[str, ...]]
 
@@ -182,9 +182,9 @@ def spirit_points(key: str, stacks: Stacks, side: str) -> int:
         return 4 * sum(1 for s in stacks if tree_height(s) >= 2)
     if key == "owl":
         return sum(3 if h <= 2 else 1 for s in stacks if (h := tree_height(s)))
-    if key in ("raven", "stork"):
+    if key in ("cat", "stork"):
         found = groups(side, {i for i, s in enumerate(stacks) if is_building(s)})
-        return 4 * len(found) if key == "raven" else 6 * sum(1 for g in found if len(g) >= 2)
+        return 4 * len(found) if key == "cat" else 6 * sum(1 for g in found if len(g) >= 2)
     if key == "ram":
         return 4 * sum(1 for s in stacks if mountain_height(s) >= 2)
     if key == "marmot":

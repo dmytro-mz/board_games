@@ -130,9 +130,9 @@ def test_spirits_by_the_rule_book():
     assert scoring.spirit_points("turtle", water, "A") == 6
     assert scoring.spirit_points("dragonfly", water, "A") == 7
     houses = board("A", {(0, 0): ("gray", "red"), (0, 1): ("brown", "red"), (4, 2): ("red", "red")})
-    assert scoring.spirit_points("raven", houses, "A") == 8
+    assert scoring.spirit_points("cat", houses, "A") == 8
     assert scoring.spirit_points("stork", houses, "A") == 6
-    assert set(s) == {"lion", "butterfly", "deer", "owl", "raven", "stork", "ram", "marmot", "dragonfly", "turtle"}
+    assert set(s) == {"lion", "butterfly", "deer", "owl", "cat", "stork", "ram", "marmot", "dragonfly", "turtle"}
 
 
 def test_solo_suns_follow_the_chart():

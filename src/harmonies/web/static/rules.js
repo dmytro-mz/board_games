@@ -2,8 +2,8 @@
 // can never disagree with the game.
 
 import { h, openDialog } from "/static/shared/dom.js";
-import { cardEl } from "./cards.js";
-import { cubeSvg, PALETTE, tokenSvg } from "./pieces.js";
+import { cardEl, patternSvg } from "./cards.js";
+import { PALETTE, tokenSvg } from "./pieces.js";
 import { S } from "./state.js";
 
 // "Tree (height 2)": what a pattern stack means in words.
@@ -16,11 +16,6 @@ export function stackWords(stack) {
   if (top === "yellow") return "Field";
   if (top === "red") return "Building";
   return top;
-}
-
-function tokenStack(stack, px = 34) {
-  const colors = stack[0] === "*" ? ["gray", "red"] : stack;
-  return tokenSvg(colors[colors.length - 1], px, colors);
 }
 
 export function cardText(c) {
@@ -44,7 +39,7 @@ export function showCard(c, placed = 0) {
       { class: "card-info" },
       h("h2", {}, c.name),
       h("p", { class: "sub" }, c.kind === "spirit" ? "Nature's Spirit" : `Animal card · ${total} cube${total === 1 ? "" : "s"}`, placed ? ` · ${left} left on the card` : ""),
-      h("p", { class: "habitat" }, c.pattern.map(([dq, dr, st]) => h("span", { class: `hab${dq === 0 && dr === 0 ? " cube" : ""}`, title: stackWords(st) }, tokenStack(st), dq === 0 && dr === 0 ? cubeSvg(18) : null))),
+      h("div", { class: "habitat" }, patternSvg(c)),
       h("p", {}, cardText(c)),
       c.kind === "animal" ? h("p", { class: "muted" }, "The card scores the points beside the topmost space with no cube. Turn the habitat any way you like: it only has to stand on your board exactly as drawn.") : h("p", { class: "muted" }, "A Spirit scores like an Animal card, but only once its cube is on your board, and it counts toward your four cards until then."),
       rows ? h("ul", { class: "pts-list" }, rows) : null,

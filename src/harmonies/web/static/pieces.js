@@ -74,14 +74,13 @@ function icon(color) {
 }
 
 // One token disc at the origin (top face centre at y = -2).
-export function tokenBody(color, withIcon = true) {
+export function tokenBody(color, withIcon = true, thick = THICK) {
   const p = PALETTE[color];
   return s(
     "g",
     { class: `tk tk-${color}` },
-    s("ellipse", { cx: 0, cy: 2 + THICK / 2, rx: RADIUS + 1, ry: 6, fill: "#000", "fill-opacity": 0.0 }),
-    s("rect", { x: -RADIUS, y: -2, width: RADIUS * 2, height: THICK, fill: p.rim }),
-    s("circle", { cx: 0, cy: -2 + THICK, r: RADIUS, fill: p.rim }),
+    s("rect", { x: -RADIUS, y: -2, width: RADIUS * 2, height: thick, fill: p.rim }),
+    s("circle", { cx: 0, cy: -2 + thick, r: RADIUS, fill: p.rim, stroke: p.ink, "stroke-opacity": 0.55, "stroke-width": 2 }),
     s("circle", { cx: 0, cy: -2, r: RADIUS, fill: p.top, stroke: p.rim, "stroke-width": 1.5 }),
     s("circle", { cx: 0, cy: -2, r: RADIUS - 5, fill: "none", stroke: p.hi, "stroke-opacity": 0.55, "stroke-width": 2 }),
     withIcon ? icon(color) : null,
@@ -89,8 +88,8 @@ export function tokenBody(color, withIcon = true) {
 }
 
 // A stack of tokens at the origin; the bottom token's top face is at y = -2 - (level 0).
-export function stackBody(stack) {
-  return s("g", { class: "stack" }, stack.map((c, k) => s("g", { transform: `translate(0 ${-k * THICK})`, "data-lv": k }, tokenBody(c))));
+export function stackBody(stack, thick = THICK) {
+  return s("g", { class: "stack" }, stack.map((c, k) => s("g", { transform: `translate(0 ${-k * thick})`, "data-lv": k }, tokenBody(c, true, thick))));
 }
 
 const NS = "http://www.w3.org/2000/svg";

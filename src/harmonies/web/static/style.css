@@ -418,10 +418,8 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .modal.card-modal .actions { grid-column: 1 / -1; }
 .card-info h2 { margin-top: 2px; }
 .card-info p { margin: 6px 0; line-height: 1.45; }
-.habitat { display: flex; gap: 8px; flex-wrap: wrap; }
-.hab { position: relative; display: inline-grid; place-items: center; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); }
-.hab.cube { box-shadow: 0 0 0 2px #f0a24a; }
-.hab .cube-svg { position: absolute; right: -6px; top: -8px; }
+.habitat { margin: 4px 0 10px; }
+.hab-svg { display: block; width: min(100%, 340px); height: auto; border-radius: 14px; background: rgba(255, 255, 255, 0.08); }
 .pts-list { margin: 6px 0 0; padding-left: 0; list-style: none; display: flex; gap: 6px 12px; flex-wrap: wrap; }
 .pts-list li { background: rgba(255, 255, 255, 0.09); border-radius: 999px; padding: 2px 11px; font-size: 0.86rem; }
 .pts-list b { color: var(--accent); }

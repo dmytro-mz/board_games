@@ -22,7 +22,7 @@ Stacks = tuple[tuple[str, ...], ...]
 TREE = scoring.TREE_POINTS
 MOUNTAIN = scoring.MOUNTAIN_POINTS
 # Spirits that are easy to build towards come first (the bot has no better way to compare them before the game).
-SPIRIT_ORDER = ("turtle", "butterfly", "deer", "owl", "marmot", "raven", "stork", "lion", "dragonfly", "ram")
+SPIRIT_ORDER = ("turtle", "butterfly", "deer", "owl", "marmot", "cat", "stork", "lion", "dragonfly", "ram")
 
 
 @dataclass(frozen=True)

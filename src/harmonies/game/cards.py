@@ -8,7 +8,7 @@ Patterns are axial offsets (dq, dr); the card may be turned to any of the six or
 base of a Building: any brown, gray or red token (the Building itself is a red token on top of it).
 
 Transcribed from the owner's photo of the cards; the numbers were checked against the points printed in the rule
-book's examples (Shrew 17/10/5, Eagle 11/5, Raccoon 12/6, Flamingo 16/10, Fennec Fox 16/9).
+book's examples (Shrew 17/10/5, Falcon 11/5, Raccoon 12/6, Flamingo 16/10, Fennec Fox 16/9).
 """
 
 from __future__ import annotations
@@ -73,38 +73,38 @@ def _spirit(i: int, key: str, name: str, rule: str, *cells: tuple[int, int, tupl
 
 
 ANIMALS: tuple[Card, ...] = (
-    _animal(0, "crocodile", "Crocodile", (4, 9, 15), (2, 0, (3, 3, 4)), (1, 0, (1,)), (0, 0, (1,))),
-    _animal(1, "stingray", "Stingray", (4, 10, 16), (1, 0, (2,)), (0, 1, (2,)), (0, 0, (1,))),
-    _animal(2, "hippopotamus", "Hippopotamus", (3, 6, 10, 16), (1, 0, (2, 2, 2)), (0, 0, (1,))),
+    _animal(0, "alligator", "Alligator", (4, 9, 15), (2, 0, (3, 3, 4)), (1, 0, (1,)), (0, 0, (1,))),
+    _animal(1, "manta", "Manta Ray", (4, 10, 16), (1, 0, (2,)), (0, 1, (2,)), (0, 0, (1,))),
+    _animal(2, "fish", "Fish", (3, 6, 10, 16), (1, 0, (2, 2, 2)), (0, 0, (1,))),
     _animal(3, "otter", "Otter", (5, 10, 16), (2, 0, (4,)), (1, 0, (4,)), (0, 0, (1,))),
     _animal(4, "frog", "Frog", (2, 4, 6, 10, 15), (1, 0, (4,)), (0, 0, (1,))),
     _animal(5, "duck", "Duck", (2, 4, 8, 13), (1, 0, (0, 6)), (0, 0, (1,))),
     _animal(6, "flamingo", "Flamingo", (4, 10, 16), (1, 0, (5,)), (0, 0, (1,)), (0, 1, (5,))),
-    _animal(7, "lizard", "Lizard", (5, 10, 16), (2, 0, (5,)), (1, 0, (5,)), (0, 0, (0, 6))),
+    _animal(7, "gecko", "Gecko", (5, 10, 16), (2, 0, (5,)), (1, 0, (5,)), (0, 0, (0, 6))),
     _animal(8, "shrew", "Shrew", (5, 10, 17), (0, 1, (5,)), (0, 0, (0, 6)), (-1, 0, (5,))),
     _animal(9, "peacock", "Peacock", (5, 10, 17), (0, 1, (1,)), (0, 0, (0, 6)), (-1, 0, (1,))),
     _animal(10, "squirrel", "Squirrel", (4, 9, 15), (1, 0, (3, 3, 4)), (0, 0, (0, 6))),
     _animal(11, "hedgehog", "Hedgehog", (5, 12), (1, 0, (3, 4)), (0, 0, (0, 6)), (0, 1, (3, 4))),
-    _animal(12, "bee", "Bee", (8, 18), (0, 1, (5,)), (0, 0, (3, 4)), (-1, 1, (5,)), (-1, 0, (5,))),
-    _animal(13, "bear", "Bear", (5, 11), (1, 0, (2, 2)), (0, 0, (4,)), (0, 1, (2, 2))),
+    _animal(12, "bumblebee", "Bumblebee", (8, 18), (0, 1, (5,)), (0, 0, (3, 4)), (-1, 1, (5,)), (-1, 0, (5,))),
+    _animal(13, "brownbear", "Brown Bear", (5, 11), (1, 0, (2, 2)), (0, 0, (4,)), (0, 1, (2, 2))),
     _animal(14, "rabbit", "Rabbit", (5, 10, 17), (2, 0, (0, 6)), (1, 0, (4,)), (0, 0, (4,))),
-    _animal(15, "toucan", "Toucan", (4, 9, 14), (1, 0, (1,)), (0, 0, (3, 4)), (0, 1, (1,))),
-    _animal(16, "dog", "Dog", (4, 8, 13), (1, 0, (0, 6)), (0, 0, (3, 4))),
+    _animal(15, "parrot", "Parrot", (4, 9, 14), (1, 0, (1,)), (0, 0, (3, 4)), (0, 1, (1,))),
+    _animal(16, "warthog", "Warthog", (4, 8, 13), (1, 0, (0, 6)), (0, 0, (3, 4))),
     _animal(17, "koala", "Koala", (3, 6, 10, 15), (1, 0, (4,)), (0, 0, (3, 4))),
     _animal(18, "wolf", "Wolf", (4, 10, 16), (1, 0, (5,)), (0, 0, (3, 3, 4)), (0, 1, (5,))),
     _animal(19, "kingfisher", "Kingfisher", (5, 11, 18), (0, 1, (1,)), (0, 0, (3, 3, 4)), (-1, 0, (1,))),
     _animal(20, "penguin", "Penguin", (4, 10, 16), (0, 1, (1,)), (0, 0, (2,)), (-1, 0, (1,))),
     _animal(21, "bat", "Bat", (3, 6, 10, 15), (1, 0, (3, 3, 4)), (0, 0, (2,))),
     _animal(22, "fennec", "Fennec Fox", (4, 9, 16), (2, 0, (5,)), (1, 0, (2,)), (0, 0, (2,))),
-    _animal(23, "polarbear", "Polar Bear", (5, 11), (1, 0, (1,)), (0, 0, (2, 2)), (0, 1, (1,))),
-    _animal(24, "eagle", "Eagle", (5, 11), (1, 0, (5,)), (0, 0, (2, 2, 2))),
+    _animal(23, "monkey", "Arctic Monkey", (5, 11), (1, 0, (1,)), (0, 0, (2, 2)), (0, 1, (1,))),
+    _animal(24, "falcon", "Falcon", (5, 11), (1, 0, (5,)), (0, 0, (2, 2, 2))),
     _animal(25, "meerkat", "Meerkat", (2, 5, 9, 14), (1, 0, (5,)), (0, 0, (2,))),
-    _animal(26, "crow", "Crow", (4, 9), (0, 1, (0, 6)), (0, 0, (5,)), (-1, 0, (0, 6))),
-    _animal(27, "llama", "Llama", (5, 12), (2, 0, (2, 2)), (1, 0, (5,)), (0, 0, (5,))),
-    _animal(28, "heron", "Heron", (5, 10, 17), (0, 1, (3, 4)), (0, 0, (5,)), (-1, 0, (3, 4))),
+    _animal(26, "raven", "Raven", (4, 9), (0, 1, (0, 6)), (0, 0, (5,)), (-1, 0, (0, 6))),
+    _animal(27, "alpaca", "Alpaca", (5, 12), (2, 0, (2, 2)), (1, 0, (5,)), (0, 0, (5,))),
+    _animal(28, "arcticfox", "Arctic Fox", (5, 10, 17), (0, 1, (3, 4)), (0, 0, (5,)), (-1, 0, (3, 4))),
     _animal(29, "raccoon", "Raccoon", (6, 12), (0, 1, (1,)), (0, 0, (5,)), (-1, 1, (1,)), (-1, 0, (1,))),
     _animal(30, "ladybug", "Ladybug", (2, 5, 8, 12, 17), (1, 0, (4,)), (0, 0, (5,))),
-    _animal(31, "panther", "Black Panther", (5, 11), (2, 0, (3, 4)), (1, 0, (3, 4)), (0, 0, (5,))),
+    _animal(31, "panther", "Panther", (5, 11), (2, 0, (3, 4)), (1, 0, (3, 4)), (0, 0, (5,))),
 )
 
 SPIRITS: tuple[Card, ...] = (
@@ -147,8 +147,8 @@ SPIRITS: tuple[Card, ...] = (
     ),
     _spirit(
         36,
-        "raven",
-        "Raven",
+        "cat",
+        "Cat",
         "4 points for each group of Buildings, single ones included",
         (2, 0, (0, 6)),
         (1, 0, (4,)),

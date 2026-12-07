@@ -54,10 +54,12 @@ harmonies/web/    room.py (sync table, bots via plan()/think) · spec.py (tile +
 ## Readings and facts the owner should know (ask before changing)
 
 - Card data: patterns and points come from a published fan card list, verified by eye against the photo; the rulebook's
-  own examples are asserted in `tests/harmonies/test_cards.py`. Names follow that list except the Shrew (the rulebook calls it so).
+  own examples are asserted in `tests/harmonies/test_cards.py`; every pattern, stack and point row is asserted against the
+  list in `tests/harmonies/test_fan_list.py`. Names follow that list (Falcon, not Eagle; Arctic Fox, Arctic Monkey, Fish, Warthog,
+  Alpaca, Panther...) except the Shrew (the rulebook calls it so). Spirit 36 is the Cat (its picture is a cat).
 - Board B has 25 spaces in seven columns (4-3-4-3-4-3-4), counted from the rulebook's islands example and its icon.
 - The solo sun table: score 40/70/90/110/130/140/150/160 = 1–8 suns, side A +1, side B +0, no Spirit +2; Lion, Butterfly,
-  Raven, Stork +1, the other six Spirits +0. The rulebook shows the groups as two icons; only the Lion is named (+1).
+  Cat, Stork +1, the other six Spirits +0. The rulebook shows the groups as two icons; only the Lion is named (+1).
 - Animal cubes: the box has 66; the engine never runs out (no game comes close).
 - First player: seat 0 (the lobby can shuffle seats). The rulebook picks the first player by who last saw a landscape.
 
@@ -74,7 +76,7 @@ active cards. `Game.step` raises `IllegalMove` and leaves the state untouched.
   `state.js`). The turn timer hands the turn to the autopilot (`gardener` style).
 - Hidden: the pouch and card-pile order (counts only) and a player's two unchosen Spirits (only they get them).
 - Client (vanilla ES modules): `state.js` (S, send/act), `pieces.js` (tokens, cubes, hexes), `board.js` (personal board,
-  mini board), `cards.js` + `scenes.js` + `animals_a/b.js` (the card faces and pictures), `table.js` (players, middle of
+  mini board), `cards.js` (the card face: picture, the habitat as stacked tokens, the points strip), `scenes.js` + `art/` (one file per card picture, `art/kit.js` the shared scenery pieces, `art/index.js` the id→picture map), `table.js` (players, middle of
   the table, stage, dock), `lobby.js` (board A/B choice, Spirits switch), `anim.js` (flights: a state is rendered first,
   arrivals are held invisible in `S.hold` until their flight lands), `final.js` (Spirit choice, final scores, score pad),
   `rules.js`, `sound.js` (synthesised), `app.js` (socket, shell, queue).
