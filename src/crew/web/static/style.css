@@ -485,13 +485,16 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 @media (max-width: 760px) {
   :root { --top-h: 50px; }
   .invite-label { display: none; }
+  .topbar { gap: 6px; padding: 0 6px 0 8px; }
+  .brand-word { display: none; }
+  .chip.code { letter-spacing: 0.08em; padding: 4px 8px; }
   .table { padding: 4px 6px 8px; gap: 5px; }
   .crew { overflow-x: auto; scroll-snap-type: x proximity; max-height: 34vh; }
   .col { flex: 0 0 168px; scroll-snap-align: start; }
   .dock { grid-template-columns: 1fr; gap: 4px; }
   .dock-l, .dock-r { grid-auto-flow: column; justify-content: space-between; justify-items: center; padding: 0 4px; }
   .dock-r { order: 3; }
-  .hand { --cw: clamp(46px, 13vw, 62px); padding-top: 22px; overflow-x: auto; justify-content: flex-start; }
+  .hand { --cw: clamp(48px, 15vw, 64px); padding-top: 22px; overflow-x: auto; justify-content: flex-start; }
   .hand .hc + .hc { margin-left: calc(var(--cw) * var(--ov) * -1); }
   .table-water { min-height: 170px; height: 190px; }
   .slot .card, .slot .ghost { --cw: 50px; width: 50px; }

@@ -542,6 +542,8 @@ class Room(Table):
         if self.status != "playing" or self.attempt is None:
             return None
         a = self.attempt
+        if a.phase != OVER and a.auto != self._auto_seats():  # a seat was put on (or taken off) the autopilot
+            self._sync_auto()
         now = time.monotonic()
         best: Plan | None = None
         if self.clock_end is not None:

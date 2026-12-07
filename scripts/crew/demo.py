@@ -1,6 +1,6 @@
 """Serve a pre-played Crew table and screenshot it (visual checks during development).
 
-uv run python scripts/crew/demo.py [--stage lobby|assign|distress|prep|play|comm|over|lost] [--mission 5] [--players 4]
+uv run python scripts/crew/demo.py [--stage lobby|assign|distress|prep|play|comm|trick|over|lost] [--mission 5] [--players 4]
                                     [--tricks 3] [--size 1440x900] [--out shots/crew/game.png] [--serve] [--spectator]
 """
 
@@ -89,6 +89,10 @@ def prepare(stage: str = "play", mission: int = 5, players: int = 4, tricks: int
         advance(lambda: a.phase == E.PREP)
     elif stage in ("play", "comm"):
         advance(lambda: a.phase == E.PLAY and len(a.ctx.tricks) >= tricks and a.play.current == 0 and not a.play.cur)
+    elif stage == "trick":
+        advance(
+            lambda: a.phase == E.PLAY and len(a.ctx.tricks) >= tricks and a.play.current == 0 and len(a.play.cur) >= 2
+        )
     elif stage in ("over", "lost"):
         advance(lambda: False)
     room.delay_scale = 1.0
@@ -145,7 +149,9 @@ async def run(args: argparse.Namespace) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "--stage", default="play", choices=["lobby", "assign", "distress", "prep", "play", "comm", "over", "lost"]
+        "--stage",
+        default="play",
+        choices=["lobby", "assign", "distress", "prep", "play", "comm", "trick", "over", "lost"],
     )
     ap.add_argument("--mission", type=int, default=5)
     ap.add_argument("--players", type=int, default=4)

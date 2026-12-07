@@ -51,6 +51,7 @@ SERVER_GAMES = (
     "azul",
     "wizard",
     "splendor",
+    "crew",
 )  # fast, deterministic bots
 
 

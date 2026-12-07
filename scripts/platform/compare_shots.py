@@ -27,6 +27,7 @@ STAGES = {
     "lotrduel": ["lobby", "play", "over"],
     "blokus": ["lobby", "play", "puzzle", "over"],
     "wizard": ["lobby", "bid", "play", "scores", "over"],
+    "crew": ["lobby", "assign", "prep", "play", "over"],
     "codenames": ["lobby", "clue", "guess", "over"],
     "harmonies": ["lobby", "take", "place", "over"],
     "karak": ["lobby", "play"],
