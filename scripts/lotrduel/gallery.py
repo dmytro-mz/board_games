@@ -1,0 +1,80 @@
+"""Draw every component in the browser: the 69 Chapter cards, the 7 Landmark tiles, the 18 Alliance tokens and icons.
+
+uv run python scripts/lotrduel/gallery.py [--out docs/lotrduel/cards.png] [--part cards|tiles|icons] [--scale 1]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+sys.path.insert(0, str(Path(__file__).parent))
+from demo import serving
+
+from boardgames.testing import game_app
+from lotrduel.web.room import Room
+
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+PAGE = """
+async (part) => {
+  const base = document.querySelector("script[type=module]").src;
+  const art = await import(new URL("art.js", base));
+  const cfg = await (await fetch("/g/lotrduel/api/config")).json();
+  document.body.innerHTML = "";
+  art.installArt();
+  document.documentElement.style.cssText = "height:auto;overflow:auto"; document.body.style.cssText = "height:auto;overflow:auto;background:#15110d;color:#f3e9d0;padding:14px;font-family:sans-serif";
+  const mk = (tag, css = "", ...kids) => { const e = document.createElement(tag); e.style.cssText = css; e.append(...kids); return e; };
+  const wrap = mk("div", "display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;max-width:1500px");
+  if (part === "cards") {
+    for (const c of cfg.cards) { const box = mk("div", "--w:110px"); box.append(art.cardFace(c)); wrap.append(box); }
+  } else if (part === "mini") {
+    for (const c of cfg.cards.slice(0, 30)) { const box = mk("div", "--w:130px"); box.append(art.cardFace(c, { mini: true })); wrap.append(box); }
+  } else if (part === "tiles") {
+    for (const t of cfg.tiles) { const box = mk("div", "--w:130px"); box.append(art.tileFace(t)); wrap.append(box); }
+    for (const race of Object.keys(cfg.tokens)) for (const t of cfg.tokens[race]) { const box = mk("div", "--w:110px"); box.append(art.tokenFace(t.id, cfg)); wrap.append(box); }
+  } else {
+    const names = [...document.querySelectorAll("#lotr-art symbol")].map((s) => s.id).filter((i) => i.startsWith("i-"));
+    for (const n of names) { const box = mk("div", "width:64px;text-align:center;font-size:9px"); const svg = art.ic(n.slice(2)); svg.style.cssText = "width:48px;height:48px;margin:auto"; box.append(svg, n.slice(2)); wrap.append(box); }
+  }
+  document.body.append(wrap);
+}
+"""
+
+
+async def run(args: argparse.Namespace) -> None:
+    room = Room("DEMO", delay_scale=0.0, seed=1)
+    app = game_app("lotrduel")
+    async with serving(app, room, args.port) as url, async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=CHROME)
+        page = await browser.new_page(viewport={"width": args.width, "height": 900}, device_scale_factor=args.scale)
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        await page.goto(url)
+        await page.wait_for_timeout(1200)
+        await page.evaluate(PAGE, args.part)
+        await page.wait_for_timeout(500)
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        await page.screenshot(path=args.out, full_page=True)
+        await browser.close()
+        for e in errors:
+            print("error:", e)
+    print(args.out)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="shots/lotrduel/cards.png")
+    ap.add_argument("--part", default="cards", choices=["cards", "mini", "tiles", "icons"])
+    ap.add_argument("--scale", type=float, default=1.0)
+    ap.add_argument("--width", type=int, default=1560)
+    ap.add_argument("--port", type=int, default=8771)
+    asyncio.run(run(ap.parse_args()))
+
+
+if __name__ == "__main__":
+    main()

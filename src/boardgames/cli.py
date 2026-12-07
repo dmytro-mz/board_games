@@ -21,6 +21,7 @@ GAME_TOOLS = {
     "cascadia": "Cascadia: bot matches",
     "harmonies": "Harmonies: bot matches",
     "karak": "Karak: bot matches and AI training",
+    "lotrduel": "Duel for Middle-earth: bot matches",
     "lostcities": "Lost Cities: bot matches",
     "pandemic": "Pandemic: bot win rates",
     "phase10": "Phase 10: bot matches",

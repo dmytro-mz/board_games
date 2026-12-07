@@ -1,0 +1,81 @@
+# The Lord of the Rings: Duel for Middle-earth — project map
+
+Goal: the two-player card-and-map duel in the browser, Fellowship against Sauron, with bots for the empty seat. Rules
+from the owner's rulebook (`7DUME_EN01_Rules.pdf`), the 69 Chapter cards from the fan card list with the chaining map
+(`7DUME_List_of_Cards_Chaining_Map_Fanmade_ENG.pdf`), and the publisher's Player Aid (Landmark tiles, Race tokens, Quest
+track spaces). All art is our own SVG (the published artwork is never copied). The root `CLAUDE.md` rules apply too.
+The game keeps its original name (the owner's choice).
+
+## Layout and dependency direction (never import "upwards")
+
+```
+lotrduel/game/   rules engine, pure Python, no I/O                                          (lowest layer)
+  data.py         every component: 69 cards, 7 Landmark tiles, 18 Alliance tokens, the map, the Quest track, the
+                  chapter layouts (covered_by)
+  engine.py       Game (step / legal_actions / snapshot / view / clone / check), IllegalMove
+lotrduel/bots/   heuristic.py (Searcher: greedy turn + optional opponent reply) · __init__ REGISTRY: orc, ranger, strider
+lotrduel/runner.py play_game(bots, seed)       lotrduel/cli.py  `bg lotrduel eval -a ranger,strider -n 200`
+lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + backend) · static/ (client)
+```
+
+## Commands
+
+- Tests: `uv run pytest tests/lotrduel -n 8`
+- Bot strength: `uv run bg lotrduel eval -a ranger,strider -n 200` (each pairing is played from both sides)
+- See the UI: `uv run python scripts/lotrduel/demo.py --stage lobby|play|over [--turns 12] [--sauron] [--size 390x844]`
+- Click through a whole game in Chrome: `uv run python scripts/lotrduel/ui_check.py [--sauron] [--motion] [--shots]`
+- Draw every card, tile and token: `uv run python scripts/lotrduel/gallery.py --part cards|tiles|icons`
+
+## Rules engine
+
+- Seats: 0 is the Fellowship, 1 is Sauron, who begins. The room reorders its seats when sides are drawn.
+- A turn is one action (`play` a card, with `chain` true when its chaining symbol is used; `discard` a card; take a
+  `tile`). Its effects go into a queue (`Game.queue`) and run in order; one that needs a decision stops the queue with
+  `Game.pending` (kind + options) and the same player answers with `choose` actions until the queue is empty, then the
+  turn ends (cards turned face up, chapter change, next player). A prompt with a single option is answered for you.
+- `legal_actions(seat)` is the single source of truth; `step` checks the action against it, raises `IllegalMove` and
+  leaves the state untouched.
+- Costs: a Skill need is paid by an owned Skill symbol (each once per turn; "/" gives one of its Skills; the Elves' token
+  is one symbol of any Skill), a missing one costs 1 Coin (`_matched`, a bipartite matching). Chaining makes a card
+  free. A Landmark tile costs 1 Coin per Fortress you already have on the board (not with the Dwarves' token), plus
+  missing Skills.
+- Hidden information: the face-down cards of the layout and the discard pile. `snapshot(viewer)` never carries them
+  (counts only; the discard prompt of Barad-Dûr/the Wizards goes only to its chooser). Bots get `view(seat, rng)`: a
+  copy where face-down cards are filled with random cards that could be there.
+- `Game.check()` holds after every step: all 69 cards once, Units 15 and Fortresses 7 per side, 18 tokens, 7 tiles,
+  no region with both sides' Units, the Nazgûl behind Frodo.
+
+## Readings of the rules (the rulebook is silent; decided here, ask the owner before changing)
+
+- The Quest track has 29 spaces (0..28): the Nazgûl start on 0, Frodo and Sam on 14, Mount Doom is 28. After each
+  start the Bonus spaces repeat 3 / 6 / 9 / 12 spaces on: Coin, Unit, another turn, an enemy Fortress removed (so 3, 6,
+  9, 12 and 17, 20, 23, 26). Frodo's moves carry the Nazgûl along by the same number of spaces (the rulebook: "the
+  distance between the characters will only decrease"), which gives Sauron no Bonus; Sauron wins when the Nazgûl reach
+  Frodo, the Fellowship when Frodo reaches space 28. Bonus spaces are taken automatically.
+- Map: Lindon–Arnor, Arnor–Rhovanion, Arnor–Enedwaith, Rhovanion–Enedwaith, Rhovanion–Rohan, Enedwaith–Rohan,
+  Enedwaith–Gondor, Rohan–Gondor, Rohan–Mordor, Gondor–Mordor (from the board in the rulebook).
+- Chapter layouts: a card is covered by the cards of the next row down that sit one half-card to its left and right
+  (rulebook p. 3); rows alternate face up / face down starting face up. Face-down cards are turned over at the end of the
+  turn, once nothing covers them.
+- Movements are mandatory when a Unit can move; purple cards and Landmark effects resolve in the printed order.
+- Units come from a supply of 15: a placement is cut short when the supply runs out.
+- Barad-Dûr and the Wizards' token: the cards not chosen go back, face down, into the discard. The three cards set aside
+  at the start of each chapter are in the discard (so they can be taken).
+- Alliances: a pair triggers when a Race's second symbol is played; the three-different trigger once per game, when the
+  third different Race arrives (both can come from one card, the pair first). Tokens of a stack are drawn from the top;
+  a revealed token that is not kept goes back on top. The Eagle counts only for the six-Race victory.
+- Several "take another turn" effects in one turn still give one extra turn. Presence in all 7 regions or 6 Race
+  symbols is checked after every effect and wins at once.
+
+## Web
+
+- `Room` follows `boardgames.table.Table`, driven by `plan()`: bot steps (`think`), the turn timer hands the turn to
+  the autopilot (`_timeout` plays it out with the Ranger). Sides are drawn at the start unless "as seated".
+- Client: `icons.js` (skills, races, 17 chaining symbols, banners, pieces as `<symbol>`s), `scenes.js` (one painted scene per
+  card and tile), `art.js` (card / tile / token builders; sizes follow `--w`), `board.js` (map: static SVG backdrop +
+  HTML plaques, pawns and Fortresses; Quest track; race stacks), `app.js` (lobby, table, prompts, animations),
+  `rules.js`, `sound.js` (synthesised).
+- States queue behind the animation of the previous one (`S.busyUntil`); each event of a state is replayed as a flight,
+  pop or flash (`timeline` → `playItem`). The state itself is drawn in its final form at once.
+- Chat is optional and collapsed by default (a button at the bottom of the side column; the choice is remembered).
+  Nothing animates while the table waits: pulses are opacity/transform on HTML only.

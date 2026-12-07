@@ -28,6 +28,7 @@ GAME_KEYS = (
     "skyteam",
     "cascadia",
     "harmonies",
+    "lotrduel",
 )
 
 
