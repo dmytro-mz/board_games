@@ -145,7 +145,6 @@ def test_illegal_moves_leave_the_game_untouched():
         {"type": "card", "slot": 17},
         {"type": "cube", "card": 0, "cell": 0},
         {"type": "swap_card", "slot": 0},
-        {"type": "undo"},
         {"type": "discard", "token": 0},
         {"type": "nonsense"},
         {},
@@ -170,7 +169,7 @@ def test_placing_follows_the_stacking_rules():
         g.step(0, {"type": "place", "token": 0, "cell": 0})  # a Mountain of two is not a Building base
 
 
-def test_undo_takes_back_only_the_last_token():
+def test_undo_takes_back_the_last_token():
     g = Game(2, seed=6)
     take_first(g)
     before = list(g.hand)
@@ -179,12 +178,69 @@ def test_undo_takes_back_only_the_last_token():
     assert any(a["type"] == "undo" for a in g.legal_actions(0))
     g.step(0, {"type": "undo"})
     assert g.hand == before and g.players[0].stacks[cell] == ()
+    g.step(0, {"type": "undo"})  # ... and the take itself, back to the start of the turn
+    assert g.took is None and not g.hand and all(len(t) == 3 for t in g.central)
     with pytest.raises(IllegalMove):
-        g.step(0, {"type": "undo"})
-    g.step(0, {"type": "place", "token": 0, "cell": g.place_cells(0, g.hand[0])[0]})
-    g.step(0, {"type": "card", "slot": 0})  # anything else ends the chance to take it back
+        g.step(0, {"type": "undo"})  # nothing left to take back
+
+
+def _core(g: Game):
+    return fingerprint(g)[:12] + fingerprint(g)[13:]  # everything but the move counter
+
+
+def test_undo_takes_back_a_card_and_a_cube_in_order():
+    g = Game(2, seed=7)
+    start = _core(g)
+    row = list(g.row)
+    g.step(0, {"type": "card", "slot": 2})
+    assert g.undo_kind() == "card"
+    take_first(g)
+    place_all(g)
+    assert g.undo_kind() == "place"
+    g.step(0, {"type": "undo"})
+    g.step(0, {"type": "undo"})
+    g.step(0, {"type": "undo"})
+    g.step(0, {"type": "undo"})
+    assert g.undo_kind() == "card"
+    g.step(0, {"type": "undo"})
+    assert g.row == row and g.players[0].active == [] and not g.took_card
+    assert _core(g) == start
+
+
+def test_the_end_of_the_turn_cannot_be_taken_back():
+    g = Game(2, seed=8)
+    take_first(g)
+    place_all(g)
+    g.step(0, {"type": "end"})
+    assert not g.can_undo(0) and not g.can_undo(1)
     with pytest.raises(IllegalMove):
-        g.step(0, {"type": "undo"})
+        g.step(1, {"type": "undo"})
+
+
+@pytest.mark.parametrize("n,spirits", [(1, False), (2, True), (3, False), (4, True)])
+def test_undo_goes_back_to_the_start_of_the_turn_from_anywhere(n, spirits):
+    rng = random.Random(n)
+    g = Game(n, seed=30 + n, spirits=spirits)
+    start = _core(g)
+    turn = g.turn
+    undone = 0
+    for _ in range(3000):
+        if g.phase == "over":
+            break
+        if g.turn != turn:
+            turn, start = g.turn, _core(g)
+        if rng.random() < 0.3:
+            trial = copy.deepcopy(g)
+            while trial.can_undo(trial.current):
+                trial.step(trial.current, {"type": "undo"})
+                trial.check()
+                undone += 1
+            assert _core(trial) == start
+        legal = [a for a in g.legal_actions(g.current) if a["type"] != "undo"]
+        cubes = [a for a in legal if a["type"] == "cube"]
+        g.step(g.current, rng.choice(cubes or legal))
+        g.check()
+    assert undone > 20
 
 
 def test_one_card_per_turn_and_four_cards_at_most():

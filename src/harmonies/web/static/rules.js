@@ -3,7 +3,7 @@
 
 import { h, openDialog } from "/static/shared/dom.js";
 import { cardEl, patternSvg } from "./cards.js";
-import { PALETTE, tokenSvg } from "./pieces.js";
+import { BUILDING_BASE, PALETTE, tokenSvg } from "./pieces.js";
 import { S } from "./state.js";
 
 // "Tree (height 2)": what a pattern stack means in words.
@@ -25,7 +25,8 @@ export function cardText(c) {
 }
 
 // A big look at one card.
-export function showCard(c, placed = 0) {
+// `choice` ({ label, run }) turns it into a question: look at the card first, then take it (or go back).
+export function showCard(c, placed = 0, choice = null) {
   const total = c.kind === "animal" ? c.points.length : 1;
   const left = total - placed;
   const rows = c.kind === "animal" ? [...c.points].reverse().map((p, i) => h("li", { class: i === total - 1 - placed + 1 - 1 && false ? "now" : "" }, h("b", {}, p), " points ", h("small", {}, i === 0 ? "when all cubes are off" : ""))) : null;
@@ -44,7 +45,14 @@ export function showCard(c, placed = 0) {
       c.kind === "animal" ? h("p", { class: "muted" }, "The card scores the points beside the topmost space with no cube. Turn the habitat any way you like: it only has to stand on your board exactly as drawn.") : h("p", { class: "muted" }, "A Spirit scores like an Animal card, but only once its cube is on your board, and it counts toward your four cards until then."),
       rows ? h("ul", { class: "pts-list" }, rows) : null,
     ),
-    h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => close() }, "Close")),
+    h(
+      "div",
+      { class: "actions" },
+      choice ? h("button", { class: "btn", onclick: () => close() }, "Not this one") : null,
+      choice
+        ? h("button", { class: "btn primary glow", onclick: () => (close(), choice.run()) }, choice.label)
+        : h("button", { class: "btn primary", onclick: () => close() }, "Close"),
+    ),
   );
   close = openDialog(box);
 }
@@ -64,7 +72,7 @@ function playTab() {
       h("div", { class: "stable" }, h("h4", {}, "Trees"), tokenSvg("green", 30), h("p", {}, `Height 1: ${sc.tree[0]} · height 2: ${sc.tree[1]} · height 3: ${sc.tree[2]}`)),
       h("div", { class: "stable" }, h("h4", {}, "Mountains"), tokenSvg("gray", 30), h("p", {}, `Height 1: ${sc.mountain[0]} · 2: ${sc.mountain[1]} · 3: ${sc.mountain[2]}, but 0 unless next to another Mountain`)),
       h("div", { class: "stable" }, h("h4", {}, "Fields"), tokenSvg("yellow", 30), h("p", {}, `${sc.field} points for each group of 2 or more touching yellow tokens (small groups pay best)`)),
-      h("div", { class: "stable" }, h("h4", {}, "Buildings"), tokenSvg("red", 30, ["gray", "red"]), h("p", {}, `${sc.building} points each, if at least 3 different colours touch it (top tokens only)`)),
+      h("div", { class: "stable" }, h("h4", {}, "Buildings"), tokenSvg("red", 30, [BUILDING_BASE, "red"]), h("p", {}, `${sc.building} points each, if at least 3 different colours touch it (top tokens only)`)),
       h("div", { class: "stable" }, h("h4", {}, "Water, side A: the river"), tokenSvg("blue", 30), h("p", {}, `Your longest river, counted along the shortest path from end to end: ${sc.river.map((p, i) => `${i + 1}→${p}`).join(", ")}, then +${sc.river_extra} for every token beyond the sixth`)),
       h("div", { class: "stable" }, h("h4", {}, "Water, side B: islands"), tokenSvg("blue", 30), h("p", {}, `${sc.island} points for each island: a space or group of spaces cut off from the others by water (at least 1 island)`)),
     ), h("p", {}, "Animal cards score the number beside their topmost space without a cube; a card with all its cubes still on it scores 0. A Nature's Spirit scores its own rule, but only when its cube has been placed.")),

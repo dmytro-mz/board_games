@@ -47,8 +47,11 @@ harmonies/web/    room.py (sync table, bots via plan()/think) · spec.py (tile +
   play out. A card may be swapped for the next one once per turn if none was taken (`swap_card`, only after the tokens).
 - Nature's Spirits (optional): two dealt to each player, chosen at the start of their first turn (`spirit`); the other is
   returned unseen. A Spirit counts toward the 4 cards until its cube is placed and scores nothing before that.
-- `undo` takes back the token placed last (a convenience; nothing else may have happened since). It is not in the
-  rulebook; nothing is hidden or random in a placement, so it changes no rule.
+- `undo` takes back the last action of the turn, again and again, as far as the start of the turn (a convenience, not in
+  the rulebook): a placed token, a discard, the take (the tokens go back to their pile), a card (back to its row slot), a
+  cube (back to the card; a completed card reopens), a solo swap, the Spirit choice. Each action pushes what is needed to
+  reverse it on `Game._log`; only `end` clears it (the refill draws from the hidden pouch). Nothing hidden is revealed
+  by an undo, so it changes no rule. Tested from any point of random games back to the exact state at the turn's start.
 - If a token fits nowhere (only possible in the final round) it may be set aside (`discard`): the rulebook is silent.
 
 ## Readings and facts the owner should know (ask before changing)
@@ -80,5 +83,9 @@ active cards. `Game.step` raises `IllegalMove` and leaves the state untouched.
   the table, stage, dock), `lobby.js` (board A/B choice, Spirits switch), `anim.js` (flights: a state is rendered first,
   arrivals are held invisible in `S.hold` until their flight lands), `final.js` (Spirit choice, final scores, score pad),
   `rules.js`, `sound.js` (synthesised), `app.js` (socket, shell, queue).
+- Taking an Animal card (and swapping one, solo) opens the card's details first (`showCard` with a choice); only its
+  "Take this card" button sends the action. The Undo button shows whenever `me.can_undo`; `me.undo` says what it takes back.
+- A Building on a card is a red token on a base drawn in three equal parts (brown, gray, red), since the printed cards
+  allow any of the three: `BUILDING_BASE` in `pieces.js`, drawn `BASE_K` tokens thick so its side shows all three parts.
 - The chat and log are a drawer that stays closed until the 💬 button opens it.
 - Waiting pulses are HTML pseudo-elements animating opacity/transform only; the board has no looping animation.

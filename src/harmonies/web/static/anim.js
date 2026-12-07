@@ -32,6 +32,8 @@ export function captureRects() {
     out.my[id] = rectOf(el);
     out.strips[id] = [...el.querySelectorAll(".slot")].map((sl) => rectOf(sl));
   }
+  out.done = {};
+  for (const el of document.querySelectorAll(".done-pile .acard")) out.done[Number(el.dataset.card)] = rectOf(el);
   for (const el of document.querySelectorAll("#board .cell")) out.cells[el.dataset.key.slice(1)] = rectOf(el);
   return out;
 }
@@ -48,7 +50,7 @@ export function holdsFor(events) {
         hold.add(`t:${ev.seat}:${ev.cell}:${ev.level}`);
         break;
       case "undo":
-        hold.add(`hand${ev.index}`);
+        for (const k of undoKeys(ev)) hold.add(k);
         break;
       case "card":
       case "spirit":
@@ -72,6 +74,23 @@ export function holdsFor(events) {
     }
   }
   return hold;
+}
+
+// What comes back when an action is taken back: the pieces that arrive are held invisible until their flight lands.
+function undoKeys(ev) {
+  switch (ev.what) {
+    case "place":
+    case "discard":
+      return [`hand${ev.index}`];
+    case "take":
+      return ev.tokens.map((_, j) => `pile${ev.space}-${j}`);
+    case "card":
+    case "swap_card":
+      return [`row${ev.slot}`];
+    case "cube":
+      return ev.reopened ? [`mycard${ev.card}`] : [];
+  }
+  return [];
 }
 
 function release(...keys) {
@@ -175,7 +194,7 @@ function finish(ev) {
       release(`t:${ev.seat}:${ev.cell}:${ev.level}`);
       break;
     case "undo":
-      release(`hand${ev.index}`);
+      release(...undoKeys(ev));
       break;
     case "card":
     case "spirit":
@@ -224,11 +243,50 @@ async function play(ev, rects, st, stale) {
       break;
     }
     case "undo": {
-      const from = cellRect(ev.seat, ev.cell);
-      const to = rectOf(q1(`#hand .hand-tk[data-i="${ev.index}"]`));
       sfx.undo();
-      await flight(tokenGhost(ev.color), shrink(from, 0.8), to, { dur: 320, arc: 20 });
-      release(`hand${ev.index}`);
+      switch (ev.what) {
+        case "place": {
+          const from = cellRect(ev.seat, ev.cell);
+          const to = rectOf(q1(`#hand .hand-tk[data-i="${ev.index}"]`));
+          await flight(tokenGhost(ev.color), shrink(from, 0.8), to, { dur: 340, arc: 20 });
+          break;
+        }
+        case "discard":
+          break;
+        case "take":
+          // the three tokens go from the hand back to their pile
+          await Promise.all(
+            ev.tokens.map(async (color, j) => {
+              const from = rects.hand[j]?.rect;
+              const to = rectOf(q1(`.pile[data-i="${ev.space}"] .tkw[data-j="${j}"]`));
+              await flight(tokenGhost(color), shrink(from, 0.9), to, { dur: 380, delay: j * 70, arc: 26 });
+              release(`pile${ev.space}-${j}`);
+            }),
+          );
+          break;
+        case "card":
+        case "swap_card": {
+          const from = ev.what === "card" ? rects.my[ev.card] || cardRect(ev.seat, ev.card) : rects.deck;
+          const to = rectOf(q1(`.row-slot[data-slot="${ev.slot}"] .acard`)) || rectOf(q1(`.row-slot[data-slot="${ev.slot}"]`));
+          await flight(cardEl(card(ev.card), { key: "flyu" }), from, to, { dur: 420, arc: 24 });
+          break;
+        }
+        case "cube": {
+          const from = rects.cells[ev.cell] || cellRect(ev.seat, ev.cell);
+          const strip = q1(`#mycards .acard[data-card="${ev.card}"]`);
+          const n = card(ev.card).kind === "animal" ? card(ev.card).points.length : 1;
+          const slots = strip ? [...strip.querySelectorAll(".slot")] : [];
+          const to = rectOf(slots[Math.max(0, n - ev.placed - 1)] || strip);
+          const cube = h("div", { class: "ghost-cube" }, cubeSvg(60));
+          if (ev.reopened) {
+            const fromCard = rects.done?.[ev.card];
+            if (fromCard) await flight(cardEl(card(ev.card), { key: "flyu2", placed: n }), fromCard, rectOf(strip), { dur: 380, arc: 20 });
+          }
+          await flight(cube, from && { left: from.left, top: from.top, width: from.width * 0.7, height: from.height * 0.7 }, to && { left: to.left, top: to.top, width: to.width * 1.3, height: to.height * 1.3 }, { dur: 420, arc: 50 });
+          break;
+        }
+      }
+      release(...undoKeys(ev));
       break;
     }
     case "card": {

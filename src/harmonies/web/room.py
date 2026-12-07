@@ -78,12 +78,21 @@ class Seat:
         return self.member_id is None
 
 
+# What the table says when a player takes back an action that was announced when it was done.
+UNDO_WORDS = {
+    "take": "puts the tokens back",
+    "card": "puts the card back",
+    "cube": "takes a cube back",
+    "spirit": "takes back the Spirit choice",
+    "swap_card": "takes back the card swap",
+}
+
 # How long the browsers take to animate each event (bots wait for it before their next move). The same numbers as
 # `MS` in app.js.
 EVENT_SECONDS = {
     "take": 0.75,
     "place": 0.55,
-    "undo": 0.4,
+    "undo": 0.45,
     "card": 0.7,
     "cube": 0.65,
     "complete": 0.9,
@@ -361,6 +370,8 @@ class Room(Table):
                 self._say(f"{self._name(ev['seat'])} takes {tokens}", ev["seat"])
             case "card":
                 self._say(f"{self._name(ev['seat'])} takes the {CARDS[ev['card']].name} card", ev["seat"])
+            case "undo" if ev["what"] in UNDO_WORDS:
+                self._say(f"{self._name(ev['seat'])} {UNDO_WORDS[ev['what']]}", ev["seat"])
             case "spirit":
                 self._say(f"{self._name(ev['seat'])} chooses the {CARDS[ev['card']].name} spirit", ev["seat"])
             case "cube":
@@ -603,7 +614,8 @@ class Room(Table):
         me["cube"] = {str(k): cells for k, cells in game.card_targets(you).items()}
         me["can_card"] = game.can_take_card(you)
         me["can_end"] = game.can_end(you)
-        me["can_undo"] = game._last_place is not None and game._last_place[0] == you
+        me["can_undo"] = game.can_undo(you)
+        me["undo"] = game.undo_kind()
         me["can_swap"] = (
             game.solo and game.took is not None and not game.hand and not game.took_card and bool(game.deck)
         )

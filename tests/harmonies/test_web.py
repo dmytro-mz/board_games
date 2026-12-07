@@ -129,12 +129,12 @@ def test_snapshots_say_what_the_player_may_do():
     g = host.last_state["game"]
     assert len(g["hand"]) == 3 and g["took"] == 1 and g["me"]["place"]
     assert all(cells for cells in g["me"]["place"].values())
-    assert g["me"]["can_end"] is False and g["me"]["can_undo"] is False
+    assert g["me"]["can_end"] is False and g["me"]["undo"] == "take"  # taking the tokens can be taken back too
     color = g["hand"][0]
     cell = g["me"]["place"][color][0]
     room.handle(host.member_id, {"type": "action", "action": {"type": "place", "token": 0, "cell": cell}})
     g = host.last_state["game"]
-    assert g["me"]["can_undo"] and g["players"][0]["stacks"][cell] == [color]
+    assert g["me"]["can_undo"] and g["me"]["undo"] == "place" and g["players"][0]["stacks"][cell] == [color]
     assert g["players"][0]["empty"] == 22
 
 
@@ -301,3 +301,20 @@ def test_a_websocket_session_plays_the_first_moves():
                 if msg["type"] == "error":
                     break
             assert "space" in msg["message"].lower()
+
+
+def test_undo_takes_back_the_whole_turn_one_action_at_a_time():
+    room, (host,) = _room()
+    room.handle(host.member_id, {"type": "start"})
+    act = lambda a: room.handle(host.member_id, {"type": "action", "action": a})  # noqa: E731
+    act({"type": "card", "slot": 0})
+    act({"type": "take", "space": 1})
+    g = host.last_state["game"]
+    assert g["me"]["undo"] == "take" and len(g["hand"]) == 3
+    act({"type": "undo"})
+    g = host.last_state["game"]
+    assert g["hand"] == [] and g["took"] is None and g["me"]["undo"] == "card" and g["me"]["can_take"]
+    assert len(g["central"][1]) == 3
+    act({"type": "undo"})
+    g = host.last_state["game"]
+    assert not g["me"]["can_undo"] and g["me"]["can_card"] and g["row"][0] is not None

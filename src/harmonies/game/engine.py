@@ -3,8 +3,10 @@
 A turn (any order, tokens are mandatory): `take` the three tokens of one central space and `place` them on your
 board, optionally `card` (take one Animal card), `cube` (put an Animal cube on a token that completes a habitat,
 as often as you can) and in solo `swap_card`; then `end`, which refills the central board and the card row.
-`undo` takes back the token you placed last (nothing else happened since); nothing is hidden except the order of the
-pouch and of the card pile, and the two Nature's Spirit cards a player has not chosen between yet.
+`undo` takes back the last thing done this turn, one action at a time, as far back as the start of the turn (the tokens
+go back to the central board, a card back to the row, a cube back on its card); only `end` cannot be taken back.
+Nothing is hidden except the order of the pouch and of the card pile, and the two Nature's Spirit cards a player has
+not chosen between yet.
 """
 
 from __future__ import annotations
@@ -105,7 +107,7 @@ class Game:
         self.took: int | None = None  # the central space the tokens came from
         self.hand: list[str] = []
         self.took_card = False
-        self._last_place: tuple[int, int, str, int, Stack] | None = None  # seat, cell, colour, hand index, stack
+        self._log: list[tuple[Any, ...]] = []  # what to do to take back each action of this turn, the last one last
         for i in range(len(self.central)):
             self.central[i] = self._draw(3)
         for slot in range(len(self.row)):
@@ -152,6 +154,13 @@ class Game:
     def can_take_card(self, seat: int) -> bool:
         return not self.took_card and len(self.players[seat].active) < MAX_ACTIVE
 
+    def can_undo(self, seat: int) -> bool:
+        return self.phase == "turn" and seat == self.current and bool(self._log)
+
+    def undo_kind(self) -> str | None:
+        """What `undo` would take back now: spirit, take, place, discard, card, cube or swap_card."""
+        return self._log[-1][0] if self._log else None
+
     def can_end(self, seat: int) -> bool:
         return self.took is not None and not self.hand
 
@@ -182,7 +191,7 @@ class Game:
             out += [{"type": "cube", "card": k, "cell": c} for c in cells]
         if self.solo and self.took is not None and not self.hand and not self.took_card and self.deck:
             out += [{"type": "swap_card", "slot": i} for i, c in enumerate(self.row) if c is not None]
-        if self._last_place is not None and self._last_place[0] == seat:
+        if self._log:
             out.append({"type": "undo"})
         if self.can_end(seat):
             out.append({"type": "end"})
@@ -211,10 +220,7 @@ class Game:
         }.get(kind)  # type: ignore[arg-type]
         if handler is None:
             raise IllegalMove(f"Unknown action {kind!r}")
-        before = self._last_place
         events = handler(seat, action)
-        if kind != "place" and self._last_place is before:
-            self._last_place = None  # only the very last placement can be taken back
         self.moves += 1
         return events
 
@@ -229,6 +235,7 @@ class Game:
         card = self._int(a.get("card"), "card")
         if not self.needs_spirit(seat) or p.spirit_options is None or card not in p.spirit_options:
             raise IllegalMove("Not one of your Nature's Spirits")
+        self._log.append(("spirit", list(p.spirit_options)))
         p.spirit = card
         p.spirit_options = None
         p.active.append(CardState(card))
@@ -240,6 +247,7 @@ class Game:
         space = self._int(a.get("space"), "space")
         if not 0 <= space < len(self.central) or not self.central[space]:
             raise IllegalMove("There are no tokens there")
+        self._log.append(("take", space))
         self.took = space
         self.hand = self.central[space]
         self.central[space] = []
@@ -263,17 +271,62 @@ class Game:
         prev = p.stacks[cell]
         p.stacks[cell] = (*prev, color)
         del self.hand[hi]
-        self._last_place = (seat, cell, color, hi, prev)
+        self._log.append(("place", cell, color, hi, prev))
         return [{"kind": "place", "seat": seat, "color": color, "cell": cell, "level": len(prev)}]
 
     def _undo(self, seat: int, a: Action) -> list[Event]:
-        if self._last_place is None or self._last_place[0] != seat:
+        if not self._log:
             raise IllegalMove("Nothing to take back")
-        _, cell, color, hi, prev = self._last_place
-        self.players[seat].stacks[cell] = prev
-        self.hand.insert(hi, color)
-        self._last_place = None
-        return [{"kind": "undo", "seat": seat, "color": color, "cell": cell, "index": hi}]
+        p = self.players[seat]
+        what, *info = self._log.pop()
+        ev: Event = {"kind": "undo", "what": what, "seat": seat}
+        if what == "place":
+            cell, color, hi, prev = info
+            p.stacks[cell] = prev
+            self.hand.insert(hi, color)
+            ev.update(color=color, cell=cell, index=hi)
+        elif what == "take":
+            (space,) = info
+            ev.update(space=space, tokens=list(self.hand))
+            self.central[space] = self.hand
+            self.hand, self.took = [], None
+        elif what == "discard":
+            hi, color = info
+            self.box.pop()
+            self.hand.insert(hi, color)
+            ev.update(color=color, index=hi)
+        elif what == "card":
+            slot, card = info
+            k = next(i for i, c in enumerate(p.active) if c.id == card)
+            del p.active[k]
+            self.row[slot] = card
+            self.took_card = False
+            ev.update(slot=slot, card=card)
+        elif what == "cube":
+            k, cell, finished, cs = info
+            if finished:
+                p.done.remove(cs)
+                p.active.insert(k, cs)
+            cs.placed -= 1
+            del p.cubes[cell]
+            ev.update(card=cs.id, cell=cell, placed=cs.placed, slot=k, reopened=finished)
+        elif what == "swap_card":
+            slot, old = info
+            fresh = self.row[slot]
+            assert fresh is not None
+            self.deck.append(fresh)
+            self.discarded_cards.pop()
+            self.row[slot] = old
+            self.took_card = False
+            ev.update(slot=slot, card=old)
+        else:  # spirit
+            (options,) = info
+            card = p.spirit
+            assert card is not None
+            p.active = [c for c in p.active if c.id != card]
+            p.spirit, p.spirit_options = None, options
+            ev.update(card=card)
+        return [ev]
 
     def _discard(self, seat: int, a: Action) -> list[Event]:
         hi = self._int(a.get("token"), "token")
@@ -281,6 +334,7 @@ class Game:
             raise IllegalMove("That token can be placed")
         color = self.hand.pop(hi)
         self.box.append(color)
+        self._log.append(("discard", hi, color))
         return [{"kind": "discard_token", "seat": seat, "color": color}]
 
     def _card(self, seat: int, a: Action) -> list[Event]:
@@ -295,6 +349,7 @@ class Game:
         assert card is not None
         self.row[slot] = None
         self.took_card = True
+        self._log.append(("card", slot, card))
         self.players[seat].active.append(CardState(card))
         return [{"kind": "card", "seat": seat, "slot": slot, "card": card}]
 
@@ -308,6 +363,7 @@ class Game:
         if cell not in cube_targets(self.side, cs.id, p.stacks, frozenset(p.cubes)):
             raise IllegalMove("The habitat is not on your board there")
         cs.placed += 1
+        self._log.append(("cube", k, cell, cs.done, cs))
         p.cubes[cell] = cs.id
         events: list[Event] = [
             {"kind": "cube", "seat": seat, "card": cs.id, "cell": cell, "placed": cs.placed, "slot": k}
@@ -329,6 +385,7 @@ class Game:
         self.discarded_cards.append(old)
         self.row[slot] = self.deck.pop()
         self.took_card = True
+        self._log.append(("swap_card", slot, old))
         return [{"kind": "swap_card", "seat": seat, "slot": slot, "old": old, "card": self.row[slot]}]
 
     def _end(self, seat: int, a: Action) -> list[Event]:
@@ -368,6 +425,7 @@ class Game:
         if self.players[seat].empty_cells() <= END_EMPTY:
             stop = True
         self.took, self.hand, self.took_card = None, [], False
+        self._log.clear()
         if stop and not self.final:
             self.final = True
             events.append({"kind": "final", "seat": seat})

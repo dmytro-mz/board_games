@@ -144,11 +144,17 @@ function clickRowCard(slot, id) {
   const st = S.state;
   const me = st.game.me;
   if (!me?.my_turn) return showCard(card(id));
+  // look at the card first; only then confirm taking it
   if (S.ui.swap && me.can_swap) {
-    S.ui.swap = false;
-    return act({ type: "swap_card", slot });
+    return showCard(card(id), 0, {
+      label: "Swap this card",
+      run: () => {
+        S.ui.swap = false;
+        act({ type: "swap_card", slot });
+      },
+    });
   }
-  if (me.can_card) return act({ type: "card", slot });
+  if (me.can_card) return showCard(card(id), 0, { label: "Take this card", run: () => act({ type: "card", slot }) });
   showCard(card(id));
 }
 
@@ -322,6 +328,16 @@ export function renderBoardOnly() {
 }
 
 // ------------------------------------------------------------------ the dock: what to do now
+const UNDO_TITLE = {
+  place: "Take back the token you just placed",
+  take: "Put the tokens back on the central board",
+  card: "Put the card back in the row",
+  cube: "Take the cube back to its card",
+  discard: "Take the token back from the box",
+  swap_card: "Take back the card swap",
+  spirit: "Choose your Nature's Spirit again",
+};
+
 export function renderDock() {
   const dock = $("#dock");
   const st = S.state;
@@ -342,7 +358,7 @@ export function renderDock() {
     ),
   );
   const actions = [];
-  if (mine && me.can_undo) actions.push(h("button", { class: "btn", onclick: () => act({ type: "undo" }), title: "Take back the token you just placed" }, "↩ Undo"));
+  if (mine && me.can_undo) actions.push(h("button", { class: "btn", "data-key": "undo", onclick: () => ((S.ui.swap = false), act({ type: "undo" })), title: UNDO_TITLE[me.undo] || "Take back your last action" }, "↩ Undo"));
   if (mine && me.stuck?.length) actions.push(h("button", { class: "btn", onclick: () => act({ type: "discard", token: me.stuck[0] }), title: "This token fits nowhere on your board" }, "🗑 Set it aside"));
   if (mine && me.can_swap) actions.push(h("button", { class: `btn${S.ui.swap ? " on" : ""}`, onclick: () => ((S.ui.swap = !S.ui.swap), hooks.render()), title: "Solo: swap one face-up card for the next one" }, "🔄 Swap a card"));
   if (mine) actions.push(h("button", { class: `btn primary${me.can_end ? " glow" : ""}`, disabled: !me.can_end || S.ui.pending, onclick: () => ((S.ui.swap = false), act({ type: "end" })) }, "End turn ✓"));

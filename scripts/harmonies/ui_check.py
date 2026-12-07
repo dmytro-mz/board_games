@@ -4,7 +4,7 @@ uv run python scripts/harmonies/ui_check.py [--players 3] [--solo] [--board B] [
                                              [--headed] [--seed 7] [--shots]
 
 The human seat uses every input path: a pile of the central board, choosing a token in the hand, a ringed space,
-"Undo", taking an Animal card, the glowing cubes that settle an animal, the Nature's Spirit choice, "End turn", the
+"Undo" (every action back to the start of the turn), looking at an Animal card before taking it, the glowing cubes that settle an animal, the Nature's Spirit choice, "End turn", the
 other players' boards, the score pad (and its rows lighting up the board), the rule book, the chat drawer (closed
 until opened) and the final scores. `--motion` plays with animations on (the bots' moves queue behind them); without
 it the browser asks for reduced motion.
@@ -84,6 +84,31 @@ async def my_turn(page: Page) -> bool:
     return await exists(page, ".dock-in.mine")
 
 
+async def pick_card(page: Page, rng: random.Random, name: str, confirm: str, undo_budget: list[int]) -> None:
+    """Choosing an Animal card: its details open first and only the button there takes it (or backs out / undoes)."""
+    if not await exists(page, ".row-slot .acard.pickable"):
+        return  # four cards already: none may be taken
+    for attempt in range(3):  # the row may be redrawn under the click (a refill is still flying in)
+        await page.wait_for_timeout(300)
+        await click(page, ".row-slot .acard.pickable", f"{name}: look at the card", rng=rng)
+        try:
+            await page.wait_for_selector(".card-modal", timeout=1500)
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+    if rng.random() < 0.2:
+        await click(page, ".card-modal button:has-text('Not this one')", "back out of a card")
+        await page.wait_for_timeout(200)
+        return
+    await click(page, f".card-modal button:has-text('{confirm}')", name)
+    await page.wait_for_timeout(300)
+    if undo_budget[0] > 0 and rng.random() < 0.25 and await exists(page, "button:has-text('Undo')"):
+        undo_budget[0] -= 1
+        await click(page, "button:has-text('Undo')", "undo the card")
+        await page.wait_for_timeout(300)
+
+
 async def play_turn(page: Page, rng: random.Random, undo_budget: list[int]) -> None:
     """One human turn through the UI."""
     for _ in range(40):
@@ -95,12 +120,14 @@ async def play_turn(page: Page, rng: random.Random, undo_budget: list[int]) -> N
             continue
         if await exists(page, ".pile.live"):
             if rng.random() < 0.2:
-                await click(
-                    page, ".row-slot .acard.pickable", "take a card first", rng=rng
-                )  # cards may be taken before the tokens
-                await page.wait_for_timeout(200)
+                # cards may be taken before the tokens
+                await pick_card(page, rng, "take a card first", "Take this card", undo_budget)
             await click(page, ".pile.live", "take a pile", rng=rng)
             await page.wait_for_timeout(250)
+            if undo_budget[0] > 0 and rng.random() < 0.15 and await exists(page, "button:has-text('Undo')"):
+                undo_budget[0] -= 1
+                await click(page, "button:has-text('Undo')", "undo the take")
+                await page.wait_for_timeout(300)
             continue
         if await exists(page, ".hand-tk:not([disabled])"):
             tokens = page.locator(".hand-tk:not([disabled])")
@@ -132,13 +159,11 @@ async def play_turn(page: Page, rng: random.Random, undo_budget: list[int]) -> N
             await page.wait_for_timeout(300)
             continue
         if await exists(page, ".row-slot .acard.pickable") and rng.random() < 0.8:
-            await click(page, ".row-slot .acard.pickable", "take a card", rng=rng)
-            await page.wait_for_timeout(300)
+            await pick_card(page, rng, "take a card", "Take this card", undo_budget)
             continue
         if await exists(page, "button:has-text('Swap a card')") and rng.random() < 0.5:
             await click(page, "button:has-text('Swap a card')", "swap mode")
-            await click(page, ".row-slot .acard.pickable", "swap a card", rng=rng)
-            await page.wait_for_timeout(300)
+            await pick_card(page, rng, "swap a card", "Swap this card", undo_budget)
             continue
         if await exists(page, "button:has-text('End turn'):not([disabled])"):
             await click(page, "button:has-text('End turn')", "end turn")

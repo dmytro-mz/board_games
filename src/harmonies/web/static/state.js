@@ -11,7 +11,7 @@ export const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // How long each step of a move takes in the browsers. The server's bots wait for the same total (`EVENT_SECONDS` in
 // room.py), so a bot never starts before the last move has landed.
-export const MS = { take: 750, place: 550, undo: 400, card: 700, cube: 650, complete: 900, spirit: 700, swap_card: 700, discard_token: 500, solo_discard: 500, refill: 950, row: 650, final: 600, game_over: 800 };
+export const MS = { take: 750, place: 550, undo: 450, card: 700, cube: 650, complete: 900, spirit: 700, swap_card: 700, discard_token: 500, solo_discard: 500, refill: 950, row: 650, final: 600, game_over: 800 };
 export const eventMs = (events) => events.reduce((t, e) => t + (MS[e.kind] || 0), 0);
 
 function newToken() {
