@@ -76,7 +76,6 @@ function icon(color) {
 // The base of a Building on a card can be a brown, a gray or a red token: drawn as one disc in three equal parts
 // (left to right: brown, gray, red), so the side of the stack shows all three.
 export const BUILDING_BASE = "any";
-export const BASE_K = 2; // the three-part base is drawn this many tokens thick, so all three parts show on its side
 const THIRDS = ["brown", "gray", "red"];
 const NS_SVG = "http://www.w3.org/2000/svg";
 function ensureThirdClips() {
@@ -97,20 +96,21 @@ function thirdsBody(thick) {
   return s(
     "g",
     { class: "tk tk-any" },
-    THIRDS.map((c, i) => s("g", { "clip-path": `url(#third-${i})` }, tokenBody(c, false, thick))),
+    THIRDS.map((c, i) => s("g", { "clip-path": `url(#third-${i})` }, tokenBody(c, false, thick, true))),
     ...[-1, 1].map((k) => s("line", { x1: (k * RADIUS) / 3, x2: (k * RADIUS) / 3, y1: -2 - Math.sqrt(RADIUS * RADIUS - (RADIUS / 3) ** 2), y2: -2 + thick + Math.sqrt(RADIUS * RADIUS - (RADIUS / 3) ** 2), stroke: "#2a1a10", "stroke-opacity": 0.35, "stroke-width": 1.6 })),
   );
 }
 
 // One token disc at the origin (top face centre at y = -2).
-export function tokenBody(color, withIcon = true, thick = THICK) {
-  if (color === BUILDING_BASE) return thirdsBody(thick * BASE_K);
+// `brightSide` paints the side of the disc in the colour of its top, so a thin side still tells the colours apart.
+export function tokenBody(color, withIcon = true, thick = THICK, brightSide = false) {
+  if (color === BUILDING_BASE) return thirdsBody(thick);
   const p = PALETTE[color];
   return s(
     "g",
     { class: `tk tk-${color}` },
-    s("rect", { x: -RADIUS, y: -2, width: RADIUS * 2, height: thick, fill: p.rim }),
-    s("circle", { cx: 0, cy: -2 + thick, r: RADIUS, fill: p.rim, stroke: p.ink, "stroke-opacity": 0.55, "stroke-width": 2 }),
+    s("rect", { x: -RADIUS, y: -2, width: RADIUS * 2, height: thick, fill: brightSide ? p.top : p.rim }),
+    s("circle", { cx: 0, cy: -2 + thick, r: RADIUS, fill: brightSide ? p.top : p.rim, stroke: p.ink, "stroke-opacity": 0.55, "stroke-width": 2 }),
     s("circle", { cx: 0, cy: -2, r: RADIUS, fill: p.top, stroke: p.rim, "stroke-width": 1.5 }),
     s("circle", { cx: 0, cy: -2, r: RADIUS - 5, fill: "none", stroke: p.hi, "stroke-opacity": 0.55, "stroke-width": 2 }),
     withIcon ? icon(color) : null,
@@ -119,16 +119,7 @@ export function tokenBody(color, withIcon = true, thick = THICK) {
 
 // A stack of tokens at the origin; the bottom token's top face is at y = -2 - (level 0).
 export function stackBody(stack, thick = THICK) {
-  let lift = 0;
-  return s(
-    "g",
-    { class: "stack" },
-    stack.map((c, k) => {
-      const at = lift;
-      lift += c === BUILDING_BASE ? thick * BASE_K : thick;
-      return s("g", { transform: `translate(0 ${-at})`, "data-lv": k }, tokenBody(c, true, thick));
-    }),
-  );
+  return s("g", { class: "stack" }, stack.map((c, k) => s("g", { transform: `translate(0 ${-k * thick})`, "data-lv": k }, tokenBody(c, true, thick))));
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -136,7 +127,7 @@ const NS = "http://www.w3.org/2000/svg";
 // A standalone SVG token (for piles, the hand, the rule book): `px` wide, `level` extra tokens lifted under it.
 export function tokenSvg(color, px = 44, stack = null) {
   const stackColors = stack || [color];
-  const lift = stackColors.slice(0, -1).reduce((n, c) => n + (c === BUILDING_BASE ? BASE_K : 1) * THICK, 0);
+  const lift = (stackColors.length - 1) * THICK;
   const svg = document.createElementNS(NS, "svg");
   const top = -RADIUS - 4 - lift;
   svg.setAttribute("viewBox", `${-RADIUS - 3} ${top} ${RADIUS * 2 + 6} ${RADIUS * 2 + THICK + 8 + lift}`);

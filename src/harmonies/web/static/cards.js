@@ -3,7 +3,7 @@
 // space for each cube and the points it is worth.
 
 import { h, s } from "/static/shared/dom.js";
-import { BASE_K, BUILDING_BASE, cubeBody, hexPoints, hexXY, PALETTE, stackBody } from "./pieces.js";
+import { BUILDING_BASE, cubeBody, hexPoints, hexXY, PALETTE, stackBody } from "./pieces.js";
 import { cardArt, skyDefs } from "./scenes.js";
 
 const STRIP = { blue: "#2f9fd0", gray: "#8d909c", green: "#82b23c", yellow: "#e9b928", red: "#d2483c" };
@@ -53,10 +53,9 @@ const TOKEN_R = 0.72, LIFT = 0.42, SINK = 0.14;
 // `region` is [x, y, w, h] in card units.
 export function patternGroup(card, region = [2, 100, 74, 66], marker = true, maxSize = 15) {
   const cells = bestTurn(card.pattern);
-  const pts = cells.map((c) => ({ ...c, ...hexXY(c.q, c.r, 1), h: (c.st[0] === "*" ? 1 + BASE_K : c.st.length) }));
+  const pts = cells.map((c) => ({ ...c, ...hexXY(c.q, c.r, 1), h: (c.st[0] === "*" ? 2 : c.st.length) }));
   const x0 = Math.min(...pts.map((p) => p.x)) - 1, x1 = Math.max(...pts.map((p) => p.x)) + 1;
-  const baseUp = (p) => (p.st[0] === "*" ? (BASE_K - 1) * LIFT : 0); // the thick three-part base keeps its bottom, so its top rises
-  const top = (p) => p.y - SINK - TOKEN_R - (p.h - 1) * LIFT - baseUp(p) - (p.cube && marker ? 0.28 : 0);
+  const top = (p) => p.y - SINK - TOKEN_R - (p.h - 1) * LIFT - (p.cube && marker ? 0.28 : 0);
   const y0 = Math.min(...pts.map((p) => Math.min(top(p), p.y - 0.87))), y1 = Math.max(...pts.map((p) => p.y + 0.87));
   const [rx, ry, rw, rh] = region;
   const size = Math.min(maxSize, rw / (x1 - x0), rh / (y1 - y0));
@@ -73,14 +72,14 @@ export function patternGroup(card, region = [2, 100, 74, 66], marker = true, max
       const x = ox + p.x * size, y = oy + p.y * size;
       // a Building's base can be brown, gray or red: its tile is drawn in three equal parts, one of each
       const draw = p.st[0] === "*" ? [BUILDING_BASE, "red"] : p.st;
-      const lift = (p.h - 1) * LIFT * size + baseUp(p) * size;
+      const lift = (p.h - 1) * LIFT * size;
       return s(
         "g",
         { transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})`, "data-cell": `${p.q},${p.r}` },
         s("polygon", { points: hexPoints(size, 0), fill: "#000", "fill-opacity": 0.28, transform: `translate(0.6 1.2)` }),
         s("polygon", { points: hexPoints(size, 0), fill: "#f2e4c0", stroke: "#fff6dc", "stroke-width": size * 0.07, "stroke-linejoin": "round" }),
         s("polygon", { points: hexPoints(size, size * 0.12), fill: "none", stroke: "#b49a68", "stroke-opacity": 0.55, "stroke-width": size * 0.04 }),
-        s("g", { transform: `translate(0 ${(-SINK * size - baseUp(p) * size).toFixed(2)}) scale(${k})` }, stackBody(draw, thick)),
+        s("g", { transform: `translate(0 ${(-SINK * size).toFixed(2)}) scale(${k})` }, stackBody(draw, thick)),
         p.cube && marker ? s("g", { transform: `translate(0 ${(-SINK * size - lift - size * 0.34).toFixed(2)}) scale(${cubeK})` }, cubeBody(1)) : null,
         p.st[0] === "*" ? s("title", {}, "A Building: a red token on a brown, gray or red one") : null,
       );

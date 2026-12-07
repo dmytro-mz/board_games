@@ -86,6 +86,6 @@ active cards. `Game.step` raises `IllegalMove` and leaves the state untouched.
 - Taking an Animal card (and swapping one, solo) opens the card's details first (`showCard` with a choice); only its
   "Take this card" button sends the action. The Undo button shows whenever `me.can_undo`; `me.undo` says what it takes back.
 - A Building on a card is a red token on a base drawn in three equal parts (brown, gray, red), since the printed cards
-  allow any of the three: `BUILDING_BASE` in `pieces.js`, drawn `BASE_K` tokens thick so its side shows all three parts.
+  allow any of the three: `BUILDING_BASE` in `pieces.js`, one token thick like any other, so its side shows the three parts side by side.
 - The chat and log are a drawer that stays closed until the 💬 button opens it.
 - Waiting pulses are HTML pseudo-elements animating opacity/transform only; the board has no looping animation.
