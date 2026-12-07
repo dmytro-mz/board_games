@@ -118,7 +118,7 @@ export function buildTrack(cfg) {
   const n = cfg.track.length + 1;
   const cells = [];
   for (let i = 0; i < n; i++) {
-    const kind = cfg.bonus_spaces[String(i)];
+    const kind = cfg.bonus_steps[String(i > cfg.track.frodo ? i - cfg.track.frodo : i)]; // both strips start with the same Bonus spaces
     let inner = null;
     if (kind === "coin") inner = ic("coin");
     else if (kind === "unit") inner = ic("unit", "ic-unit");

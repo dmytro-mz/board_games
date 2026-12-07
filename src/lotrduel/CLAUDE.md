@@ -47,11 +47,12 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
 
 ## Readings of the rules (the rulebook is silent; decided here, ask the owner before changing)
 
-- The Quest track has 29 spaces (0..28): the Nazgûl start on 0, Frodo and Sam on 14, Mount Doom is 28. After each
-  start the Bonus spaces repeat 3 / 6 / 9 / 12 spaces on: Coin, Unit, another turn, an enemy Fortress removed (so 3, 6,
-  9, 12 and 17, 20, 23, 26). Frodo's moves carry the Nazgûl along by the same number of spaces (the rulebook: "the
-  distance between the characters will only decrease"), which gives Sauron no Bonus; Sauron wins when the Nazgûl reach
-  Frodo, the Fellowship when Frodo reaches space 28. Bonus spaces are taken automatically.
+- The Quest track (rulebook p. 6; the owner's photos of the real slider confirm it): Frodo and Sam walk 14 spaces to Mount Doom
+  (positions 14..28). The Nazgûl's piece is a glass slider laid on Frodo's piece: his strip starts 14 behind Frodo and
+  slides on whenever Frodo moves, so the gap only shrinks (`nazgul` stays absolute, the Nazgûl's own steps are
+  `nazgul - (frodo - 14)`). Each strip has Bonus spaces 3 / 6 / 9 / 12 steps from its own start: Coin, Unit, another
+  turn, an enemy Fortress removed. The Nazgûl's Bonus spaces ride on his slider, so only his own steps reach them;
+  Sauron wins when the Nazgûl reach Frodo, the Fellowship when Frodo reaches 28. Bonus spaces are taken automatically.
 - Map: Lindon–Arnor, Arnor–Rhovanion, Arnor–Enedwaith, Rhovanion–Enedwaith, Rhovanion–Rohan, Enedwaith–Rohan,
   Enedwaith–Gondor, Rohan–Gondor, Rohan–Mordor, Gondor–Mordor (from the board in the rulebook).
 - Chapter layouts: a card is covered by the cards of the next row down that sit one half-card to its left and right

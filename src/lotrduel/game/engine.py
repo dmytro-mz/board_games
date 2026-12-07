@@ -14,7 +14,7 @@ from typing import Any
 
 from lotrduel.game.data import (
     BLUE,
-    BONUS_SPACES,
+    BONUS_STEPS,
     CARDS,
     CHAPTER_CARDS,
     EAGLE,
@@ -474,30 +474,34 @@ class Game:
 
     # ---- the Quest of the Ring
     def _quest(self, seat: int, n: int) -> None:
-        """Advance your character n spaces. Reaching or passing a Bonus space gives its effect; Frodo's moves carry the
-        Nazgûl with him (the gap between them only ever shrinks), which gives Sauron no Bonus."""
+        """Advance your character n spaces. Reaching or passing a Bonus space of your own strip gives its effect.
+        Frodo's moves slide the Nazgûl's glass strip with him (the gap only ever shrinks), which gives Sauron no
+        Bonus: the Nazgûl's Bonus spaces are on that strip, counted in his own steps."""
         if seat == FELLOWSHIP:
-            old = self.frodo
+            old = self.frodo - FRODO_START
             self.frodo = min(TRACK_LENGTH, self.frodo + n)
-            self.nazgul += self.frodo - old
-            self._ev("quest", seat=seat, who="frodo", pos=self.frodo, nazgul=self.nazgul, n=self.frodo - old)
-            new = self.frodo
-            if new >= TRACK_LENGTH:
+            moved = self.frodo - FRODO_START - old
+            self.nazgul += moved
+            self._ev("quest", seat=seat, who="frodo", pos=self.frodo, nazgul=self.nazgul, n=moved)
+            new = self.frodo - FRODO_START
+            if self.frodo >= TRACK_LENGTH:
                 self._win(FELLOWSHIP, "Frodo and Sam destroyed the One Ring at Mount Doom")
                 return
         else:
-            old = self.nazgul
+            old = self.nazgul - (self.frodo - FRODO_START)  # steps the Nazgûl has taken along his strip
             self.nazgul = min(self.frodo, self.nazgul + n)
-            self._ev("quest", seat=seat, who="nazgul", pos=self.nazgul, frodo=self.frodo, n=self.nazgul - old)
-            new = self.nazgul
-            if new >= self.frodo:
+            new = self.nazgul - (self.frodo - FRODO_START)
+            self._ev("quest", seat=seat, who="nazgul", pos=self.nazgul, frodo=self.frodo, n=new - old)
+            if self.nazgul >= self.frodo:
                 self._win(SAURON, "The Nazgûl caught Frodo and Sam and seized the One Ring")
                 return
         fx: list[tuple] = []
-        for pos in range(old + 1, new + 1):
-            kind = BONUS_SPACES.get(pos)
+        for step in range(old + 1, new + 1):
+            kind = BONUS_STEPS.get(step)
             if kind:
-                self._ev("bonus", seat=seat, pos=pos, bonus=kind)
+                self._ev(
+                    "bonus", seat=seat, pos=self.frodo if seat == FELLOWSHIP else self.nazgul, step=step, bonus=kind
+                )
                 fx.append(
                     {
                         "coin": ("coins", seat, 1),

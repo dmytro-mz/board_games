@@ -50,14 +50,15 @@ UNITS_EACH, FORTRESSES_EACH = 15, 7
 START_COINS = (3, 2)
 
 # ------------------------------------------------------------------------------------------------- the Quest track
-# Spaces 0..28. The Nazgûl starts on 0, Frodo and Sam on 14, Mount Doom is 28. After each start the same four Bonus
-# spaces repeat 3, 6, 9 and 12 spaces on, in this order: a Coin, a Unit, another turn, an enemy Fortress removed.
+# Frodo and Sam walk 14 spaces from their start to Mount Doom (positions 14..28). The Nazgûl's piece is a glass slider
+# laid on top of Frodo's: it carries its own 15 spaces, starts 14 behind Frodo and slides forward whenever Frodo moves,
+# so the gap only ever shrinks. Each strip has the same four Bonus spaces, 3, 6, 9 and 12 spaces from its start
+# (rulebook, p. 6): a Coin, a Unit, another turn, an enemy Fortress removed. The Nazgûl's Bonus spaces ride on the
+# slider, so he reaches them with his own steps only; Frodo reaches his with his.
 TRACK_LENGTH = 28
 NAZGUL_START, FRODO_START = 0, 14
 BONUS_KINDS = ("coin", "unit", "turn", "fortress")
-BONUS_SPACES: dict[int, str] = {
-    start + 3 * (i + 1): kind for start in (NAZGUL_START, FRODO_START) for i, kind in enumerate(BONUS_KINDS)
-}
+BONUS_STEPS: dict[int, str] = {3 * (i + 1): kind for i, kind in enumerate(BONUS_KINDS)}  # steps from one's own start
 
 # ------------------------------------------------------------------------------------------------- cards
 GREY, GREEN, RED, PURPLE, YELLOW, BLUE = "grey", "green", "red", "purple", "yellow", "blue"
@@ -373,7 +374,7 @@ def catalogue() -> dict:
         "region_names": REGION_NAMES,
         "edges": [list(e) for e in EDGES],
         "layout": {str(ch): [list(s) for s in lay] for ch, lay in LAYOUT.items()},
-        "bonus_spaces": {str(k): v for k, v in BONUS_SPACES.items()},
+        "bonus_steps": {str(k): v for k, v in BONUS_STEPS.items()},
         "track": {"length": TRACK_LENGTH, "nazgul": NAZGUL_START, "frodo": FRODO_START},
         "sides": list(SIDES),
         "units_each": UNITS_EACH,

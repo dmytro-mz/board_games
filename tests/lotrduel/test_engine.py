@@ -6,7 +6,7 @@ import pytest
 from lotr_helpers import FELLOWSHIP, SAURON, answer, clear_units, fresh, give, play, serve
 
 from lotrduel.game.data import (
-    BONUS_SPACES,
+    BONUS_STEPS,
     CARDS,
     CHAPTER_CARDS,
     EDGES,
@@ -300,21 +300,28 @@ def test_sauron_closes_in_on_frodo():
 
 
 def test_bonus_spaces_of_the_quest_track():
-    assert BONUS_SPACES == {
-        3: "coin",
-        6: "unit",
-        9: "turn",
-        12: "fortress",
-        17: "coin",
-        20: "unit",
-        23: "turn",
-        26: "fortress",
-    }
+    assert BONUS_STEPS == {3: "coin", 6: "unit", 9: "turn", 12: "fortress"}  # on each strip, from its own start
     g = fresh()
     g.coins[SAURON] = 0
     g.nazgul = 2
     play(g, "gollum-cave-1")  # 2 -> 3: a Coin
     assert g.nazgul == 3 and g.coins[SAURON] == 1
+
+
+def test_the_nazguls_bonus_spaces_ride_with_him_when_frodo_moves():
+    g = fresh()
+    g.frodo, g.nazgul = 20, 8  # Frodo walked 6, the Nazgûl 2 of his own steps
+    g.coins[SAURON] = 0
+    play(g, "gollum-cave-1")  # his 3rd step: a Coin, wherever the strip lies
+    assert g.nazgul == 9 and g.coins[SAURON] == 1
+
+
+def test_frodo_moving_gives_sauron_no_bonus():
+    g = fresh(seat=FELLOWSHIP)
+    g.nazgul = 2
+    g.coins[SAURON] = 0
+    play(g, "gollum-cave-1")  # the strip slides on: still 2 steps taken, gap unchanged
+    assert (g.frodo, g.nazgul) == (15, 3) and g.coins[SAURON] == 0
 
 
 def test_passing_several_bonus_spaces_gives_all_of_them():
