@@ -19,6 +19,7 @@ console = Console()
 GAME_TOOLS = {
     "avenue": "Agent Avenue: bot matches",
     "cascadia": "Cascadia: bot matches",
+    "harmonies": "Harmonies: bot matches",
     "karak": "Karak: bot matches and AI training",
     "lostcities": "Lost Cities: bot matches",
     "pandemic": "Pandemic: bot win rates",

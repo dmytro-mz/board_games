@@ -45,6 +45,7 @@ SERVER_GAMES = (
     "lostcities",
     "catan",
     "cascadia",
+    "harmonies",
 )  # fast, deterministic bots
 
 

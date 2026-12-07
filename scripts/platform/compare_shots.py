@@ -23,6 +23,7 @@ STAGES = {
     "avenue": ["lobby", "play", "recruit", "over"],
     "cascadia": ["lobby", "select", "place", "over"],
     "codenames": ["lobby", "clue", "guess", "over"],
+    "harmonies": ["lobby", "take", "place", "over"],
     "karak": ["lobby", "play"],
     "lostcities": ["lobby", "play", "draw", "round", "over"],
     "pandemic": ["lobby", "play", "draw", "over"],
