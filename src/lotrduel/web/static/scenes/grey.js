@@ -178,21 +178,38 @@ function dwarfArm(u, S, arm) {
   return o;
 }
 function dwarfHeadFace(u) {
-  // origin = the middle of the head, facing left (3/4), ~14 tall
+  // origin = the middle of the head, facing left (3/4 turn toward the work), ~16 tall; the forge lights the left cheek
   const skin = ["#6a2c16", "#b46a3c", "#ee9c60"];
   let o = "";
-  // locks of hair behind the ear, braided back
+  // sideburn and hair behind the ear, braided back
   o += P("M4 -8C10 -8 12 -2 11 6C10 12 8 16 6 20C5 14 6 8 4 2Z", `url(#${u("hair")})`) + stroke("M6 -4C9 0 9 8 7 16", "#1a0804", 0.35, 0.6);
-  // face
-  o += P("M-6.4 -1C-6.8 -5 -3.6 -7.4 0.4 -7.4C4.6 -7.4 7 -4.6 6.8 -0.4C6.6 3.4 4.4 6.6 0.6 7.2C-3.4 7.2 -6 4 -6.4 -1Z", skin[1]);
-  o += P("M3 -7.2C6.4 -6.2 7.2 -2 6.8 0.4C6.6 3.6 4.6 6.4 1 7.2C4 4 4.6 -2 3 -7.2Z", skin[0], 'opacity=".6"') + P("M-6.4 -1C-6.6 -4 -4.6 -6.6 -2 -7C-4.6 -4 -5 0 -4.6 3C-5.6 2 -6.3 0.6 -6.4 -1Z", skin[2], 'opacity=".7"');
-  o += E(-3.6, 2.6, 2.3, 1.6, "#f6a070", 'opacity=".35"') + E(4.2, 1.2, 1.4, 2.2, skin[1]) + stroke("M3.8 0C4.8 0.6 4.8 2 4 2.8", "#5c2614", 0.3, 0.8);
-  // brows, sockets, eyes
-  o += E(-3.2, -1.7, 2.2, 1.1, "#5a2410", 'opacity=".6"') + E(3.3, -1.8, 2, 1, "#5a2410", 'opacity=".55"');
-  o += P("M-6.6 -3.4C-5 -5.2 -1.6 -5.2 0.2 -3.6L-0.2 -2C-2.2 -3.2 -4.4 -3.2 -6.4 -1.8Z", "#3a1408") + P("M1.2 -3.8C3 -5.2 5.8 -5 7 -3.2L6.6 -1.8C4.8 -2.8 3.2 -3 1.6 -2.2Z", "#3a1408");
-  o += E(-3.4, -1.2, 1.1, 0.6, "#efe4d0") + C(-3.7, -1.2, 0.55, "#2a3a4a") + C(-3.9, -1.4, 0.18, "#fff") + E(3.4, -1.4, 0.95, 0.55, "#e8dcc8") + C(3.2, -1.4, 0.5, "#2a3a4a") + C(3, -1.6, 0.15, "#fff");
-  // big nose
-  o += P("M-2.6 -2.4C-6 -0.6 -8.4 1.6 -7.6 3.6C-6.8 5 -4.2 5 -2.6 4C-1.2 2.6 -1.6 0 -2.2 -2Z", skin[2]) + P("M-3 -2C-6 -0.4 -7.8 1.4 -7.4 3.2C-6.4 3.4 -5 2.6 -4.4 1.2Z", "#ffd0a0", 'opacity=".55"') + P("M-2.4 3.4C-3.4 4.4 -5 4.6 -6 4C-4.6 4.4 -3.4 3.8 -2.6 2.8Z", "#5c2614", 'opacity=".8"');
+  // face, the far side in shade, the near side in the forge light
+  o += P("M-7.2 -1.5C-7.6 -6.6 -4 -9.4 0.6 -9.4C5.2 -9.4 7.8 -6.4 7.6 -1C7.4 3.8 4.8 7.4 0.6 8C-3.8 8 -7 4.8 -7.2 -1.5Z", skin[1]);
+  o += P("M3.4 -9.2C7 -8 8 -4 7.6 -1C7.4 4 5 7.4 1 8C4.4 5 5 -3 3.4 -9.2Z", skin[0], 'opacity=".6"') + P("M-7.2 -1.5C-7.4 -5 -5.4 -8 -2.4 -9C-5 -6.5 -5.6 -2.5 -5.2 1C-6 0 -7 -0.4 -7.2 -1.5Z", "#ffc890", 'opacity=".7"');
+  o += E(-0.6, -6.4, 3.8, 1.3, "#f8b27a", 'opacity=".45"') + stroke("M-3.6 -6.3C-1.6 -6.7 1 -6.6 3 -6.1M-2.4 -5.7C-0.8 -5.9 0.8 -5.8 2 -5.5", "#7a3418", 0.25, 0.5);
+  // ruddy cheeks and cheekbones
+  o += E(-4.2, 1.4, 2.9, 1.9, "#e4604a", 'opacity=".5"') + E(4.6, 1.2, 1.8, 2.1, "#c8503c", 'opacity=".35"') + stroke("M-6.2 0.4C-5.4 2.8 -3.8 3.6 -2.2 3.6", "#ffcf9a", 0.4, 0.6);
+  // eye sockets and bags
+  o += E(-4, -1.7, 2.8, 1.7, "#6a2c16", 'opacity=".4"') + E(2.7, -1.9, 2.2, 1.5, "#5a2410", 'opacity=".35"') + stroke("M-6 -0.2C-4.6 0.4 -3 0.4 -2.2 -0.2", "#7a3418", 0.25, 0.5);
+  // near eye: narrowed against the work
+  const eN = "M-5.8 -1.6C-4.8 -2.8 -2.8 -2.8 -1.5 -1.6C-2.8 -0.7 -4.6 -0.7 -5.8 -1.6Z";
+  const eF = "M1.3 -1.9C2.3 -2.9 4.4 -2.9 5.3 -1.9C4.4 -1 2.4 -1 1.3 -1.9Z";
+  o += `<clipPath id="${u("eN")}"><path d="${eN}"/></clipPath><clipPath id="${u("eF")}"><path d="${eF}"/></clipPath>`;
+  o += P(eN, "#f6ecd8") + `<g clip-path="url(#${u("eN")})">${C(-4.1, -1.35, 0.95, "#3a5a78")}${C(-4.15, -1.3, 0.5, "#0a0a10")}${C(-4.4, -1.7, 0.2, "#fff")}${E(-3.6, -2.7, 3, 0.9, "#8a4222", 'opacity=".7"')}</g>`;
+  o += P(eF, "#e8dcc8") + `<g clip-path="url(#${u("eF")})">${C(2.9, -1.7, 0.8, "#3a5a78")}${C(2.85, -1.65, 0.42, "#0a0a10")}${C(2.65, -1.95, 0.18, "#fff")}${E(3.3, -2.7, 2.4, 0.6, "#5a2410", 'opacity=".4"')}</g>`;
+  o += stroke("M-6 -1.5C-4.8 -2.9 -2.8 -2.9 -1.4 -1.5M1.2 -1.9C2.3 -3.1 4.4 -3.1 5.4 -1.9", "#2a0e06", 0.4, 0.95) + stroke("M-5.4 -1.2C-4.4 -0.5 -2.8 -0.5 -1.8 -1.2", "#f2a070", 0.2, 0.6);
+  // heavy brow ridges, drawn down toward the nose: he is concentrating
+  o += P("M-7 -3.4C-5.4 -5.8 -2 -5.4 -0.3 -3.4L-0.6 -2.4C-2.4 -3.8 -4.8 -3.8 -6.8 -2.4Z", "#3a1408") + P("M0.8 -3.5C2.4 -5.5 5.4 -5.1 7.2 -3.5L6.8 -2.5C5 -3.3 3 -3.3 1 -2.3Z", "#3a1408") + stroke("M-6.6 -3.8C-5 -5.2 -2.4 -5 -1 -3.8M1.6 -4.4C3.2 -5 5.2 -4.6 6.4 -3.8", "#9a5a2c", 0.28, 0.6);
+  o += stroke("M-0.2 -4.4C-0.6 -5.4 -0.4 -6 0 -6.4", "#7a3418", 0.3, 0.6);
+  return o;
+}
+// Nose and the moustache part over the beard (drawn after the beard, so the nose sits on the moustache).
+function dwarfSmithNose(u) {
+  let o = "";
+  o += P("M-1.6 -3C-1 -3 -0.2 -3 0.2 -3C0.6 -1 0.8 1 1 2.4C0.2 3.8 -1.4 4.6 -3 4.6C-4.8 4.8 -6.4 4.2 -6.4 2.8C-6.2 1.8 -5 1.2 -3.8 0.6C-2.8 -0.6 -2.2 -1.8 -1.6 -3Z", "#d98650");
+  o += P("M0.2 -3C0.6 -1 0.8 1 1 2.4C0.2 3.8 -1.4 4.6 -2.4 4.5C-0.6 3 0.2 0 0.2 -3Z", "#6a2c16", 'opacity=".5"') + P("M-1.6 -3C-2.2 -1.8 -2.8 -0.6 -3.8 0.6C-5 1.2 -6.2 1.8 -6.4 2.8C-5.6 2.6 -4.6 1.8 -3.6 1.4C-2.6 0 -1.8 -1.6 -1.6 -3Z", "#ffd0a0", 'opacity=".6"');
+  o += E(-4.4, 2.4, 1.2, 0.9, "#f4aa74", 'opacity=".7"') + C(-5, 2, 0.5, "#fff0d0", 'opacity=".55"') + P("M-5.6 4C-4.8 3.4 -3.6 3.6 -3.2 4.4C-4 4.8 -5 4.8 -5.6 4Z", "#3a1008", 'opacity=".85"') + P("M-1.8 4.2C-1.2 3.6 -0.2 3.8 0.2 4.4C-0.6 4.8 -1.4 4.8 -1.8 4.2Z", "#3a1008", 'opacity=".8"');
+  o += stroke("M-2.4 1.6C-3 2.6 -2.6 3.4 -1.6 3.4", "#5c2614", 0.25, 0.6);
   return o;
 }
 function dwarfBeard(u) {
@@ -209,8 +226,14 @@ function dwarfBeard(u) {
     o += E(bx, by + 10.4, 1.5, 0.9, "#d8a838") + stroke(`M${f(bx - 1.4)} ${f(by + 10.4)}h2.8`, "#7a5a18", 0.3, 0.8);
     o += P(`M${f(bx - 1)} ${f(by + 11)}L${f(bx)} ${f(by + 14)}L${f(bx + 1)} ${f(by + 11)}Z`, "#6a3414");
   }
-  // moustache
-  o += P("M-7.6 3.6C-5.4 1.8 -2 2.6 0 3.6C2 2.6 5.4 1.8 7.6 3.6C6.4 6 3 5.6 0 5C-3 5.6 -6.4 6 -7.6 3.6Z", `url(#${u("beard")})`) + stroke("M-7 4C-4 3 -1.6 3.6 0 4.2M7 4C4 3 1.6 3.6 0 4.2", "#ffd890", 0.28, 0.5) + P("M-6.6 3.6C-9 4 -10 6 -9.4 8C-8 6.6 -7 5.6 -6 5Z", `url(#${u("beard")})`);
+  return o;
+}
+// Moustache in two lobes parted under the nose, over the beard, with the mouth showing below it.
+function dwarfMoustache(u) {
+  const g = `url(#${u("beard")})`;
+  let o = P("M-9 5C-6 3 -1 4 0 5C1 4 6 3 8 5.4C8 8.6 4 9.8 0 9C-4 9.8 -8 8.6 -9 5Z", "#1a0804", 'opacity=".3"') + P("M-4 6.6C-2.6 7.7 -0.6 7.7 0.8 6.8C-0.6 7.2 -2.6 7.2 -4 6.6Z", "#2a0a06") + E(-1.6, 6.9, 2.4, 0.7, "#3a0e08", 'opacity=".9"');
+  o += P("M-1.4 3.8C-3.2 2.4 -6.6 2.2 -9 4C-10.2 6 -9.8 8.6 -8 10C-8.4 7.6 -7 6.2 -5.2 6C-3.6 6.4 -2.2 6 -1.2 5.2Z", g) + P("M-1 3.8C0.6 2.4 4.2 2.2 7 3.8C8.4 5.6 8 7.8 6.6 9C6.8 7 5.6 5.8 3.8 5.8C2.2 6 0.6 5.8 -1.2 5.2Z", g);
+  o += stroke("M-1.6 4.2C-3.4 3.2 -6.2 3.2 -8.4 4.6M-1.8 5C-3.6 4.4 -5.8 4.6 -7.6 5.8M-1 4.2C0.8 3.2 3.8 3.2 6.4 4.4", "#ffd890", 0.3, 0.6) + stroke("M-5.4 6.2C-6.8 7 -7.6 8.4 -7.6 9.4M4 6C5.2 6.8 5.8 7.8 5.8 8.8M-3 5.8C-3.4 6.6 -3.4 7.4 -3.2 8", "#2a1006", 0.3, 0.55) + stroke("M-1.2 3.8C-1 4.6 -1 5.2 -1.2 5.6", "#2a0e06", 0.35, 0.8);
   return o;
 }
 // The master-smith, design height ~ 64 (feet at 0, head ~ -58), facing left. Light from the upper left (the forge).
@@ -245,10 +268,13 @@ function dwarfSmith(u, { lean = 0, back, front }) {
   // neck, then the head
   o += `<g transform="rotate(${lean} 0 -22)">${b}`;
   o += cyl([0.4, -47], [-0.2, -56.4], 5.4, 5.0) + P("M-5.6 -50C-3 -48 3 -48 5.6 -50L5.6 -53L-5.6 -53Z", "#1a0804", 'opacity=".3"');
-  o += `<g transform="translate(-0.4 -59)">${dwarfHeadFace(u)}${dwarfBeard(u)}`;
-  // iron cap with its rim, and a leather band
-  o += P("M-7 -2.8C-7.6 -9.4 -4 -11.6 0.6 -11.4C5.2 -11.2 8 -8.4 7.2 -2.8C4 -5 -3.4 -5.4 -7 -2.8Z", `url(#${u("diron")})`) + stroke("M-6.6 -4C-6.6 -9 -3.4 -11 0.6 -10.8", "#f4f6fa", 0.5, 0.9) + P("M-7.2 -3.2C-3 -5.6 3.8 -5.4 7.4 -3.2L7.2 -1.8C3.8 -3.8 -3 -4 -7 -1.8Z", "#3a2010") + stroke("M-6.8 -2.6C-3 -4.8 3.6 -4.6 7 -2.6", "#a8743c", 0.3, 0.8) + C(-0.4, -3.8, 0.6, "#d8a838");
-  o += P("M-6.8 -3C-8.4 -1 -8.6 3 -7.4 6C-6.8 3 -6.6 0 -6.2 -2Z", `url(#${u("hair")})`);
+  // the head, a little larger than the old one so the face reads; the beard keeps its old length
+  o += `<g transform="translate(-0.4 -59.8) scale(1.15)">${dwarfHeadFace(u)}`;
+  o += `<g transform="translate(0 1.4) scale(1 0.92)">${dwarfBeard(u)}</g>${dwarfMoustache(u)}${dwarfSmithNose(u)}`;
+  // iron cap with its rim and leather band, sitting high so the forehead shows
+  o += P("M-7.8 -6.4C-8.4 -13.4 -4.4 -15.6 0.6 -15.4C5.8 -15.2 8.8 -12.4 8 -6.4C4.6 -9.2 -4 -9.2 -7.8 -6.4Z", `url(#${u("diron")})`) + stroke("M-7 -8.4C-7 -12.4 -4 -14.2 0.6 -14", "#f4f6fa", 0.5, 0.9);
+  o += P("M-7.9 -6.6C-3.4 -10.3 4.2 -10.2 8.1 -6.6L7.9 -5.2C4.2 -8.2 -3.4 -8.2 -7.7 -5.2Z", "#3a2010") + stroke("M-7.5 -6.2C-3.4 -9.4 4 -9.4 7.8 -6.2", "#a8743c", 0.3, 0.8) + C(0.2, -8.4, 0.6, "#d8a838") + C(-4.6, -7.6, 0.4, "#d8a838") + C(5, -7.6, 0.4, "#d8a838");
+  o += P("M-6.6 -5C-8.4 -3.4 -8.4 -0.4 -7.4 1.6C-6.8 0 -6.4 -1.4 -6 -3.4Z", `url(#${u("hair")})`) + stroke("M-7.2 -4C-7.6 -2.2 -7.5 -0.6 -7 0.8", "#ffb464", 0.5, 0.85) + stroke("M-5.8 0.8C-5 2.4 -3.8 3.2 -2.6 3.4", "#ffd49a", 0.3, 0.6);
   o += `</g></g>`;
   // near arm drawn last, in front of the chest
   o += dwarfArm(u, sFront, front);

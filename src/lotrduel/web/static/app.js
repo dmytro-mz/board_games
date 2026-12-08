@@ -948,6 +948,10 @@ function ensureTable(st, main) {
   main.replaceChildren(table);
   S.parts = parts;
   S.layoutKey = "";
+  // a strip grows to a second row (or shrinks back) when its content or the fonts change: size the table again then
+  S.stripWatch?.disconnect();
+  S.stripWatch = new ResizeObserver(() => layout());
+  for (const id of ["area-opp", "area-me"]) S.stripWatch.observe(table.querySelector(`#${id}`));
   return parts;
 }
 
@@ -1217,6 +1221,8 @@ function panelContent(st) {
   const g = st.game;
   const nodes = [];
   if (g.over) {
+    // the result and its buttons live in the full-screen summary; the panel only shows them after "Look at the table"
+    if (!S.ui.overHidden) return [];
     return [h("div", { class: "over-note" }, h("b", {}, g.winner == null ? "A shared victory" : `${seatName(st, g.winner)} wins`), h("p", {}, g.win_reason)), st.host === S.me ? h("button", { class: "btn primary", onclick: () => send({ type: "play_again" }) }, "Play again") : null, st.host === S.me ? h("button", { class: "btn", onclick: () => send({ type: "to_lobby" }) }, "Back to the lobby") : null];
   }
   const mine = isMine(st);
@@ -1388,7 +1394,7 @@ function overDialog(st) {
       h("tr", {}, h("td", {}, "Coins"), h("td", {}, cs[0]), h("td", {}, cs[1])),
       h("tr", {}, h("td", {}, "Quest"), h("td", {}, `${g.frodo - 14}/14`), h("td", {}, `${14 - (g.frodo - g.nazgul)}/14`)),
     ),
-    h("div", { class: "actions" }, st.host === S.me ? h("button", { class: "btn primary", onclick: () => send({ type: "play_again" }) }, "Play again") : h("span", { class: "waiting" }, "Waiting for the host…"), st.host === S.me ? h("button", { class: "btn", onclick: () => send({ type: "to_lobby" }) }, "Lobby") : null, h("button", { class: "btn", onclick: () => { S.ui.overHidden = true; overlay.replaceChildren(); S.ui.promptKey = ""; } }, "Look at the table")),
+    h("div", { class: "actions" }, st.host === S.me ? h("button", { class: "btn primary", onclick: () => send({ type: "play_again" }) }, "Play again") : h("span", { class: "waiting" }, "Waiting for the host…"), st.host === S.me ? h("button", { class: "btn", onclick: () => send({ type: "to_lobby" }) }, "Lobby") : null, h("button", { class: "btn", onclick: () => { S.ui.overHidden = true; overlay.replaceChildren(); S.ui.promptKey = ""; render(); } }, "Look at the table")),
   ));
 }
 

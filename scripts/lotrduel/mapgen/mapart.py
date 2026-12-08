@@ -265,12 +265,16 @@ def map_svg(cfg=None):
              '<path d="M-8 -78 Q0 -84 8 -78 L5 -70 Q0 -66 -5 -70Z" fill="url(#lava)"/><path d="M-3 -72 Q-6 -52 -14 -30 M3 -70 Q8 -48 4 -22" stroke="#ff8a2a" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
              '<path d="M0 -84 q-10 -14 4 -26 q14 -10 2 -26" fill="none" stroke="#2a1a16" stroke-width="9" opacity=".35" stroke-linecap="round" filter="url(#blur2)"/></g>')
     o.append("</g>")
-    # roads between neighbouring regions (these are the paths Units take), under the cities
-    o.append('<g fill="none" stroke="#6b4a28" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="1 7" opacity=".85">')
+    # roads between neighbouring regions (these are the paths Units take), under the cities: a dark casing, a pale
+    # dusty core and a dashed centre line, so they read on every terrain
+    roads = []
     for a, b in geo.EDGES:
         (x1, y1), (x2, y2) = CITY[a], CITY[b]; mx, my = (x1 + x2) / 2, (y1 + y2) / 2; dx, dy = x2 - x1, y2 - y1
-        o.append(f'<path d="M{x1} {y1} Q{f(mx - dy*.12)} {f(my + dx*.12)} {x2} {y2}"/>')
-    o.append("</g>")
+        roads.append(f'M{x1} {y1} Q{f(mx - dy*.12)} {f(my + dx*.12)} {x2} {y2}')
+    d = "".join(roads)
+    o.append(f'<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="{d}" stroke="#2a1708" stroke-width="9" opacity=".55"/>'
+             f'<path d="{d}" stroke="#e9d49a" stroke-width="6" opacity=".95"/>'
+             f'<path d="{d}" stroke="#7a4e20" stroke-width="1.8" stroke-dasharray="7 7" opacity=".95"/></g>')
     o.append(labels())
     for k in REGIONS:
         x, y = CITY[k]
