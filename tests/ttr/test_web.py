@@ -84,7 +84,8 @@ def test_full_game_with_humans_and_a_bot() -> None:
     result = inboxes[1].last_state["game"]["result"]
     assert result and len(result["players"]) == 3
     assert all(
-        p["total"] == p["route_points"] + p["ticket_points"] + p["station_points"] + p["express_points"]
+        p["total"]
+        == p["route_points"] + p["ticket_points"] + p["station_points"] + p["tech_points"] + p["express_points"]
         for p in result["players"]
     )
 
@@ -94,7 +95,7 @@ def test_no_hidden_information_leaks() -> None:
     room.handle(inboxes[0].member_id, {"type": "start"})
     game = room.game
     assert game is not None
-    public_player_keys = {"trains", "stations", "hand", "tickets", "points", "choosing", "longest", "routes"}
+    public_player_keys = {"trains", "stations", "techs", "hand", "tickets", "points", "choosing", "longest", "routes"}
     hidden_events = 0
     seen = [0] * len(inboxes)
     for _ in range(4000):
@@ -180,9 +181,13 @@ def test_http_and_websocket_smoke() -> None:
     with GameClient("ttr", delay_scale=0.0) as client:
         assert client.get("/").status_code == 200
         assert client.get("/static/app.js").status_code == 200
-        board = client.get("/api/map").json()
-        assert len(board["routes"]) == len({r["id"] for r in board["routes"]})
         config = client.get("/api/config").json()
+        assert {m["key"] for m in config["maps"]} == {"europe", "uk"} and config["default_map"] == "europe"
+        boards = client.get("/api/maps").json()
+        assert set(boards) == {"europe", "uk"}
+        for board in boards.values():
+            assert len(board["routes"]) == len({r["id"] for r in board["routes"]})
+        assert len(boards["europe"]["routes"]) != len(boards["uk"]["routes"])
         assert {b["key"] for b in config["bots"]} >= {"rookie", "conductor", "expert"}
         code = client.post("/api/rooms").json()["room"]
         assert client.get(f"/api/rooms/{code}").json()["status"] == "lobby"

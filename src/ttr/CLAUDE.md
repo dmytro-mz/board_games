@@ -109,3 +109,13 @@ Everything is traced from the board photo `scripts/assets/board_photo.jpg`; neve
 - `app.js` home, lobby, game layout (board · market · dock · side panel), popovers and dialogs.
 - Avoid generic class names that collide with layout classes (`.game`, `.board`, `.panel`...).
 - After UI changes: `uv run python scripts/ttr/demo.py ...` and look at the PNG; then `scripts/ttr/ui_check.py`.
+
+## UK map (`uk.py`, `uk_data.py`, `uk_paths.py`, `techs.py`)
+
+- `maps.py` lists the maps and their `RulesConfig` (`uk_rules()`): 35 trains, no stations/Express, 5 tickets keep 3,
+  `technologies`, `swap_rate` (4 cards = a locomotive, 3 with the Booster). Routes need `MapData.tech_needs`.
+- City positions/route shapes come from the 600x900 board scan: `scripts/ttr/build_uk_paths.py` (shapes, from
+  `scripts/ttr/assets/uk_cars.json`) and `scripts/ttr/build_land_uk.py` (coast, from Natural Earth). `France` is one
+  city with two sites.
+- The room's `settings.map` picks the map in the lobby; `Room.max_seats` follows it (Europe 5, UK 4). The server
+  serves all boards in one answer (`api/maps`, keyed by map: one request, for the warm-reload budget) and each coast at `static/land-<key>.json`.

@@ -79,6 +79,12 @@ class Checker:
         if not await self.visible(".status.mine"):
             return False
         claimable = page.locator(".route.claimable")
+        # Routes light up while the pointer rests on a hand card of a colour that can pay for them.
+        cards = page.locator(".hand-sec .tcard")
+        for i in range(await cards.count()):
+            if await claimable.count():
+                break
+            await cards.nth(i).hover()
         if await claimable.count():
             rid = await claimable.first.get_attribute("data-route")
             await self.click_box(f'.route[data-route="{rid}"] .space-rect')
@@ -104,7 +110,7 @@ class Checker:
 async def run(args: argparse.Namespace) -> int:
     shots = Path(args.shots)
     shots.mkdir(parents=True, exist_ok=True)
-    room = prepare("tickets", bots=args.bots, seed=args.seed, delay_scale=0.02)
+    room = prepare("tickets", bots=args.bots, seed=args.seed, delay_scale=0.02, map_key=args.map)
     room.settings.hints = True
     app = game_app("ttr", delay_scale=0.02)
     async with serving(app, room, port=args.port) as url, async_playwright() as pw:
@@ -137,6 +143,7 @@ async def run(args: argparse.Namespace) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--map", default="europe", help="europe | uk")
     ap.add_argument("--bots", type=int, default=2)
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--max-turns", type=int, default=400)

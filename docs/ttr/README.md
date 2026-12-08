@@ -11,7 +11,10 @@ fill empty seats.
 - **Complete official rules**: tunnels, ferries, stations, double routes, long and short destination tickets,
   the final round, and the European Express bonus for the longest route.
 - **A board that looks like the printed one**: cities and route curves are traced from a photo of the real board.
-- **2–5 players**: any mix of humans and bots, with three bot levels from beginner to strong.
+- **Two maps**: Europe and the United Kingdom (Map Collection 5: 35 trains, 57 tickets, technology cards
+  that unlock longer routes, Wales/Scotland/Ireland and ferries). The host picks the map in the lobby.
+  Not included from the UK box: the Right of Way card and the advanced technologies.
+- **2–5 players** (UK map: 2–4): any mix of humans and bots, with three bot levels from beginner to strong.
 - **Multiplayer in the browser**: invite friends over your Wi-Fi or with a public link. Players can reconnect,
   move their seat to another device, or hand it to a bot if they drop out.
 - **Table extras**: chat and emoji reactions, sounds, hints, an optional turn timer, and keyboard shortcuts.
@@ -116,7 +119,8 @@ leaks, card conservation) are in [`.cursor/rules/`](.cursor/rules/).
 
 The map geometry (city positions, route curves, coastline) was traced from a photo of the printed board with
 `scripts/ttr/find_cities.py` and `scripts/ttr/trace_land.py`. The results are committed
-(`src/ttr/game/europe.py`, `src/ttr/game/europe_paths.py`, `src/ttr/web/static/land.json`), so you only need
+(`src/ttr/game/europe.py`, `src/ttr/game/europe_paths.py`, `src/ttr/web/static/land.json`; the UK map: `uk.py`,
+`uk_paths.py`, `land-uk.json`, built by `scripts/ttr/build_uk_paths.py` and `build_land_uk.py`), so you only need
 these scripts to re-trace the map. The board photo is not included in this repository. To re-trace, put your
 own photo at `scripts/assets/board_photo.jpg`. Country borders come from
 [Natural Earth](https://www.naturalearthdata.com/) (public domain) and are warped onto the board by
