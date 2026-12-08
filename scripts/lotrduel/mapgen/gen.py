@@ -7,6 +7,7 @@ Writes src/lotrduel/web/static/map-art.svg (the atlas map, no pieces on it) and 
 output on every run. Not linted (it is dense drawing code), like scripts/pandemic/mapsrc.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -14,9 +15,9 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 STATIC = HERE.parents[2] / "src" / "lotrduel" / "web" / "static"
 
+import bonus  # noqa: E402
 import figures  # noqa: E402
 import mapart  # noqa: E402
-import quest  # noqa: E402
 
 
 def js(name: str, value: str) -> str:
@@ -32,8 +33,9 @@ def main() -> None:
     out.append(js("FRODO_SAM", figures.frodo_and_sam()))
     out.append(js("RING_BLACK", figures.ring_black(13.5)))
     out.append(js("RING_GOLD", figures.ring_gold(14.5)))
-    icons = {k: quest.icon(k, 0, 0) for k in ("coin", "unit", "turn", "fortress")}
+    icons = {k: bonus.medal(k) for k in bonus.TEXT}
     out.append("export const ICONS = {\n" + "".join(f"  {k}: `{v}`,\n" for k, v in icons.items()) + "};\n")
+    out.append("export const BONUS_TEXT = " + json.dumps(bonus.TEXT, ensure_ascii=False) + ";\n")
     (STATIC / "quest-art.js").write_text("".join(out))
     print("wrote", STATIC / "map-art.svg", STATIC / "quest-art.js")
 

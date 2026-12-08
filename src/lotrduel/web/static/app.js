@@ -1,8 +1,10 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
 import { ROMAN, RUNES, RACE_NAMES, SKILL_NAMES, art, cardFace, ic, installArt, tileFace, tokenFace } from "./art.js";
-import { SIDE_COLOR, buildMap, buildRaces, buildTrack, pieceSvg } from "./board.js";
+import { SIDE_COLOR, buildMap, buildTrack } from "./board.js";
+import { pieceSvg } from "./pieces.js";
 import { rulesDialog } from "./rules.js";
+import { cardLines, costLine, tileText } from "./texts.js";
 import { getVolume, isMuted, setMuted, setVolume, sfx, unlockAudio } from "./sound.js";
 
 // The turn timer only draws frames while a timer is running (`tickTimer`, kicked after every render).
@@ -231,7 +233,7 @@ function applyState(next) {
     if (!document.hidden) sfx.shuffle();
   }
   if (next.status === "lobby") S.parts = null;
-  if (S.ui.sel && !isMine(next)) S.ui.sel = null;
+  if (S.ui.sel && !selAvailable(next)) S.ui.sel = null;
   if (S.ui.moveFrom && !(g?.pending?.kind === "move" && isMine(next))) S.ui.moveFrom = null;
   const plan = live ? timeline(events, prev, next) : { items: [], total: 0, fresh: {} };
   if (calm.matches) plan.total = Math.min(plan.total, 250); // reduced motion: no flights, so no waiting for them
@@ -923,7 +925,6 @@ function ensureTable(st, main) {
   const parts = {
     map: buildMap(S.cfg, onRegion),
     track: buildTrack(S.cfg),
-    races: buildRaces(S.cfg),
   };
   const table = h(
     "div",
@@ -936,7 +937,7 @@ function ensureTable(st, main) {
       h(
         "div",
         { class: "mid-r" },
-        h("div", { class: "rhead" }, h("div", { class: "turnbar", id: "turnbar" }), parts.races.el),
+        h("div", { class: "rhead" }, h("div", { class: "turnbar", id: "turnbar" })),
         h("div", { class: "pyr-wrap" }, h("div", { class: "pyramid", id: "pyramid" })),
         h("div", { class: "tiles", id: "tiles" }),
         h("div", { class: "panel-act", id: "actpanel" }),
@@ -966,7 +967,6 @@ function renderTable(st, main, fresh, prev) {
   const ui = mapUi(st);
   parts.map.update(g, ui, fresh);
   parts.track.update(g);
-  parts.races.update(g);
   parts.map.el.classList.toggle("choosing", !!(ui.targets || ui.sources));
   layout();
   for (const [key, ms] of Object.entries(fresh.delay || {})) {
@@ -1009,11 +1009,10 @@ function areaNodes(st, seat, where) {
   // a pile per colour: its cards are the invisible landing spots of the flights and unfold when the pile is hovered
   const piles = COLORS.map((color) => {
     const list = byColor[color];
-    return h("div", { class: `tpile c-${color} ${list.length ? "" : "empty"}`, "data-key": `stack:${color}`, tabindex: 0, title: list.length ? `${list.length} ${color} card${list.length > 1 ? "s" : ""}` : "" }, h("i", { class: "pback" }), h("b", { class: "pn" }, list.length || ""), h("div", { class: "pile-cards" }, list.map((c) => cardFace(c, { mini: true, key: `card:${c.id}` }))));
+    return h("div", { class: `tpile c-${color} ${list.length ? "" : "empty"}`, "data-key": `stack:${color}`, tabindex: 0, title: list.length ? `${list.length} ${color} card${list.length > 1 ? "s" : ""}` : "" }, h("i", { class: "pback" }), h("b", { class: "pn" }, list.length || ""), h("div", { class: "pile-cards" }, list.map((c) => cardFace(c, { mini: true, key: `card:${c.id}`, onclick: () => select("card", c.id) }))));
   });
   const tiles = g.tiles_owned[seat].map((id) => h("div", { class: "tchip", "data-key": `tile:${id}`, "data-tile": id, title: S.tiles[id].name }, ic(`r-${S.tiles[id].region}`)));
   const tokens = g.tokens_owned[seat].map((id) => tokenFace(id, S.cfg, { cls: "small", key: `token:${id}` }));
-  const pips = Array.from({ length: S.cfg.fortresses_each }, (_, i) => h("i", { class: i < fortsLeft ? "on" : "" }));
   return [
     h("div", { class: `hud-id pinfo side${seat} ${active ? "active" : ""}`, "data-key": "pinfo" },
       avatar(s, seat),
@@ -1024,7 +1023,7 @@ function areaNodes(st, seat, where) {
     h("div", { class: "hud-res", "data-key": "res" },
       h("span", { class: "coins", title: "Coins" }, ic("coin"), h("b", {}, g.coins[seat]), h("small", {}, "Coins")),
       h("span", { class: "hres", title: "Units in your supply" }, ic("unit", "ic-unit", "Units"), h("b", {}, g.unit_supply[seat]), h("small", {}, "in reserve")),
-      h("span", { class: "hres forts", title: "Fortresses in your supply" }, h("span", { class: "pips" }, pips), h("small", {}, "Fortresses")),
+      h("span", { class: "hres forts", title: "Fortresses in your supply" }, ic("fort", "ic-fort", "Fortresses"), h("b", {}, fortsLeft), h("small", {}, "Fortresses")),
       h("span", { class: "hres", title: "Regions where you are present (7 wins at once)" }, ic(`r-${seat === 0 ? "gondor" : "mordor"}`), h("b", {}, `${regionsHeld}/7`)),
     ),
     h("div", { class: "hud-sk skills", "data-key": "sk", title: "Skills: each symbol may pay one cost per turn" },
@@ -1051,7 +1050,7 @@ function tilesRow(st, fresh) {
   const coins = g.coins[bottomSeat(st)];
   const tiles = g.tiles_shown.map((id) => {
     const t = S.tiles[id];
-    const el = tileFace(t, { cls: `${mine ? "open" : ""} ${S.ui.sel?.id === id ? "selected" : ""}`, onclick: mine ? () => select("tile", id) : undefined });
+    const el = tileFace(t, { cls: `${mine ? "open" : ""} look ${S.ui.sel?.id === id ? "selected" : ""}`, onclick: () => select("tile", id) });
     const cost = costs[id];
     if (mine && cost != null) el.append(h("span", { class: `price ${cost > coins ? "no" : ""}` }, ic("coin"), h("b", {}, cost)));
     return el;
@@ -1078,7 +1077,7 @@ function pyramidNodes(st, fresh, prev) {
     else {
       const c = cardOf(slot.card);
       const isOpen = mine && slot.open;
-      face = cardFace(c, { key: `card:${c.id}`, cls: `${isOpen ? "open" : ""} ${S.ui.sel?.id === c.id ? "selected" : ""} ${fresh.reveal?.has(c.id) ? "flipin" : ""}`, onclick: isOpen ? () => select("card", c.id) : undefined });
+      face = cardFace(c, { key: `card:${c.id}`, cls: `${isOpen ? "open" : ""} look ${S.ui.sel?.id === c.id ? "selected" : ""} ${fresh.reveal?.has(c.id) ? "flipin" : ""}`, onclick: () => select("card", c.id) });
       if (isOpen) {
         const cost = costs[c.id];
         if (cost) face.append(h("span", { class: `price ${cost.chain ? "chain" : cost.coins > coins ? "no" : ""}` }, cost.chain ? ic(`ch-${c.chain_in}`) : ic("coin"), h("b", {}, cost.chain ? "free" : cost.coins)));
@@ -1092,12 +1091,28 @@ function pyramidNodes(st, fresh, prev) {
   return nodes;
 }
 
+// Clicking a card or a Landmark tile opens it big in the middle of the screen (a dialog with its details and, on your turn,
+// the choices); anyone may look at any face-up card, only the one on turn may take it.
 function select(type, id) {
-  if (!canAct(S.state)) return;
   S.ui.sel = S.ui.sel && S.ui.sel.id === id ? null : { type, id };
+  hideZoom();
   sfx.select();
   render();
 }
+const closePick = () => {
+  S.ui.sel = null;
+  render();
+};
+function selAvailable(st) {
+  const sel = S.ui.sel;
+  const g = st.game;
+  if (!sel || !g) return !sel;
+  if (sel.type === "tile") return g.tiles_shown.includes(sel.id) || g.tiles_owned.some((l) => l.includes(sel.id));
+  return g.slots.some((s) => !s.taken && s.up && s.card === sel.id) || g.area.some((l) => l.includes(sel.id));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.ui?.sel) closePick();
+});
 
 // ------------------------------------------------------------------ map interactions
 function mapUi(st) {
@@ -1167,8 +1182,9 @@ function layout(force = false) {
     const mapW = Math.max(300, Math.min(W * 0.55, (midH - gap - 24) / 0.872));
     const rightW = W - mapW - gap * 3 - 8;
     const pyrH = late ? 5.68 : 4.26; // pyramid height in card widths
-    const fixedH = 40 + 36 + 124; // turn header, Landmark label spacing, actions panel and padding
-    cw = Math.max(34, Math.min(96, rightW / (late ? 4.4 : 6.5), (midH - fixedH) / (pyrH + 1.0)));
+    const fixedH = 36 + 20 + 18 + 16 + 34; // turn header, padding, gaps, the Landmarks label and the prompt line
+    const tilesH = 0.84; // the Landmark tiles are 1.12 card widths wide and 0.73 as tall as wide
+    cw = Math.max(34, Math.min(124, (rightW - 28) / (late ? 4.2 : 6.3), (midH - fixedH) / (pyrH + tilesH)));
     table.style.setProperty("--mapw", `${mapW}px`);
   }
   table.style.setProperty("--cw", `${cw}px`);
@@ -1214,45 +1230,59 @@ function panelContent(st) {
   }
   if (S.ui.anim) return [h("p", { class: "tip" }, "…")];
   if (p) return promptPanel(st, p);
-  nodes.push(h("p", { class: "tip" }, "Take a card from the layout, or a Landmark tile."));
-  const sel = S.ui.sel;
-  if (sel?.type === "card") nodes.push(cardActions(st, sel.id));
-  else if (sel?.type === "tile") nodes.push(tileActions(st, sel.id));
-  else nodes.push(h("p", { class: "tip dim" }, "Click a highlighted card to play or discard it."));
-  const left = S.timer.endAt ? h("div", { class: "turn-timer big" }, h("i", { id: "timer-side" })) : null;
-  if (left) nodes.push(left);
+  if (S.timer.endAt) nodes.push(h("div", { class: "turn-timer big" }, h("i", { id: "timer-side" })));
   return nodes;
 }
 
-function cardActions(st, id) {
+// The big view of a card or a Landmark tile, with what it does and (on your turn) what you can do with it.
+function pickDialog(st, sel) {
   const g = st.game;
-  const c = cardOf(id);
-  const info = g.costs.cards[id];
   const me = st.you.seat;
-  const coins = g.coins[me];
-  const acts = legalOf(g, "play").filter((a) => a.card === id);
-  const normal = acts.find((a) => !a.chain);
-  const chained = acts.find((a) => a.chain);
-  const gain = g.chapter * (g.tokens_owned[me].includes("humans:discard_double") ? 2 : 1);
-  const missing = (c.skills || []).length;
-  return h("div", { class: "sel-card" },
-    h("div", { class: "sel-preview", style: { "--w": "104px" } }, cardFace(c, { key: "sel" })),
-    h("div", { class: "sel-actions" },
-      chained ? h("button", { class: "btn primary", onclick: () => act(chained) }, "⛓ Play for free (chaining)") : null,
-      normal ? h("button", { class: `btn ${chained ? "" : "primary"}`, onclick: () => act(normal) }, "Play ", info.coins ? ["for ", COIN(info.coins)] : "for free") : null,
-      !normal && !chained ? h("p", { class: "tip warn" }, `Not enough Coins: it costs ${info.coins}, you have ${coins}.`) : null,
-      h("button", { class: "btn", onclick: () => act({ type: "discard", card: id }) }, "Discard for ", COIN(gain)),
-      info.coins > 0 && missing && !chained ? h("p", { class: "tip dim" }, "Each Skill you lack costs 1 Coin.") : null,
-    ),
-  );
-}
-
-function tileActions(st, id) {
-  const g = st.game;
-  const t = S.tiles[id];
-  const cost = g.costs.tiles[id];
-  const can = legalOf(g, "tile").some((a) => a.tile === id);
-  return h("div", { class: "sel-card" }, h("div", { class: "sel-preview tile-prev", style: { "--w": "84px" } }, tileFace(t, { key: "sel" })), h("div", { class: "sel-actions" }, can ? h("button", { class: "btn primary", onclick: () => act({ type: "tile", tile: id }) }, "Take the tile for ", COIN(cost)) : h("p", { class: "tip warn" }, `It costs ${cost} Coins (1 per Fortress you already have, and 1 per missing Skill).`), h("p", { class: "tip dim" }, "A Landmark ends your turn and no new tile is revealed.")));
+  const mine = canAct(st) && !g.pending;
+  const isCard = sel.type === "card";
+  const c = isCard ? cardOf(sel.id) : null;
+  const t = isCard ? null : S.tiles[sel.id];
+  const slot = isCard ? g.slots.find((x) => !x.taken && x.up && x.card === sel.id) : null;
+  const inLayout = isCard ? !!slot : g.tiles_shown.includes(sel.id);
+  const open = isCard ? !!slot?.open : inLayout;
+  const play = mine && open;
+  const lines = [];
+  const body = [];
+  if (isCard) {
+    for (const l of cardLines(c, S.cfg)) lines.push(h("p", { class: "pk-fx" }, l));
+    if (c.chain_out) lines.push(h("p", { class: "pk-chain" }, ic(`ch-${c.chain_out}`), "Chaining symbol: a later card that shows it on its left is free."));
+    const cost = [];
+    if (c.chain_in) cost.push(h("span", { class: "pk-ch" }, ic(`ch-${c.chain_in}`), "free with this chaining symbol"));
+    lines.push(h("p", { class: "pk-cost" }, h("b", {}, "Cost"), " ", costLine(c)));
+    if (cost.length) lines.push(h("p", { class: "pk-cost" }, cost));
+  } else {
+    lines.push(h("p", { class: "pk-fx" }, tileText(t)));
+    lines.push(h("p", { class: "pk-cost" }, h("b", {}, "Cost"), " 1 Coin per Fortress you already have on the board, plus a Coin per missing Skill: ", t.skills.map((k) => SKILL_NAMES[k]).join(", "), "."));
+  }
+  const actions = [];
+  if (isCard && play) {
+    const info = g.costs.cards[sel.id];
+    const coins = g.coins[me];
+    const acts = legalOf(g, "play").filter((a) => a.card === sel.id);
+    const normal = acts.find((a) => !a.chain);
+    const chained = acts.find((a) => a.chain);
+    const gain = g.chapter * (g.tokens_owned[me].includes("humans:discard_double") ? 2 : 1);
+    if (chained) actions.push(h("button", { class: "btn primary big", onclick: () => act(chained) }, ic(`ch-${c.chain_in}`, "ic-btn"), "Play for free (chaining)"));
+    if (normal) actions.push(h("button", { class: `btn big ${chained ? "" : "primary"}`, onclick: () => act(normal) }, "Play ", info.coins ? ["for ", COIN(info.coins)] : "for free"));
+    if (!normal && !chained) actions.push(h("p", { class: "tip warn" }, `Not enough Coins: it costs ${info.coins}, you have ${coins}.`));
+    actions.push(h("button", { class: "btn big", onclick: () => act({ type: "discard", card: sel.id }) }, "Discard for ", COIN(gain)));
+  } else if (!isCard && play) {
+    const cost = g.costs.tiles[sel.id];
+    const can = legalOf(g, "tile").some((a) => a.tile === sel.id);
+    if (can) actions.push(h("button", { class: "btn primary big", onclick: () => act({ type: "tile", tile: sel.id }) }, "Take the tile for ", COIN(cost)));
+    else actions.push(h("p", { class: "tip warn" }, `It costs ${cost} Coins and you have ${g.coins[me]}.`));
+    lines.push(h("p", { class: "tip dim" }, "A Landmark ends your turn and no new tile is revealed."));
+  } else if (isCard && inLayout && !open) lines.push(h("p", { class: "tip dim" }, "Another card still covers it, so nobody can take it yet."));
+  else if (isCard && !inLayout) lines.push(h("p", { class: "tip dim" }, "Already played."));
+  else if (!mine && inLayout) lines.push(h("p", { class: "tip dim" }, st.you.seat == null || !isMine(st) ? "You can take it on your turn." : "Wait for the animation to end."));
+  body.push(h("div", { class: `pk-face ${isCard ? "" : "tile-face"}`, style: { "--w": isCard ? "clamp(190px, 44vh, 330px)" : "clamp(170px, 36vh, 290px)" } }, isCard ? cardFace(c, { key: "big" }) : tileFace(t, { key: "big" })));
+  body.push(h("div", { class: "pk-info" }, h("h2", {}, isCard ? c.name : t.name), lines, h("div", { class: "pk-actions" }, actions, h("button", { class: "btn", onclick: closePick }, "Close"))));
+  return h("div", { class: "backdrop pick-bd", onclick: (e) => e.target === e.currentTarget && closePick() }, h("div", { class: "pick" }, body));
 }
 
 const PROMPT_TEXT = {
@@ -1289,6 +1319,9 @@ function renderOverlay() {
     key = `over:${g.winner}`;
     if (S.ui.overHidden) return overlay.replaceChildren();
     content = overDialog(st);
+  } else if (S.ui.sel && !p && !g.over) {
+    key = `sel:${S.ui.sel.type}:${S.ui.sel.id}:${canAct(st)}:${g.coins[0]}:${g.coins[1]}:${g.turn}`;
+    content = pickDialog(st, S.ui.sel);
   } else if (p && canAct(st) && ["token", "race", "choice", "discard_card", "grey"].includes(p.kind)) {
     key = `p:${g.turn}:${p.kind}:${p.options.join(",")}:${p.ctx.left ?? ""}`;
     content = promptDialog(st, p);
@@ -1317,7 +1350,7 @@ function promptDialog(st, p) {
     return modal("The Free Peoples answer", "Choose 1 Alliance token to place in front of you. The others go back, face down, on top of their stacks.", h("div", { class: "token-row" }, p.options.map((id) => h("button", { class: "token-pick", onclick: () => act({ type: "choose", value: id }) }, tokenFace(id, S.cfg, { full: true, key: `pick:${id}` })))));
   }
   if (p.kind === "race") {
-    return modal("Grey Havens", "Take the top 2 tokens of any Race, reveal them and keep 1.", h("div", { class: "race-row" }, p.options.map((r) => h("button", { class: "race-pick", onclick: () => act({ type: "choose", value: r }) }, ic(r, "ic-race"), h("b", {}, RACE_NAMES[r]), h("small", {}, `${g.stacks[r]} left`)))));
+    return modal("Grey Havens", "Take the top 2 tokens of any Race, reveal them and keep 1.", h("div", { class: "race-row" }, p.options.map((r) => h("button", { class: "race-pick", onclick: () => act({ type: "choose", value: r }) }, ic(r, "ic-race"), h("b", {}, RACE_NAMES[r])))));
   }
   if (p.kind === "choice") {
     const labels = { remove: ["Remove 1 enemy Unit", h("span", { class: "eff-remove" }, ic("unit", "ic-eff ic-unit-x"), ic("cross", "ic-eff-x"))], coin: ["Your opponent loses 1 Coin", ic("mask_x")], move: ["Complete 1 movement", ic("move")] };

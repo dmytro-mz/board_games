@@ -63,18 +63,18 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
         order = list(range(n))
         rng.shuffle(order)
         for i in order:
-            await open_items.nth(i).click()
-            await page.wait_for_timeout(60)
-            btns = page.locator(".sel-actions .btn:not([disabled])")
-            if not await btns.count() and False:
-                print(await page.evaluate("document.querySelector('#actpanel').innerText"))
+            await open_items.nth(i).click()  # the card or tile opens big in the middle of the screen, with its choices
+            await page.wait_for_selector(".pick .pk-face")
+            btns = page.locator(".pick .pk-actions .btn:not([disabled])", has_not_text="Close")
             if await btns.count():
                 await shot("selected")
                 labels = [await btns.nth(k).inner_text() for k in range(await btns.count())]
-                playable = [k for k, label in enumerate(labels) if label.startswith(("Play", "Take", "⛓"))]
+                playable = [k for k, label in enumerate(labels) if label.startswith(("Play", "Take"))]
                 pick = rng.choice(playable) if playable and rng.random() < 0.8 else len(labels) - 1
                 await btns.nth(pick).click()
                 return f"turn: {labels[pick][:20]}"
+            await page.keyboard.press("Escape")
+            assert not await page.locator(".pick").count(), "Escape should close the big view"
         return "nothing playable?"
     return None
 

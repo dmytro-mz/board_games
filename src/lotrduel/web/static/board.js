@@ -4,46 +4,19 @@
 
 import { h, s } from "/static/shared/dom.js";
 import { ic } from "./art.js";
-import { FIGURE_DEFS, FRODO_SAM, ICONS, NAZGUL, RING_BLACK, RING_GOLD } from "./quest-art.js";
+import { pieceSvg, towerSvg } from "./pieces.js";
+import { BONUS_TEXT, FIGURE_DEFS, FRODO_SAM, ICONS, NAZGUL, RING_BLACK, RING_GOLD } from "./quest-art.js";
 
 // Where each region's city sits on the map art (map-art.svg is 1000 x 680; the same numbers as in scripts/lotrduel/mapgen).
 const CITY = { lindon: [112, 262], arnor: [292, 214], rhovanion: [742, 186], enedwaith: [404, 392], rohan: [652, 350], gondor: [470, 604], mordor: [796, 548] };
 const MAP_W = 1000;
 const MAP_H = 680;
 // Where the two sides' Unit stacks stand next to a city (map units from the city): Fellowship left, Sauron right.
-const STACK = { arnor: [[-38, 70], [38, 70]] };
+const STACK = { arnor: [[126, 34], [126, 34]], mordor: [[-96, 6], [-96, 6]] }; // (only one side has Units in a region at a time)
 const STACK_DEFAULT = [[-84, 4], [84, 4]];
 export const SIDE_COLOR = ["#eef3fb", "#c4321f"]; // Fellowship, Sauron
 const MAX_PAWNS = 6;
 const MAP_URL = new URL("./map-art.svg", import.meta.url).href;
-
-// One Unit: a round token seen from a slant (the White Tree for the Fellowship, the Eye's flame for Sauron).
-const GLYPH = [
-  '<g stroke="#27456f" stroke-width="1.7" stroke-linecap="round" fill="none"><path d="M0 8V-1M0 3L-4.5 -1.5M0 3L4.5 -1.5M0 -1L-3.4 -5M0 -1L3.4 -5M0 -1V-6"/></g>',
-  '<path d="M-8.5 0Q0 -9 8.5 0Q0 9 -8.5 0Z" fill="#ff8a1a" stroke="#ffd27a" stroke-width="1.1"/><ellipse rx="1.6" ry="6.2" fill="#1b0a05"/>',
-];
-const PIECE = [
-  ["#f6f2e6", "#8fa6c8", "#c9d7ec", "#31507d"],
-  ["#24100c", "#4a0f08", "#d2452a", "#120503"],
-];
-export function pieceSvg(side, cls = "pw") {
-  const [face, edge, rim, line] = PIECE[side];
-  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  el.setAttribute("class", cls);
-  el.setAttribute("viewBox", "-12 -8 24 19");
-  el.setAttribute("aria-hidden", "true");
-  el.innerHTML = `<path d="M-11 0v4a11 6.6 0 0 0 22 0v-4z" fill="${edge}" stroke="${line}"/><ellipse rx="11" ry="6.6" fill="${face}" stroke="${line}" stroke-width="1.1"/><ellipse rx="8.6" ry="5.1" fill="none" stroke="${rim}" stroke-width="1.2"/><g transform="scale(.62 .4)">${GLYPH[side]}</g>`;
-  return el;
-}
-// A Fortress: a crenellated tower in the side's colour.
-function towerSvg(side) {
-  const [col, dk] = side === 0 ? ["#eef3fb", "#7a93b5"] : ["#c4321f", "#4a0f08"];
-  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  el.setAttribute("class", `rfort f${side}`);
-  el.setAttribute("viewBox", "-10 -21 20 24");
-  el.innerHTML = `<ellipse cx="0" cy="1" rx="9" ry="2.6" fill="#000" opacity=".35"/><path d="M-6 0V-14h-2v-5h3v2h2v-2h2v2h2v-2h3v5h-2V0Z" fill="${col}" stroke="${dk}" stroke-width="1.1" stroke-linejoin="round"/><path d="M0-14H6V0H0Z" fill="#000" opacity=".16"/><path d="M-1.5 0v-5a1.5 1.5 0 0 1 3 0v5z" fill="${dk}"/>`;
-  return el;
-}
 
 // ---------------------------------------------------------------------------------------------- the map
 export function buildMap(cfg, onRegion) {
@@ -63,7 +36,7 @@ export function buildMap(cfg, onRegion) {
       "button",
       { class: "rgn", "data-region": id, style: { left: `${(CITY[id][0] / MAP_W) * 100}%`, top: `${(CITY[id][1] / MAP_H) * 100}%` }, onclick: () => onRegion(id) },
       hit,
-      h("span", { class: "rgn-anchor" }, h("span", { class: "rgn-plaque" }, h("span", { class: "rgn-name" }, cfg.region_names[id])), forts, pawns),
+      h("span", { class: "rgn-anchor" }, h("span", { class: "rgn-plaque" }, ic(`r-${id}`, "ic-region rgn-sym"), h("span", { class: "rgn-name" }, cfg.region_names[id])), forts, pawns),
     );
     rgn[id] = { node, hit, pawns, forts, n: [0, 0], fort: [false, false] };
     el.append(node);
@@ -139,14 +112,15 @@ const Y_GLASS = 108;
 const STEPS = 14;
 const xOf = (a) => X0 + a * DX;
 const SVGNS = "http://www.w3.org/2000/svg";
-const BONUS_TEXT = { coin: "Take 1 Coin", unit: "Place 1 Unit in any region", turn: "Take another turn", fortress: "Remove 1 enemy Fortress" };
+// (BONUS_TEXT and the four medallions are generated into quest-art.js by scripts/lotrduel/mapgen/bonus.py)
 
 function disc(x, y, kind, tint) {
+  // a Bonus space is a medallion (its own hue and silhouette per kind, the lane's colour as the rim); a plain space a pebble
   const body = kind
-    ? `<circle cx="${x}" cy="${y + 1.5}" r="14.5" fill="#000" opacity=".35"/><circle cx="${x}" cy="${y}" r="14.6" fill="#1b130b" stroke="${tint}" stroke-width="2.2"/><circle cx="${x}" cy="${y}" r="11.6" fill="#3a2a14" stroke="#8a6a24" stroke-width=".9"/><g transform="translate(${x} ${y})">${ICONS[kind]}</g>`
-    : `<circle cx="${x}" cy="${y + 1.6}" r="12" fill="#000" opacity=".35"/><circle cx="${x}" cy="${y}" r="12" fill="#f4efe0" stroke="${tint}" stroke-width="1.4"/><circle cx="${x - 2}" cy="${y - 3}" r="4.5" fill="#fff" opacity=".5"/><path d="M${x} ${y - 6}l1.5 4.5 4.5 1.5-4.5 1.5-1.5 4.5-1.5-4.5-4.5-1.5 4.5-1.5z" fill="#c9b27a" opacity=".75"/>`;
+    ? `<g transform="translate(${x} ${y})" style="--qt:${tint}"><g class="mdl">${ICONS[kind]}</g><g class="chk"><circle cx="14" cy="14" r="9.4" fill="#2f9a4a" stroke="#0d2a14" stroke-width="2.4"/><path d="M9.6 14.2l3 3.2 5.6-6.6" stroke="#fff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g>`
+    : `<circle cx="${x}" cy="${y + 1.6}" r="8.6" fill="#000" opacity=".35"/><circle cx="${x}" cy="${y}" r="8.6" fill="#f4efe0" stroke="${tint}" stroke-width="1.4"/><circle cx="${x - 1.6}" cy="${y - 2.2}" r="3.2" fill="#fff" opacity=".5"/><circle cx="${x}" cy="${y}" r="2.1" fill="#c9b27a" opacity=".8"/>`;
   const title = kind ? `<title>${BONUS_TEXT[kind]}</title>` : "";
-  return `<g class="qd${kind ? " bonus" : ""}">${body}<path class="chk" d="M${x - 5} ${y}l3.6 4 6.4-8" stroke="#f6d663" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${title}</g>`;
+  return `<g class="qd${kind ? " bonus" : ""}">${body}${title}</g>`;
 }
 
 function questStatic(bonusSteps) {
@@ -163,7 +137,7 @@ function questStatic(bonusSteps) {
   const yb = Y_BASE;
   const bx0 = xOf(14), bx1 = xOf(28);
   // the road: 15 spaces from Frodo's start to Mount Doom
-  let road = `<path d="M${bx0 - 22} ${yb + 16}H${bx1 + 22}a14 14 0 0 0 0-32H${bx0 - 22}a14 14 0 0 0 0 32Z" fill="#14100a" opacity=".62"/><rect x="${bx0 - 20}" y="${yb - 17}" width="${bx1 - bx0 + 40}" height="34" rx="16" fill="#26190d" stroke="#e8c76a" stroke-width="1.4" opacity=".92"/><rect x="${bx0 - 17}" y="${yb - 14}" width="${bx1 - bx0 + 34}" height="28" rx="13" fill="#6a4f2c" opacity=".7"/>`;
+  let road = `<path d="M${bx0 - 22} ${yb + 20}H${bx1 + 22}a18 18 0 0 0 0-40H${bx0 - 22}a18 18 0 0 0 0 40Z" fill="#14100a" opacity=".62"/><rect x="${bx0 - 22}" y="${yb - 20}" width="${bx1 - bx0 + 44}" height="40" rx="19" fill="#26190d" stroke="#e8c76a" stroke-width="1.4" opacity=".92"/><rect x="${bx0 - 19}" y="${yb - 17}" width="${bx1 - bx0 + 38}" height="34" rx="16" fill="#6a4f2c" opacity=".7"/>`;
   for (let k = 0; k < 15; k++) {
     const x = xOf(14 + k);
     road += k === 14
@@ -195,11 +169,11 @@ export function buildTrack(cfg) {
   svg.setAttribute("viewBox", `0 0 ${QW} ${QH}`);
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   const gx0 = xOf(0), gx1 = xOf(STEPS);
-  let glass = `<rect x="${gx0 - 19}" y="${Y_GLASS - 14}" width="${gx1 - gx0 + 38}" height="38" rx="14" fill="#000" opacity=".25"/><rect x="${gx0 - 19}" y="${Y_GLASS - 19}" width="${gx1 - gx0 + 38}" height="38" rx="14" fill="url(#glass)" stroke="#dff0ff" stroke-width="1.5" opacity=".95"/><path d="M${gx0 - 8} ${Y_GLASS - 16}H${gx1 + 8}" stroke="#fff" stroke-width="1.4" opacity=".55" stroke-linecap="round"/>`;
+  let glass = `<rect x="${gx0 - 22}" y="${Y_GLASS - 17}" width="${gx1 - gx0 + 44}" height="44" rx="16" fill="#000" opacity=".25"/><rect x="${gx0 - 22}" y="${Y_GLASS - 22}" width="${gx1 - gx0 + 44}" height="44" rx="16" fill="url(#glass)" stroke="#dff0ff" stroke-width="1.5" opacity=".95"/><path d="M${gx0 - 8} ${Y_GLASS - 19}H${gx1 + 8}" stroke="#fff" stroke-width="1.4" opacity=".55" stroke-linecap="round"/>`;
   for (let k = 0; k < STEPS; k++) glass += disc(xOf(k), Y_GLASS, bonusSteps[String(k)], "#c4321f").replace('class="qd', `data-s="${k}" class="qd`);
   glass += `<circle cx="${gx1}" cy="${Y_GLASS}" r="12" fill="#2a0a08" stroke="#c4321f" stroke-width="2"/><circle cx="${gx1}" cy="${Y_GLASS}" r="6" fill="none" stroke="#ff7a4a" stroke-width="1.2" stroke-dasharray="2 2"/>`;
   svg.innerHTML = `${questStatic(bonusSteps)}
-<g class="q-glass">${glass}<path class="q-arc" fill="none" stroke="#ff9a60" stroke-width="1.6" stroke-dasharray="3 5" stroke-linecap="round"/><g class="q-gap"><rect x="-76" y="-11" width="152" height="20" rx="10" fill="#150f09" stroke="#e0562a" stroke-width="1.3"/><text y="3.6" text-anchor="middle" font-family="Cinzel,serif" font-weight="800" font-size="11" fill="#ffb78a"></text></g>
+<g class="q-glass">${glass}<path class="q-arc" fill="none" stroke="#ff9a60" stroke-width="1.6" stroke-dasharray="3 5" stroke-linecap="round"/>
 <g class="q-piece q-naz"><g class="hopper"><g transform="translate(0 -4)">${RING_BLACK}</g><g transform="translate(0 -13) scale(.5)">${NAZGUL}</g></g></g></g>
 <g class="q-piece q-frodo"><g class="hopper"><g transform="translate(0 -4)">${RING_GOLD}</g><g transform="translate(0 -13) scale(1.18)">${FRODO_SAM}</g></g></g></g></svg>`.replace(/<\/svg>$/, "");
   const q = (sel) => svg.querySelector(sel);
@@ -207,12 +181,10 @@ export function buildTrack(cfg) {
   const nazG = q(".q-naz");
   const frodoG = q(".q-frodo");
   const arc = q(".q-arc");
-  const gapG = q(".q-gap");
-  const gapText = gapG.querySelector("text");
   const discs = (root, tint) => [...root.querySelectorAll(".qd[data-s]")];
   const baseDiscs = discs(svg).filter((d) => !glassG.contains(d));
   const glassDiscs = discs(glassG);
-  const el = h("div", { class: "track" }, svg, h("div", { class: "track-cap" }, h("span", {}, "The Nazgûl"), h("span", { class: "cap-mid" }), h("span", {}, "Mount Doom")));
+  const el = h("div", { class: "track" }, svg);
   const place = (g, x, y = 0) => {
     g.style.transform = `translate(${x}px, ${y}px)`;
   };
@@ -228,12 +200,8 @@ export function buildTrack(cfg) {
       const mx = (ax + gx1) / 2;
       arc.setAttribute("d", `M${ax + 16} ${Y_GLASS - 26}Q${mx} ${Y_GLASS - 44} ${gx1 - 12} ${Y_GLASS - 26}`);
       arc.style.display = ks >= STEPS ? "none" : "";
-      gapG.style.display = ks >= STEPS ? "none" : "";
-      gapG.setAttribute("transform", `translate(${mx} ${Y_GLASS - 42})`);
-      gapText.textContent = `${STEPS - ks} TO CATCH FRODO`;
       baseDiscs.forEach((d) => d.classList.toggle("spent", +d.dataset.s <= fs && d.classList.contains("bonus")));
       glassDiscs.forEach((d) => d.classList.toggle("spent", +d.dataset.s <= ks && d.classList.contains("bonus")));
-      el.querySelector(".cap-mid").textContent = `The Quest of the Ring · the Nazgûl are ${game.frodo - game.nazgul} spaces behind · Mount Doom is ${cfg.track.length - game.frodo} away`;
     },
     // A Bonus space was taken: `seat` 0 = Frodo's road, 1 = the Nazgûl's glass.
     pulse(seat, step) {
@@ -245,27 +213,6 @@ export function buildTrack(cfg) {
     },
     figure(who) {
       return (who === "frodo" ? frodoG : nazG).querySelector(".hopper");
-    },
-  };
-}
-
-export function buildRaces(cfg) {
-  const stacks = {};
-  const el = h("div", { class: "races", title: "Alliance tokens left in each Race's stack" });
-  for (const race of Object.keys(cfg.tokens)) {
-    const dots = h("span", { class: "dots" });
-    const box = h("div", { class: "race", "data-race": race }, ic(race, "ic-race"), dots);
-    stacks[race] = { box, dots };
-    el.append(box);
-  }
-  return {
-    el,
-    update(game) {
-      for (const [race, st] of Object.entries(stacks)) {
-        const left = game.stacks[race];
-        st.dots.replaceChildren(...[0, 1, 2].map((i) => h("i", { class: i < left ? "on" : "" })));
-        st.box.classList.toggle("empty", left === 0);
-      }
     },
   };
 }

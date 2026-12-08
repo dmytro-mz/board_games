@@ -14,7 +14,7 @@ of the Ring.
   [src/lotrduel/CLAUDE.md](../../src/lotrduel/CLAUDE.md).
 - **Clear costs**: every card in reach shows its price (or *free* when you can chain it); selecting one explains it.
   Skills are matched exactly (a symbol pays one need per turn, a "/" gives one of its Skills), and your play area shows
-  your Skills, Races, chaining symbols, Coins and supplies at a glance. Hover any card, tile or token to read it large.
+  your Skills, Races, chaining symbols, Coins and supplies at a glance. Hover any card, tile or token to read it large; click a card or a Landmark tile to see it big in the middle of the screen and choose there.
 - **Three bots**: Orc Scout, Ranger and Strider see only what a human sees (face-down cards and the discard pile are
   filled in with random cards that could be there). Strider also expects your best reply.
 - **Lively but calm**: cards fly from the layout to your stacks (or the discard), Units march and clash on the map,

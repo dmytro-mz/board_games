@@ -4,6 +4,7 @@
 import { h, s } from "/static/shared/dom.js";
 import { RACE_NAMES, SKILL_NAMES, symbols } from "./icons.js";
 import { sceneDefs, sceneSymbol } from "./scenes.js";
+import { tokenDefs } from "./token-art.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -15,7 +16,7 @@ export function installArt() {
   svg.setAttribute("height", "0");
   svg.setAttribute("aria-hidden", "true");
   svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-  svg.innerHTML = sceneDefs() + symbols();
+  svg.innerHTML = sceneDefs() + symbols() + tokenDefs();
   document.body.prepend(svg);
 }
 
@@ -35,56 +36,77 @@ export function art(id, cls = "") {
 }
 const artSvg = (id, cls = "") => s("svg", { class: `art-svg ${cls}`, viewBox: id.startsWith("tile-") ? "0 0 100 74" : "0 0 100 110", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" }, s("use", { href: `#a-${id}` }));
 
-const regionIcon = (r) => ic(`r-${r}`, "ic-region");
-const pawn = (n) => h("span", { class: "pawn-n" }, ic("unit", "ic-unit"), h("b", {}, n));
+const regionIcon = (r) => ic(`r-${r}`, "ic-region", r[0].toUpperCase() + r.slice(1));
+// Icons with their own viewBox: the standee (the Unit as a raised hand) and the hanging ribbon tab of a chaining symbol.
+const icv = (name, vb, cls, title = "") => {
+  const el = s("svg", { class: `ic ${cls}`, viewBox: vb, "aria-hidden": "true" }, s("use", { href: `#i-${name}` }));
+  if (title) el.append(s("title", {}, title));
+  return el;
+};
+const pawn = (n) => h("span", { class: "pawn-n" }, icv("stand", "0 0 32 40", "ic-stand"), h("b", {}, n));
+const coinBig = (n) => h("span", { class: "coin-big" }, ic("coin", "ic-coin-big"), h("b", {}, n));
+const chev = (right) => ic("chev", right ? "ic-chev flip" : "ic-chev");
+const tabIc = (name) => icv(`tab-${name}`, "0 0 32 44", "ic-tab");
 
-// What a Chapter card gives, drawn in its header.
+// What a Chapter card gives, drawn big in its header band (the chaining symbol it gives hangs at the top right).
 function headerContent(card) {
   switch (card.color) {
     case "red":
-      return [regionIcon(card.regions[0]), h("span", { class: "arrow" }, "‹"), pawn(card.units), h("span", { class: "arrow" }, "›"), regionIcon(card.regions[1])];
+      return [regionIcon(card.regions[0]), chev(), pawn(card.units), chev(true), regionIcon(card.regions[1])];
     case "grey":
-      return card.gives.map((alts, i) => h("span", { class: "alts" }, alts.map((k, j) => [j ? h("i", { class: "slash" }, "/") : null, ic(k, "ic-skill", SKILL_NAMES[k])])));
+      return card.gives.map((alts) => h("span", { class: "alts" }, alts.map((k, j) => [j ? h("i", { class: "slash" }, "/") : null, ic(k, "ic-skill", SKILL_NAMES[k])])));
     case "green":
       return [ic(card.race, "ic-race", RACE_NAMES[card.race])];
     case "blue":
       return Array.from({ length: card.rings }, () => ic("ring", "ic-ring-big"));
     case "yellow":
-      return [h("span", { class: "coin-big" }, ic("coin", "ic-coin-big"), h("b", {}, card.coin_gain))];
+      return [coinBig(card.coin_gain)];
     case "purple":
-      return card.effects.map((e) => (e === "move" ? ic("move", "ic-eff") : e === "coin" ? ic("mask_x", "ic-eff", "Your opponent loses 1 Coin") : h("span", { class: "eff-remove" }, ic("unit", "ic-eff ic-unit-x"), ic("cross", "ic-eff-x"))));
+      return card.effects.map((e) => (e === "move" ? ic("move", "ic-eff") : e === "coin" ? ic("mask_x", "ic-eff", "Your opponent loses 1 Coin") : h("span", { class: "eff-remove" }, icv("stand", "0 0 32 40", "ic-eff ic-unit-x"), ic("cross", "ic-eff-x"))));
     default:
       return [];
   }
 }
 
-// The cost row: a chaining symbol (free if you own its giver), Coins, then Skill symbols.
+// The cost: big medallions (Coins, then Skills) floating over the top of the painting on their own dark discs. They shrink
+// (and overlap a little) when many, so the row always fits beside the chaining-in tab.
 function costRow(card) {
+  const n = (card.coins ? 1 : 0) + (card.skills?.length || 0);
+  if (!n) return null;
+  const room = card.chain_in ? 5.95 : 8.3;
+  const sz = Math.min(1.9, (room + (n - 1) * 0.2) / n);
   const items = [];
-  if (card.chain_in) items.push(h("span", { class: "chain-in", title: "Free if you have the matching chaining symbol" }, ic(`ch-${card.chain_in}`)));
   if (card.coins) items.push(h("span", { class: "cost-coin" }, ic("coin"), h("b", {}, card.coins)));
   for (const k of card.skills || []) items.push(ic(k, "ic-skill-s", SKILL_NAMES[k]));
-  return items.length ? h("div", { class: "cost" }, items) : null;
+  return h("div", { class: `cost ${card.chain_in ? "tabbed" : ""}`, style: { "--sz": `${sz.toFixed(2)}em` } }, items);
 }
 
 // A Chapter card. opts: mini (header band only), key (data-key), cls, back (a face-down card).
+// Frame: a tall header band (big effect icons, knotwork border, the chaining symbol it gives hanging at the top right),
+// the chaining symbol it needs hanging under the band at the left, the cost medallions over the painting, the name.
 export function cardFace(card, opts = {}) {
   if (opts.back) return h("div", { class: `card back ${opts.cls || ""}`, "data-key": opts.key, "data-ch": opts.chapter }, h("div", { class: "back-rune" }, RUNES[opts.chapter] || "ᚹ"));
-  const el = h(
+  const out = card.chain_out ? h("span", { class: "chain-out", title: "Chaining symbol: makes a later card free" }, opts.mini ? ic(`ch-${card.chain_out}`) : tabIc(card.chain_out)) : null;
+  return h(
     "div",
     { class: `card c-${card.color} ${opts.mini ? "mini" : ""} ${opts.cls || ""}`, "data-key": opts.key ?? `card:${card.id}`, "data-card": card.id, onclick: opts.onclick },
-    h("div", { class: "hd" }, headerContent(card)),
-    opts.mini ? h("div", { class: "nm" }, card.name) : [costRow(card), h("div", { class: "art" }, art(card.id)), h("div", { class: "nm" }, card.name)],
-    card.chain_out ? h("span", { class: "chain-out", title: "Chaining symbol" }, ic(`ch-${card.chain_out}`)) : null,
+    h("div", { class: "hd" }, h("div", { class: "fx" }, headerContent(card)), out),
+    opts.mini
+      ? h("div", { class: "nm" }, card.name)
+      : [
+          h("div", { class: "art" }, art(card.id)),
+          card.chain_in ? h("span", { class: "chain-in", title: "Free if you have the matching chaining symbol" }, tabIc(card.chain_in)) : null,
+          costRow(card),
+          h("div", { class: "nm" }, card.name),
+        ],
   );
-  return el;
 }
 
 // What a Landmark tile does besides raising the Fortress, as icons.
 function tileEffects(t) {
   const out = [];
   if (t.units) out.push(pawn(t.units));
-  if (t.coins) out.push(h("span", { class: "coin-big" }, ic("coin", "ic-coin-big"), h("b", {}, t.coins)));
+  if (t.coins) out.push(coinBig(t.coins));
   for (let i = 0; i < t.moves; i++) out.push(ic("move", "ic-eff"));
   for (let i = 0; i < t.rings; i++) out.push(ic("ring", "ic-ring-big"));
   if (t.other === "discard") out.push(h("span", { class: "fx-text" }, "play a card from the discard"));
@@ -93,15 +115,20 @@ function tileEffects(t) {
   return out;
 }
 
-// A Landmark tile. `cost` (when known) is the Coin price right now.
+// A Landmark tile: a slim header strip (region banner with the Fortress it raises, name, what it gives) and a slim bottom
+// strip (Skill cost + the Coin per Fortress already built); the painting shows between them.
 export function tileFace(t, opts = {}) {
   return h(
     "div",
     { class: `tile ${opts.cls || ""}`, "data-key": opts.key ?? `tile:${t.id}`, "data-tile": t.id, onclick: opts.onclick },
     h("div", { class: "art" }, art(`tile-${t.id}`)),
-    h("div", { class: "tile-top" }, regionIcon(t.region), h("b", { class: "nm" }, t.name), h("span", { class: "fort-cost", title: "Plus 1 Coin per Fortress you already have on the board" }, ic("fort"), h("i", {}, "+1 each"))),
-    h("div", { class: "cost" }, t.skills.map((k) => ic(k, "ic-skill-s", SKILL_NAMES[k]))),
-    h("div", { class: "tile-fx" }, h("span", { class: "fort-gain" }, ic("fort"), h("i", {}, "›"), regionIcon(t.region)), tileEffects(t)),
+    h("div", { class: "tile-top" }, h("span", { class: "tile-emb", title: `Raises a Fortress in ${t.region[0].toUpperCase() + t.region.slice(1)}` }, regionIcon(t.region), ic("fort", "ic-fort-b")), h("b", { class: "nm" }, t.name), h("div", { class: "tile-fx" }, tileEffects(t))),
+    h(
+      "div",
+      { class: "tile-bot" },
+      h("div", { class: "cost" }, t.skills.map((k) => ic(k, "ic-skill-s", SKILL_NAMES[k]))),
+      h("span", { class: "fort-cost", title: "Plus 1 Coin per Fortress you already have on the board" }, ic("fort"), h("i", {}, "+1 each")),
+    ),
   );
 }
 
@@ -126,19 +153,14 @@ const SHORT = {
   wiz_discard: "Play a card from the discard",
 };
 
-// An Alliance token: a shield with the Race's mark.
+// An Alliance token: an embossed shield in the Race's colour, its crest and a pictogram of the effect (token-art.js).
 export function tokenFace(tokenId, catalog, opts = {}) {
   const [race, effect] = tokenId.split(":");
   const info = catalog.tokens[race].find((t) => t.effect === effect);
   const el = h(
     "div",
     { class: `token ${opts.cls || ""} t-${race}`, "data-key": opts.key ?? `token:${tokenId}`, "data-token": tokenId, title: `${RACE_NAMES[race]}: ${info.text}` },
-    s(
-      "svg",
-      { class: "shield", viewBox: "0 0 46 52", "aria-hidden": "true" },
-      s("path", { d: "M3 4Q23-2 43 4V28Q42 44 23 50Q4 44 3 28Z", class: "shield-bg" }),
-      s("use", { href: `#i-${race === "hobbits" && effect === "eagle" ? "eagle" : race}`, x: 8, y: 9, width: 30, height: 30 }),
-    ),
+    s("svg", { class: "shield", viewBox: "0 0 60 70", "aria-hidden": "true" }, s("use", { href: `#tk-${race}-${effect}` })),
     h("div", { class: "tk-text" }, SHORT[effect]),
   );
   if (opts.full) el.append(h("p", { class: "tk-full" }, info.text));
