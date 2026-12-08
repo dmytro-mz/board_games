@@ -24,62 +24,83 @@ function strands(seed, a, b, c, d, n, bend, col, w = 0.3, o = 0.6, jit = 1) {
 }
 
 // A face in local units (about 10 wide, 13.5 tall, centre 0,0; light from the upper left). d = turn -1..1, the caller
-// wraps it in a transform and draws hair / beard / headgear around it. opts: skin [light, mid, dark], brow colour/width,
-// mouth: stern|smile|open|grim|calm, eye colour, old (wrinkles 0..1), rosy, neck (length).
+// wraps it in a transform and draws hair / beard / headgear around it. The neck is a shaped column flaring into the
+// trapezius, drawn first and shaded under the jaw, so the caller only has to draw the collar over its foot.
+// opts: skin [light, mid, dark], brow colour/width/tilt (bt > 0 = stern, < 0 = worried), mouth: stern|smile|soft|open|grim|calm,
+// eye colour, lid (upper-lid droop 0..1), lash, old (wrinkles 0..1), rosy, neck (length), gaze.
 function head(u, nm, o = {}) {
-  const { skin = ["#f6d3ae", "#d99f78", "#8a523e"], d = 0, brow = "#4a3020", bw = 0.7, mouth = "stern", eye = "#3b5566", old = 0, rosy = 0, neck = 4, gaze = 0, lid = 0.25 } = o;
+  const { skin = ["#f6d3ae", "#d99f78", "#8a523e"], d = 0, brow = "#4a3020", bw = 0.7, mouth = "stern", eye = "#3b5566", old = 0, rosy = 0, neck = 4, gaze = 0, lid = 0.25, bt = 0.5, lash = 0, lips = "#b45a5c" } = o;
   const g = u(nm);
   const fx = d * 1.5;
-  const face = "M-4.6 -3C-4.9 -7 -2.4 -7 0 -7S4.9 -7 4.6 -3C4.8 0.2 4 3.4 2.3 5S0.9 6.5 0 6.5S-1.1 6.3 -2.3 5S-4.8 0.2 -4.6 -3Z";
   const dk = skin[2];
-  let s = defs(lin(g + "f", [[0, skin[0]], [0.5, skin[1]], [1, dk]], 0.05, 0.1, 1, 0.6), rad(g + "h", [[0, "#fff6e0", 0.6], [1, "#fff6e0", 0]]), lin(g + "n", [[0, dk, 0.1], [1, dk, 0.95]], 0, 0, 0, 1));
-  // neck + chin shadow
-  s += P(`M-2.4 3L-2.7 ${3 + neck + 3}L2.8 ${3 + neck + 3}L2.5 3Z`, url(g + "f"));
-  s += P(`M-2.4 3L-2.7 ${3 + neck + 3}L2.8 ${3 + neck + 3}L2.5 3Z`, dk, 'opacity=".22"');
-  s += P(`M-3.2 4.2C-1 8 1.5 8 3.3 4.4L3.4 ${neck + 5}L-3.3 ${neck + 5}Z`, "#1a0c10", 'opacity=".18"');
+  const face = "M-4.6 -3C-4.9 -7 -2.4 -7 0 -7S4.9 -7 4.6 -3C4.8 0.2 4.1 3.4 2.4 5S0.9 6.5 0 6.5S-1.1 6.3 -2.4 5S-4.8 0.2 -4.6 -3Z";
+  let s = defs(
+    lin(g + "f", [[0, skin[0]], [0.5, skin[1]], [1, dk]], 0.05, 0.1, 1, 0.6),
+    rad(g + "h", [[0, "#fff6e0", 0.6], [1, "#fff6e0", 0]]),
+    rad(g + "w", [[0, "#ff7a60", 0.5], [1, "#ff7a60", 0]]),
+    lin(g + "n", [[0, skin[1]], [0.55, skin[1]], [1, dk]], 0, 0, 1, 0),
+  );
+  // neck: from under the jaw, flaring into the shoulders; dark under the chin
+  const nb = 5.2 + neck * 0.5;
+  s += P(`M-2.7 2C-2.8 5 -3 7 -3.4 ${nb - 1.5}C-3.8 ${nb} -4.4 ${nb + 0.7} -4.9 ${nb + 1.6}L4.9 ${nb + 1.6}C4.4 ${nb + 0.7} 3.8 ${nb} 3.4 ${nb - 1.5}C3 7 2.9 5 2.7 2Z`, url(g + "n"));
+  s += P(`M-2.7 3C-1 8.4 1.6 8.4 2.9 3C3.1 6 3.3 8 3.4 ${nb - 1.5}L-4.2 ${nb - 1.5}C-3.2 8 -2.8 6 -2.7 3Z`, "#1a0810", 'opacity=".34"');
+  s += st(`M-3.6 ${nb - 0.5}C-2 ${nb + 0.6} -0.6 ${nb + 0.4} 0 ${nb - 0.4}M3.8 ${nb - 0.5}C2 ${nb + 0.6} 0.6 ${nb + 0.4} 0 ${nb - 0.4}`, dk, 0.25, 0.4);
   // ears
   const ear = (x, sx) => `<path d="M${x} -1.6C${x + sx * 1.6} -2.4 ${x + sx * 1.9} 0.8 ${x + sx * 0.9} 2.1C${x + sx * 0.4} 2.7 ${x} 2.4 ${x} 2Z" fill="${skin[1]}" stroke="${dk}" stroke-width="0.25"/><path d="M${x + sx * 0.5} -0.9Q${x + sx * 1.2} 0.4 ${x + sx * 0.5} 1.5" stroke="${dk}" stroke-width="0.25" fill="none" opacity=".6"/>`;
   if (d > -0.55) s += ear(-4.5, -1);
   if (d < 0.55) s += ear(4.5, 1);
   s += PS(face, url(g + "f"), dk, 0.3);
-  // light and shade
-  s += P("M2.4 -6.6C4.9 -6.3 5 -1 4.5 2.4C4 4.4 3.1 5.1 2.1 5.6C3 3 3.4 -2.2 2.4 -6.6Z", dk, 'opacity=".38"');
-  s += E(-1.2, -4.6, 2.9, 1.3, url(g + "h"));
-  s += E(-2.6 + fx * 0.4, 1.3, 1.5, 1.2, url(g + "h"), 'opacity=".7"');
-  s += E(-2.6 + fx, 2.4, 1.5, 1.0, "#d8584a", `opacity="${f(0.08 + rosy)}"`);
-  s += E(2.6 + fx, 2.4, 1.5, 1.0, "#d8584a", `opacity="${f(0.05 + rosy * 0.7)}"`);
-  // eyes
+  // light and shade: far side, cheekbone, brow shelf, chin, warm blush, forehead sheen
+  s += P("M2.4 -6.6C4.9 -6.3 5 -1 4.5 2.4C4 4.4 3.1 5.1 2.1 5.6C3 3 3.4 -2.2 2.4 -6.6Z", dk, 'opacity=".34"');
+  s += P("M-4.4 0.6C-3 2.6 -1.6 3.2 -1.2 4.8C-2.4 5.4 -3.8 3.8 -4.5 1.4Z", dk, 'opacity=".12"');
+  s += E(-1.2, -4.6, 2.9, 1.3, url(g + "h")) + E(-2.4 + fx * 0.4, 1.4, 1.7, 1.3, url(g + "h"), 'opacity=".75"') + E(-0.3 + fx * 0.5, -1.2, 0.5, 2.3, url(g + "h"), 'opacity=".5"');
+  s += E(-2.7 + fx, 2.5, 1.8, 1.2, url(g + "w"), `opacity="${f(0.7 + rosy * 2)}"`) + E(2.7 + fx, 2.5, 1.8, 1.2, url(g + "w"), `opacity="${f(0.45 + rosy * 2)}"`);
+  s += P("M-4 -2.6C-2 -3.6 2 -3.6 4 -2.6L4 -1.2C2 -1.9 -2 -1.9 -4 -1.2Z", dk, 'opacity=".16"');
+  // eyes: socket shade, almond, iris tucked under the lid, catchlights, lid crease, lashes
   const eyeAt = (ex, sc, side) => {
-    const w = 1.15 * sc;
+    const w = 1.2 * sc, ir = ex + gaze * 0.3 + d * 0.25;
+    const lidy = -0.35 - lid * 0.5;
     return (
-      E(ex, -1.0, 1.8 * sc, 1.05, dk, 'opacity=".42"') +
-      P(`M${f(ex - w)} -1.0Q${f(ex)} ${f(-1.95)} ${f(ex + w)} -1.0Q${f(ex)} -0.3 ${f(ex - w)} -1.0Z`, "#f6efe2") +
-      C(ex + gaze * 0.3 + d * 0.25, -1.0, 0.56 * sc, eye) +
-      C(ex + gaze * 0.3 + d * 0.25, -1.0, 0.27 * sc, "#0d0d12") +
-      C(ex + gaze * 0.3 + d * 0.25 - 0.18, -1.2, 0.15, "#fff", 'opacity=".9"') +
-      st(`M${f(ex - w - 0.15)} -0.95Q${f(ex)} -2.1 ${f(ex + w + 0.15)} -0.95`, "#2a1a14", 0.35 + lid) +
-      st(`M${f(ex - w * 0.7)} -0.5Q${f(ex)} -0.1 ${f(ex + w * 0.7)} -0.5`, dk, 0.18, 0.6) +
-      st(`M${f(ex - w * 1.1)} -1.8Q${f(ex)} -2.7 ${f(ex + w * 1.1)} -1.8`, dk, 0.22, 0.5)
+      E(ex, -1.1, 1.95 * sc, 1.15, dk, 'opacity=".3"') +
+      P(`M${f(ex - w)} -1Q${f(ex)} -2 ${f(ex + w)} -1Q${f(ex)} -0.2 ${f(ex - w)} -1Z`, "#f6efe2") +
+      C(ir, -1, 0.66 * sc, eye) + C(ir, -1, 0.66 * sc, "none", 'stroke="#0d0d12" stroke-width=".18" opacity=".6"') + C(ir, -1, 0.3 * sc, "#0d0d12") + C(ir - 0.22, -1.25, 0.18, "#fff", 'opacity=".95"') + C(ir + 0.2, -0.75, 0.09, "#fff", 'opacity=".7"') +
+      P(`M${f(ex - w - 0.1)} -1Q${f(ex)} ${f(-2.25 - (0.3 - lid) * 0.3)} ${f(ex + w + 0.1)} -1L${f(ex + w + 0.1)} ${f(-1.2 + lid * 0.7)}Q${f(ex)} ${f(-2.05 + lid * 0.9)} ${f(ex - w - 0.1)} ${f(-1.2 + lid * 0.7)}Z`, skin[1]) +
+      st(`M${f(ex - w - 0.2)} -0.95Q${f(ex)} -2.25 ${f(ex + w + 0.2)} -0.95`, "#2a1612", 0.4 + lid * 0.4) +
+      (lash ? st(`M${f(ex + side * (w + 0.15))} -1.05l${f(side * 0.55)} -0.35`, "#2a1612", 0.3) : "") +
+      st(`M${f(ex - w * 0.7)} -0.45Q${f(ex)} -0.05 ${f(ex + w * 0.7)} -0.45`, dk, 0.18, 0.5) +
+      st(`M${f(ex - w * 1.1)} -1.9Q${f(ex)} -2.9 ${f(ex + w * 1.1)} -1.9`, dk, 0.22, 0.55)
     );
   };
   const lsc = d > 0 ? 1 : 1 - Math.abs(d) * 0.18, rsc = d < 0 ? 1 : 1 - Math.abs(d) * 0.18;
   s += eyeAt(-2.15 + fx * 0.9, lsc, -1) + eyeAt(2.15 + fx * 1.0, rsc, 1);
-  // brows (inner end lower for a stern look)
-  s += st(`M${f(-4 + fx)} -2.2Q${f(-2.4 + fx)} -3.4 ${f(-0.7 + fx)} -2.3`, brow, bw);
-  s += st(`M${f(0.7 + fx)} -2.3Q${f(2.4 + fx)} -3.4 ${f(4 + fx)} -2.2`, brow, bw);
+  // brows as tapered shapes (inner end lower when stern)
+  const brw = (ox, ix, sgn) => {
+    const oy = -2.35 - 0.1 * bt, iy = -2.5 + bt * 0.5, my = -3.55 + bt * 0.15, mx = (ox + ix) / 2 + sgn * 0.2;
+    return P(`M${f(ox)} ${f(oy)}Q${f(mx)} ${f(my)} ${f(ix)} ${f(iy)}L${f(ix)} ${f(iy + bw * 0.9)}Q${f(mx)} ${f(my + bw * 0.8)} ${f(ox)} ${f(oy + bw * 0.4)}Z`, brow);
+  };
+  s += brw(-4.1 + fx, -0.6 + fx, -1) + brw(4.1 + fx, 0.6 + fx, 1);
   // nose
   const nx = fx * 1.1;
   s += st(`M${f(nx * 0.5 - 0.3)} -1.2C${f(nx * 0.5)} 0.4 ${f(nx - 0.6)} 1.4 ${f(nx - 0.9)} 2.1`, "#fff", 0.35, 0.35);
-  s += st(`M${f(nx * 0.5 + 0.7)} -1.4C${f(nx * 0.5 + 1.2)} 0.2 ${f(nx + 1.2)} 1.3 ${f(nx + 1.2)} 2.1`, dk, 0.4, 0.65);
-  s += st(`M${f(nx - 1.3)} 2.2Q${f(nx)} 2.9 ${f(nx + 1.3)} 2.2`, dk, 0.35, 0.8);
-  s += C(nx - 0.7, 2.25, 0.28, "#3a1810", 'opacity=".6"') + C(nx + 0.7, 2.25, 0.28, "#3a1810", 'opacity=".6"');
-  // mouth
-  const mx = fx;
-  const lip = "#a8503f";
-  if (mouth === "smile") s += st(`M${f(mx - 1.9)} 3.6Q${f(mx)} 5 ${f(mx + 1.9)} 3.6`, "#5a2418", 0.4) + P(`M${f(mx - 1.4)} 4.1Q${f(mx)} 5.3 ${f(mx + 1.4)} 4.1Q${f(mx)} 4.6 ${f(mx - 1.4)} 4.1Z`, "#f4ece0", 'opacity=".9"');
-  else if (mouth === "open") s += P(`M${f(mx - 1.7)} 3.9Q${f(mx)} 3.4 ${f(mx + 1.7)} 3.9Q${f(mx + 1.2)} 5.6 ${f(mx)} 5.7Q${f(mx - 1.2)} 5.6 ${f(mx - 1.7)} 3.9Z`, "#4a1812") + P(`M${f(mx - 1.4)} 4Q${f(mx)} 3.6 ${f(mx + 1.4)} 4L${f(mx + 1.2)} 4.5L${f(mx - 1.2)} 4.5Z`, "#f4ece0");
-  else if (mouth === "grim") s += st(`M${f(mx - 1.9)} 4.3Q${f(mx)} 3.5 ${f(mx + 1.9)} 4.3`, "#4a1c14", 0.45);
-  else s += st(`M${f(mx - 1.8)} 3.9Q${f(mx - 0.5)} 3.65 ${f(mx)} 3.9Q${f(mx + 0.5)} 3.65 ${f(mx + 1.8)} 3.9`, "#4a1c14", 0.4) + E(mx, 4.55, 1.0, 0.38, lip, 'opacity=".55"');
+  s += st(`M${f(nx * 0.5 + 0.7)} -1.4C${f(nx * 0.5 + 1.2)} 0.2 ${f(nx + 1.2)} 1.3 ${f(nx + 1.3)} 2.1`, dk, 0.4, 0.6);
+  s += st(`M${f(nx - 1.4)} 2.2Q${f(nx)} 2.9 ${f(nx + 1.4)} 2.2`, dk, 0.35, 0.8) + st(`M${f(nx - 1.4)} 2Q${f(nx - 1.7)} 2.5 ${f(nx - 1)} 2.6M${f(nx + 1.4)} 2Q${f(nx + 1.7)} 2.5 ${f(nx + 1)} 2.6`, dk, 0.25, 0.6);
+  s += C(nx - 0.65, 2.3, 0.26, "#3a1810", 'opacity=".55"') + C(nx + 0.65, 2.3, 0.26, "#3a1810", 'opacity=".55"') + E(nx - 0.1, 1.5, 0.35, 0.5, "#fff", 'opacity=".28"');
+  // mouth: real lips, corner shading, philtrum
+  const mx = fx, lp = lips, dlp = "#5a2228";
+  s += st(`M${f(mx - 0.4)} 2.7Q${f(mx - 0.3)} 3.4 ${f(mx - 0.5)} 3.6M${f(mx + 0.4)} 2.7Q${f(mx + 0.3)} 3.4 ${f(mx + 0.5)} 3.6`, dk, 0.2, 0.5);
+  const lipTop = (a, b) => P(`M${f(mx - a)} ${b}Q${f(mx - a * 0.5)} ${f(b - 0.45)} ${f(mx - 0.3)} ${f(b - 0.25)}Q${f(mx)} ${f(b - 0.4)} ${f(mx + 0.3)} ${f(b - 0.25)}Q${f(mx + a * 0.5)} ${f(b - 0.45)} ${f(mx + a)} ${b}Q${f(mx)} ${f(b + 0.2)} ${f(mx - a)} ${b}Z`, lp);
+  if (mouth === "smile") {
+    s += P(`M${f(mx - 2)} 3.7Q${f(mx)} 5.4 ${f(mx + 2)} 3.7Q${f(mx)} 4 ${f(mx - 2)} 3.7Z`, "#fff4ea") + st(`M${f(mx - 2.1)} 3.6Q${f(mx)} 5.2 ${f(mx + 2.1)} 3.6`, dlp, 0.4) + st(`M${f(mx - 1.6)} 4.4Q${f(mx)} 5.7 ${f(mx + 1.6)} 4.4`, lp, 0.45, 0.9) + st(`M${f(mx - 2.4)} 3.3Q${f(mx - 2.7)} 3.9 ${f(mx - 2.2)} 4.2M${f(mx + 2.4)} 3.3Q${f(mx + 2.7)} 3.9 ${f(mx + 2.2)} 4.2`, dk, 0.28, 0.6);
+  } else if (mouth === "soft") {
+    s += lipTop(1.9, 3.95) + P(`M${f(mx - 1.6)} 4Q${f(mx)} 5.1 ${f(mx + 1.6)} 4Q${f(mx)} 4.15 ${f(mx - 1.6)} 4Z`, "#cc7078") + st(`M${f(mx - 2)} 3.95Q${f(mx)} 4.35 ${f(mx + 2)} 3.95`, dlp, 0.3) + E(mx - 0.3, 4.4, 0.7, 0.2, "#fff", 'opacity=".35"') + st(`M${f(mx + 2.1)} 3.8l0.3 -0.3`, dk, 0.25, 0.6);
+  } else if (mouth === "open") {
+    s += P(`M${f(mx - 1.9)} 3.9Q${f(mx)} 3.3 ${f(mx + 1.9)} 3.9Q${f(mx + 1.4)} 5.8 ${f(mx)} 5.9Q${f(mx - 1.4)} 5.8 ${f(mx - 1.9)} 3.9Z`, "#4a1812") + P(`M${f(mx - 1.6)} 3.9Q${f(mx)} 3.45 ${f(mx + 1.6)} 3.9L${f(mx + 1.3)} 4.5L${f(mx - 1.3)} 4.5Z`, "#fff4ea") + E(mx, 5.3, 0.9, 0.5, "#c8505a") + st(`M${f(mx - 2)} 3.8Q${f(mx)} 3.2 ${f(mx + 2)} 3.8`, lp, 0.45) + st(`M${f(mx - 1.4)} 5.8Q${f(mx)} 6.4 ${f(mx + 1.4)} 5.8`, lp, 0.5);
+  } else if (mouth === "grim") {
+    s += lipTop(1.9, 4.1) + st(`M${f(mx - 2)} 4.4Q${f(mx)} 3.6 ${f(mx + 2)} 4.4`, dlp, 0.42) + st(`M${f(mx - 1.3)} 4.9Q${f(mx)} 5.2 ${f(mx + 1.3)} 4.9`, lp, 0.3, 0.7);
+  } else {
+    s += lipTop(1.9, 3.9) + P(`M${f(mx - 1.7)} 4Q${f(mx)} 5 ${f(mx + 1.7)} 4Q${f(mx)} 4.1 ${f(mx - 1.7)} 4Z`, "#c8686e") + st(`M${f(mx - 1.9)} 3.95Q${f(mx - 0.5)} 3.75 ${f(mx)} 3.95Q${f(mx + 0.5)} 3.75 ${f(mx + 1.9)} 3.95`, dlp, 0.34) + E(mx - 0.4, 4.45, 0.6, 0.18, "#fff", 'opacity=".3"');
+  }
+  s += st(`M${f(mx - 1.1)} 5.9Q${f(mx)} 6.3 ${f(mx + 1.1)} 5.9`, dk, 0.2, 0.35);
   // wrinkles
   if (old) {
     const w = (d2) => st(d2, dk, 0.22, 0.45 * old + 0.2);
@@ -88,6 +109,24 @@ function head(u, nm, o = {}) {
     s += w(`M${f(-1.8 + fx)} 1.6Q${f(-2.4 + fx)} 3 ${f(-1.9 + fx)} 4.1`) + w(`M${f(1.8 + fx)} 1.6Q${f(2.4 + fx)} 3 ${f(1.9 + fx)} 4.1`);
   }
   return s;
+}
+
+// A torso with sloping shoulders: the neck base (width ~7) at cx, top y, half width hw at the shoulder line, down to y1.
+// Returns the path data; fill and outline are the caller's. The neck column of head() overlaps the top of it.
+const torsoD = (cx, top, hw, y1, slope = 7, nh = 8) => `M${f(cx - nh)} ${top}C${f(cx - nh * 1.1)} ${f(top + slope * 0.12)} ${f(cx - hw * 0.7)} ${f(top + slope * 0.35)} ${f(cx - hw)} ${f(top + slope)}L${f(cx - hw * 1.05)} ${y1}L${f(cx + hw * 1.05)} ${y1}L${f(cx + hw)} ${f(top + slope)}C${f(cx + hw * 0.7)} ${f(top + slope * 0.35)} ${f(cx + nh * 1.1)} ${f(top + slope * 0.12)} ${f(cx + nh)} ${top}Z`;
+
+// A relaxed hand, fingers up, thumb on the left (local: wrist at 0,3.4, about 6 wide, 8 tall). Rotate / scale it in place.
+function hand(u, nm, skin, rot = 0, sc = 1, curl = 0.5) {
+  const g = u(nm);
+  const fing = (x, len, a, w = 1.15) => `<path d="M${f(-w / 2)} 0C${f(-w * 0.55)} ${f(-len * 0.4)} ${f(-w * 0.5)} ${f(-len * 0.8)} ${f(-w * 0.3)} ${f(-len + 0.4)}Q0 ${f(-len - 0.3)} ${f(w * 0.3)} ${f(-len + 0.4)}C${f(w * 0.5)} ${f(-len * 0.8)} ${f(w * 0.55)} ${f(-len * 0.4)} ${f(w / 2)} 0Z" fill="${url(g)}" stroke="${skin[2]}" stroke-width=".25" transform="translate(${x} -3.4) rotate(${a})"/><path d="M${x - 0.2} ${f(-3.4 - len * 0.45)}h0.4M${x - 0.2} ${f(-3.4 - len * 0.75)}h0.4" stroke="${skin[2]}" stroke-width=".2" opacity=".6" transform="rotate(${a} ${x} -3.4)"/>`;
+  return G(
+    defs(lin(g, [[0, skin[0]], [0.55, skin[1]], [1, skin[2]]], 0, 0, 1, 1)) +
+      PS("M-1.5 4.4C-2.6 3 -2.8 0 -2.6 -2.6L2.8 -2.6C3 0 2.6 3 1.6 4.4Z", url(g), skin[2], 0.28) +
+      fing(-1.55, 3.7 - curl, -9) + fing(-0.5, 4.2 - curl, -3) + fing(0.6, 3.9 - curl, 3) + fing(1.6, 3.0 - curl, 10, 1) +
+      PS("M-2.5 0.6C-4.2 -0.6 -4.8 -2.6 -4 -4C-3 -3.4 -2.2 -2.4 -1.6 -1.2Z", skin[1], skin[2], 0.26) +
+      st("M-1.4 1.8Q0 2.6 1.6 1.8", skin[2], 0.2, 0.5),
+    at(0, 0, sc, rot),
+  );
 }
 
 // A fist closed round a vertical haft (local: centre of the fist at 0,0, about 6 wide, 5 tall).
@@ -137,26 +176,32 @@ function dwarf(u, nm, o) {
   const g = u(nm);
   let t = defs(lin(g + "b", [[0, beard[0]], [0.5, beard[1]], [1, beard[2]]], 0, 0, 0.7, 1), lin(g + "t", [[0, tunic[0]], [0.5, tunic[1]], [1, tunic[2]]], 0, 0, 1, 1), lin(g + "g", [[0, gc[0]], [0.5, gc[1]], [1, gc[2]]], 0, 0, 1, 1));
   // body: broad shoulders, mail gorget, studded belt
-  t += PS("M-15 48L-13.4 15C-11.6 9 -5 6.4 0 6.4C5 6.4 11.6 9 13.4 15L15 48Z", url(g + "t"), "#0a0806", 0.4);
-  t += strands(seed + 1, [-12, 14], [12, 14], [-13, 46], [13, 46], 9, 2, "#0a0806", 0.3, 0.5, 2) + st("M-11 14C-12 24 -12.4 34 -12.6 44", "#fff", 0.3, 0.25);
+  t += PS(torsoD(0, 6.4, 15, 50, 7.5, 5.5), url(g + "t"), "#0a0806", 0.4);
+  // arms: sleeves hanging from the shoulders, leather caps, fists on the tool or belt
+  for (const sx of [-1, 1]) {
+    t += PS(`M${sx * 15} 13C${sx * 18.4} 17 ${sx * 18} 23 ${sx * 15.4} 27L${sx * 10.4} 25.6C${sx * 11.6} 22 ${sx * 11.4} 18 ${sx * 10.6} 14.6Z`, url(g + "t"), "#0a0806", 0.4) + st(`M${sx * 16} 15C${sx * 17.4} 19 ${sx * 16.4} 23 ${sx * 15} 25`, "#fff", 0.3, 0.3) + st(`M${sx * 13.6} 17C${sx * 14.4} 20 ${sx * 13.6} 23 ${sx * 12.6} 25`, "#0a0806", 0.3, 0.5);
+    t += PS(`M${sx * 15.2} 24.4L${sx * 10.2} 23.2L${sx * 9.8} 26.2L${sx * 14.8} 27.6Z`, "#4a2c18", "#140a06", 0.3) + E(sx * 14, 12.6, 3.6, 2.2, "#5a3820", `stroke="#140a06" stroke-width=".3" transform="rotate(${sx * 28} ${sx * 14} 12.6)"`) + C(sx * 14.6, 12.2, 0.5, "#d8b050");
+  }
+  t += strands(seed + 1, [-12, 14], [12, 14], [-13, 46], [13, 46], 5, 2, "#0a0806", 0.3, 0.5, 2) + st("M-11 14C-12 24 -12.4 34 -12.6 44", "#fff", 0.3, 0.25);
   t += PS("M-14 31C-4 34.4 4 34.4 14 31L14.2 35.4C4 39 -4 39 -14.2 35.4Z", "#4a2c18", "#140a06", 0.3) + PS("M-2.4 33.6H2.6V38H-2.4Z", "#d8b050", "#5a4010", 0.3) + [-9, -6, 6, 9].map((a) => C(a, 34.6, 0.5, "#d8b050")).join("");
-  t += PS("M-8 6.8C-3 11.6 3 11.6 8 6.8L10.4 10.4C4 17.4 -4 17.4 -10.4 10.4Z", "#9a9eae", "#1a1c26", 0.3) + st("M-8 7.6C-3 12 3 12 8 7.6", "#fff", 0.3, 0.6) + `<path d="M-8 9C-3 14 3 14 8 9" stroke="#000" stroke-width="2" opacity=".15" fill="none" stroke-dasharray=".4 .5"/>`;
+  t += PS("M-8 6.8C-3 11.6 3 11.6 8 6.8L10.4 10.4C4 17.4 -4 17.4 -10.4 10.4Z", "#9a9eae", "#1a1c26", 0.3) + st("M-8 7.6C-3 12 3 12 8 7.6", "#fff", 0.3, 0.6);
   const hood = "M-8.2 10C-10.2 -2 -7.8 -10 -1 -12.6C1 -13.4 3.4 -15.8 6.8 -17.6C6.2 -15 5.8 -13.4 6.2 -11.8C8.8 -8 9.8 -1 8.2 10C4.6 6 -4.6 6 -8.2 10Z";
   const open = "M-5.4 -3.8C-5.4 -8 -2.4 -9.6 0 -9.6C2.4 -9.6 5.4 -8 5.4 -3.8C5.6 1 4.8 5 3 6.6C1.4 7.6 -1.4 7.6 -3 6.6C-4.8 5 -5.6 1 -5.4 -3.8Z";
   if (gear === "hood") t += PS(hood, url(g + "g"), "#0a0806", 0.35);
-  t += G(head(u, nm + "h", { skin, d, brow, bw: 1.1, mouth, eye, neck: 1.2, old: 0.3, rosy }), "scale(1.1 1)");
+  t += G(head(u, nm + "h", { skin, d, brow, bw: 1.1, mouth, eye, neck: 1.2, old: 0, rosy }), "scale(1.1 1)");
   if (gear === "hood") t += `<path fill-rule="evenodd" d="${hood}${open}" fill="${url(g + "g")}" stroke="#0a0806" stroke-width=".3"/>` + st(open.split("C")[0] + "C-5.4 -8 -2.4 -9.6 0 -9.6C2.4 -9.6 5.4 -8 5.4 -3.8", gc[0], 0.4, 0.6) + st("M-7.2 -6C-6.4 -9 -3.4 -11.4 -0.4 -12", "#fff", 0.35, 0.35);
   t += P("M-5.2 -3.4H5.2V-0.4Q0 -1.8 -5.2 -0.4Z", "#14080a", 'opacity=".3"');
   t += st("M-4.4 -2.4Q-2.4 -3.8 -0.4 -2.6M0.8 -2.6Q2.8 -3.8 4.8 -2.4", brow, 1.3, 0.95) + st("M-4.2 -2.7Q-2.4 -3.9 -0.5 -2.8M1 -2.8Q2.8 -3.9 4.6 -2.7", beard[0], 0.35, 0.7);
   const bd = style === "forked" ? "M-5.4 -0.2C-9 6 -9.2 14 -6.8 22L-5.2 25.6L-2.4 20.8L0 24.6L2.4 20.8L5.2 25.6L6.8 22C9.2 14 9 6 5.4 -0.2C3 2.4 -3 2.4 -5.4 -0.2Z" : "M-5.4 -0.2C-8.8 6 -8.8 16 -4.8 23C-3.2 26 -1.4 28 0 29.6C1.4 28 3.2 26 4.8 23C8.8 16 8.8 6 5.4 -0.2C3 2.4 -3 2.4 -5.4 -0.2Z";
   t += PS(bd, url(g + "b"), "#0a0604", 0.4);
-  t += strands(seed + 2, [-5, 3], [5, 3], [-6, 20], [6, 20], 18, 2, beard[0], 0.28, 0.5, 1.6) + strands(seed + 3, [-5, 4], [5, 4], [-4, 26], [4, 24], 14, 1.6, beard[2], 0.32, 0.55, 1.4);
+  t += strands(seed + 2, [-5, 3], [5, 3], [-6, 20], [6, 20], 9, 2, beard[0], 0.28, 0.5, 1.6) + strands(seed + 3, [-5, 4], [5, 4], [-4, 26], [4, 24], 9, 1.6, beard[2], 0.32, 0.55, 1.4);
   if (style === "braided") for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) t += E(sx * 3.4, 6 + i * 2.4, 1.5, 1.1, i % 2 ? beard[1] : beard[2], `stroke="#0a0604" stroke-width=".2" transform="rotate(${sx * 20} ${sx * 3.4} ${6 + i * 2.4})"`);
   if (style === "braided") t += E(-3.4 - 0.6, 20.4, 1.2, 0.9, "#e0b84a") + E(3.4 + 0.6, 20.4, 1.2, 0.9, "#e0b84a");
   t += PS("M0 2.6C-2.4 1.4 -6 1.6 -7.4 4.4C-7.8 6.2 -6 7.2 -4 6.6C-2.4 6 -1 4.8 0 4.8C1 4.8 2.4 6 4 6.6C6 7.2 7.8 6.2 7.4 4.4C6 1.6 2.4 1.4 0 2.6Z", url(g + "b"), "#0a0604", 0.3) + strands(seed + 4, [-7, 4], [-0.4, 3], [-7, 6.4], [-0.4, 5], 6, 0.6, beard[0], 0.2, 0.6, 0.4) + strands(seed + 5, [0.4, 3], [7, 4], [0.4, 5], [7, 6.4], 6, 0.6, beard[2], 0.2, 0.6, 0.4);
   if (gear === "helm") {
     t += PS("M-5.9 -2.6C-6.4 -8.8 -3.4 -12.6 0 -13C3.4 -12.6 6.4 -8.8 5.9 -2.6C3 -3.8 -3 -3.8 -5.9 -2.6Z", url(g + "g"), "#0a0806", 0.3) + PS("M-6 -2.4C-3 -3.6 3 -3.6 6 -2.4L5.8 -4.4C3 -5.6 -3 -5.6 -5.8 -4.4Z", gc[1], "#0a0806", 0.25) + st("M-5.4 -4.4C-3 -5.4 3 -5.4 5.4 -4.4", "#fff", 0.3, 0.6) + P("M-0.5 -13L0.6 -13L1 -5.6L-1 -5.6Z", gc[0], 'opacity=".7"') + PS("M-0.75 -3.8L0.95 -3.8L1 -1.2L0 -0.7L-0.8 -1.2Z", gc[1], "#0a0806", 0.2) + [-4.4, -2.3, 2.5, 4.5].map((a) => C(a, -4.1, 0.28, "#f0d890")).join("") + st("M-3.8 -10.4C-4.1 -8.4 -4.2 -6.6 -4.2 -5.6", "#fff", 0.4, 0.5);
   }
+  for (const sx of [-1, 1]) t += G(PS("M-2.8 -2C-3 -3.2 3 -3.4 3.2 -1.8C3.4 1 2 3 0 3C-2 3 -3 1 -2.8 -2Z", skin[1], skin[2], 0.3) + st("M-2.6 -0.4Q0 -1.2 2.8 -0.4M-2.4 1.2Q0 0.4 2.6 1.2", skin[2], 0.25, 0.7), at(sx * 12.8, 28.6, 1));
   return G(t, at(x, y, s));
 }
 
@@ -527,6 +572,7 @@ export const SCENES = {
       rad(u("pal"), [[0, "#fff2b0", 1], [0.25, "#ff9a30", 0.85], [0.6, "#e02a10", 0.5], [1, "#e02a10", 0]]),
       rad(u("ball"), [[0, "#ffe070"], [0.4, "#ff7a22"], [0.8, "#b01808"], [1, "#400808"]], 0.45, 0.45, 0.6),
       rad(u("under"), [[0, "#ff6a28", 0.7], [1, "#ff6a28", 0]], 0.5, 1, 0.9),
+      lin(u("hh"), [[0, sk[0]], [0.5, sk[1]], [1, sk[2]]], 0, 0, 1, 1),
     );
     o += `<rect width="100" height="110" fill="${url(u("sky"))}"/>`;
     // lightning and ash clouds
@@ -544,24 +590,31 @@ export const SCENES = {
     // long white hair behind the shoulders, then the robe (silvery white, lit orange from below) and the high collar
     const HX = 47, HY = 37, HS = 1.6;
     o += G(PS("M-5 -3C-9 -10 9 -10 5 -3C9.4 3 10.6 12 9.6 21L-9.6 21C-10.6 12 -9.4 3 -5 -3Z", url(u("hair")), "#6a6276", 0.3) + strands(6, [-5, -6], [5, -6], [-9, 20], [9, 20], 16, 2, "#8a8296", 0.22, 0.6, 1.5) + strands(7, [-4, -5], [5, -5], [-8, 20], [10, 20], 8, 2, "#fff", 0.25, 0.8, 1.5), at(HX, HY, HS));
-    o += PS("M12 112L18 80C21 66 32 55 40 53L54 53C64 55 76 66 80 80L88 112Z", url(u("robe")), "#2a1a2a", 0.5);
-    o += P("M12 112L18 80C21 66 32 55 40 53L54 53C64 55 76 66 80 80L88 112Z", url(u("under")), 'opacity=".65"');
+    o += PS(torsoD(47, 50, 34, 114, 14, 9), url(u("robe")), "#2a1a2a", 0.5);
+    o += P(torsoD(47, 50, 34, 114, 14, 9), url(u("under")), 'opacity=".65"');
     o += strands(3, [22, 74], [72, 70], [18, 110], [82, 110], 16, 4, "#5a4658", 0.4, 0.5, 3) + strands(4, [30, 66], [66, 66], [26, 106], [76, 106], 10, 3, "#ffffff", 0.3, 0.5, 3);
     o += st("M38 54C42 62 52 62 56 54", "#2a1a2a", 0.5, 0.7) + st("M40 56C44 62 51 62 55 56", "#ffffff", 0.3, 0.6);
-    o += G(PS("M-4 8C-9 7 -13 1 -15 -8C-11 -4 -7 -2 -4 -1.5Z", url(u("robe")), "#2a1a2a", 0.3) + PS("M4 8C9 7 13 1 15 -8C11 -4 7 -2 4 -1.5Z", "#c8bec8", "#2a1a2a", 0.3) + st("M-13.4 -6C-10 -2 -7 1 -4 2.6", "#ffffff", 0.3, 0.7), at(HX, HY + 6, HS));
+    o += G(
+      PS("M-4 6C-8 5 -11 1 -13 -7L-9.5 -10.5L-6 -5L-4 -1Z", url(u("robe")), "#2a1a2a", 0.3) + P("M-6 -5L-4 -1L-4 6C-3 2 -3 -2 -6 -5Z", "#6a5a74", 'opacity=".75"') + st("M-13 -7L-9.5 -10.5L-6 -5M-11 -3C-9 1 -7 3 -4 4", "#fff", 0.35, 0.8) +
+        PS("M4 6C8 5 11 1 13 -7L9.5 -10.5L6 -5L4 -1Z", "#cfc6d2", "#2a1a2a", 0.3) + P("M6 -5L4 -1L4 6C3 2 3 -2 6 -5Z", "#4a3a56", 'opacity=".8"') + st("M13 -7L9.5 -10.5L6 -5", "#fff", 0.3, 0.6) +
+        PS("M-12 6C-6 10 6 10 12 6L13 2C6 6 -6 6 -13 2Z", url(u("robe")), "#2a1a2a", 0.3) + st("M-11 5.4C-5 9 5 9 11 5.4", "#fff", 0.3, 0.7),
+      at(HX, HY + 6, HS),
+    );
     o += G(head(u, "h", { skin: sk, d: -0.18, brow: "#b8b4c0", bw: 0.8, mouth: "grim", eye: "#2a3a44", neck: 2.4, old: 0.55, lid: 0.28 }), at(HX, HY, HS));
     o += G(P("M-5 -3.4H5V0Q0 -2 -5 0Z", "#14080c", 'opacity=".3"') + P("M-4.6 0.8C-3 4 0 5.4 3 4C4 3.2 4.6 1.8 4.6 0.8L4.6 6C3 7.6 -3 7.6 -4.6 6Z", "#ff6a28", 'opacity=".22"'), at(HX, HY, HS));
     // brows slanted, high brow, short pointed beard + moustache
     o += G(st("M-4.4 -2.2Q-2.6 -3.5 -0.6 -2.4M0.8 -2.4Q2.8 -3.5 4.6 -2.2", "#e8e4ee", 0.95, 0.95) + P("M-5 -3.5C-5.6 -8 -2 -9.6 0 -9.6C2 -9.6 5.6 -8 5 -3.5C3.4 -5.6 -3.4 -5.6 -5 -3.5Z", url(u("hair"))) + strands(2, [-4.8, -4.4], [4.8, -4.4], [-5.8, -1.5], [5.8, -1.5], 9, 1.2, "#8a8296", 0.2, 0.7, 0.4), at(HX, HY, HS));
     o += G(PS("M-4.2 1.4C-4.8 5 -3 8 0 12.6C3 8 4.8 5 4.2 1.4C2.8 3.6 1.6 4.4 0 4.2C-1.6 4.4 -2.8 3.6 -4.2 1.4Z", url(u("hair")), "#6a6276", 0.25) + strands(3, [-4, 3], [4, 3], [-1, 11], [1, 11], 8, 1.4, "#8a8296", 0.2, 0.7, 0.5) + P("M0 3.2C-2 2.6 -4 3 -4.6 4.2C-3 4.8 -1.6 4.4 0 3.9C1.6 4.4 3 4.8 4.6 4.2C4 3 2 2.6 0 3.2Z", "#e8e4ee", 'stroke="#6a6276" stroke-width=".2"'), at(HX, HY, HS));
-    // palantir cupped in a long-fingered hand, red light on his face
-    o += `<circle cx="63" cy="73" r="26" fill="${url(u("pal"))}" opacity=".75"/>`;
-    o += PS("M54 92C54 86 58 83 62 83C67 83 71 86 71 92L74 112L52 112Z", url(u("robe")), "#2a1a2a", 0.4) + st("M58 92L57 110M66 92L68 110", "#5a4658", 0.4, 0.5);
-    o += `<circle cx="63" cy="75" r="8.4" fill="${url(u("ball"))}" stroke="#2a0806" stroke-width=".4"/>`;
-    o += st("M57.4 76C59 71 63 70 66 72C68.4 73.6 68.6 77 66 78", "#fff2b0", 0.5, 0.7) + st("M60 79C63 82 67 80 68 77", "#ffd070", 0.4, 0.5) + E(60.4, 71, 2.2, 1.2, "#fff", 'opacity=".55" transform="rotate(-30 60.4 71)"');
-    o += PS("M54.4 84.4C56 81.4 58 81 60 82.4L64 83L66 82.4C68 81.4 70 82.6 71 85L68 91L58 91C55 90 53.4 88 54.4 84.4Z", sk[1], sk[2], 0.3);
-    o += [[53.6, 80.6, -22, 2.3], [56.4, 77, -8, 2.5], [60.6, 76.8, 6, 2.4], [65, 79, 20, 2.3]].map(([x, y, a, w]) => `<path d="M0 8C-${w * 0.7} 4 -${w * 0.6} 1 -${w * 0.2} -2C0.4 -3.2 ${w * 0.8} -2 ${w} 1C${w * 1.1} 4 ${w * 0.8} 6 ${w * 0.6} 8Z" fill="${sk[1]}" stroke="${sk[2]}" stroke-width=".25" transform="translate(${x} ${y + 3}) rotate(${a})"/>`).join("");
-    o += PS("M55 90H70L71 93.4H54Z", "#dcd4dc", "#2a1a2a", 0.3);
+    // palantir cradled in a long-fingered hand rising from a wide bell sleeve, red light on his face
+    o += `<circle cx="63" cy="74" r="26" fill="${url(u("pal"))}" opacity=".75"/>`;
+    o += limb([62, 58], [81, 68], [62.6, 88], 17, 9, url(u("robe")), "#2a1a2a", 0.45) + st("M66 62C76 68 76 80 66 88M62 64C70 70 70 80 63 86", "#5a4658", 0.45, 0.55) + st("M64 60C74 62 80 68 78 76", "#fff", 0.35, 0.6);
+    o += `<circle cx="62.6" cy="74" r="8.6" fill="${url(u("ball"))}" stroke="#2a0806" stroke-width=".4"/>`;
+    o += st("M56.8 75C58.4 70 62.6 69 65.6 71C68 72.6 68.2 76 65.6 77", "#fff2b0", 0.5, 0.7) + st("M59.6 78C62.6 81 66.6 79 67.6 76", "#ffd070", 0.4, 0.5) + E(60, 70, 2.2, 1.2, "#fff", 'opacity=".55" transform="rotate(-30 60 70)"');
+    o += PS("M55.6 86C55.6 82 58.8 80.6 62.6 80.6C66.4 80.6 69.6 82 69.6 86C69.6 89.4 66.6 91 62.6 91C58.6 91 55.6 89.4 55.6 86Z", url(u("hh")), sk[2], 0.3);
+    for (const [S1, C1, T1, w] of [[56, [51.4, 82], [53.4, 70.6], 2.9], [58.6, [54.6, 80], [56.4, 68.6], 3], [66.6, [70.8, 80], [68.8, 68.6], 3], [69, [74, 82], [72, 71.4], 2.6]]) {
+      o += limb([S1, 85], C1, T1, w, w * 0.55, url(u("hh")), sk[2], 0.28) + st(`M${f1((S1 + T1[0]) / 2 + 0.2)} ${f1((85 + T1[1]) / 2)}h1`, sk[2], 0.22, 0.7) + E(T1[0], T1[1] + 0.4, 0.8, 0.55, "#f0c8b8", 'opacity=".8"');
+    }
+    o += limb([59.4, 88], [57, 82], [61, 76], 3.4, 1.9, url(u("hh")), sk[2], 0.28) + E(61.2, 76, 0.9, 0.6, "#f0c8b8", 'opacity=".8"') + st("M58 86C59 85 61 84 62 84", sk[2], 0.22, 0.6);
     // hot rim light on the left of the figure
     o += st("M31 72C26 80 22 92 20 108", "#ff9a50", 0.5, 0.5);
     return finish(o, { vig: 1 });
@@ -643,30 +696,29 @@ export const SCENES = {
     o += st("M0 58L30 56M0 62L30 60", "#c8a060", 0.7, 0.8) + [4, 12, 20, 28].map((x) => R(x, 52, 1.2, 10, "#c8a060")).join("");
     o += `<path d="M30 112C40 96 46 84 56 70C60 66 68 66 72 68C62 80 66 98 74 112Z" fill="${url(u("road"))}" opacity=".9"/>`;
     o += rays(14, 26, 10, "#fff6c0", 0.1, 150, 0.3) + mist(u("m1"), 64, 20, "#f4e8b8", 0.3);
-    o += `<g transform="translate(0 -12) scale(1 1.12)">`;
-    // SAM (right, behind): pack with a bedroll and a frying pan
-    o += PS("M70 66C68 52 76 46 86 48C96 50 98 62 96 72L94 84L72 84Z", "#7a5230", "#241408", 0.5) + PS("M68 54C70 46 92 44 98 52L98 58C90 52 74 54 68 58Z", "#b0a478", "#241408", 0.4) + st("M72 53C80 49 90 49 96 54", "#fff", 0.3, 0.5) + st("M76 60V80M86 58V80", "#241408", 0.4, 0.5);
-    o += PS("M56 112L58 86C60 74 66 66 74 64L86 64C94 66 98 74 98 86L100 112Z", url(u("jacS")), "#241408", 0.5) + PS("M66 64C70 76 74 84 78 112L66 112C64 90 64 74 66 64Z", url(u("vestS")), "#241408", 0.4) + st("M66 66C68 78 70 90 72 108", "#f0d890", 0.35, 0.5) + [70, 76, 82, 88].map((y, i) => C(69 + i * 0.4, y, 0.7, "#e8c870", 'stroke="#5a4a18" stroke-width=".25"')).join("");
-    o += P("M62 66C64 64 70 62 74 63L72 68C68 69 64 70 62 66Z", "#f4ecd0", 'stroke="#8a7a50" stroke-width=".3"');
-    o += "</g>";
-    o += G(E(0, 0, 7.4, 6.2, "#2a2420", 'stroke="#0a0806" stroke-width=".5"') + E(0, 0, 5.8, 4.8, "#3a342e") + st("M-5 -2C-3 -4 1 -4.4 4 -3", "#b8b0a0", 0.5, 0.8) + PS("M6.6 -1L16 -3.4L16.4 -1.2L7 1.4Z", "#1a1612", "#0a0806", 0.3) + C(15.6, -2.4, 0.5, "#8a8478"), at(82, 88, 1, -30));
+    const HT = (x, y, s) => `${at(x, y, s)} scale(1.16 0.95)`;
+    // SAM (right, behind): pack with a bedroll and a frying pan, straps over his shoulders
+    o += PS("M66 62C64 46 74 40 86 42C98 44 101 58 98 70L96 84L68 84Z", "#7a5230", "#241408", 0.5) + PS("M63 49C66 40 90 38 100 46L100 52C90 46 72 48 64 53Z", "#b0a478", "#241408", 0.4) + st("M68 47C78 43 92 43 99 48", "#fff", 0.3, 0.5) + st("M74 52V76M86 50V76", "#241408", 0.4, 0.5);
+    o += G(E(0, 0, 7.4, 6.2, "#2a2420", 'stroke="#0a0806" stroke-width=".5"') + E(0, 0, 5.8, 4.8, "#3a342e") + st("M-5 -2C-3 -4 1 -4.4 4 -3", "#b8b0a0", 0.5, 0.8) + PS("M6.6 -1L16 -3.4L16.4 -1.2L7 1.4Z", "#1a1612", "#0a0806", 0.3) + C(15.6, -2.4, 0.5, "#8a8478"), at(92, 72, 1, 40));
     const SX = 72, SY = 51, SS = 1.55;
-    o += G(head(u, "hs", { skin: skS, d: -0.15, brow: "#7a4a24", bw: 0.55, mouth: "smile", eye: "#6a4a2a", neck: 2, rosy: 0.22, lid: 0.12 }), `${at(SX, SY, SS)} scale(1.16 0.95)`);
-    o += G(curls(7, "#9a6a38", "#e8b878", 15), `${at(SX, SY, SS)} scale(1.16 0.95)`);
+    o += PS(torsoD(73, 60, 22, 114, 10), url(u("jacS")), "#241408", 0.5);
+    o += st("M53 76C54 90 55 100 56 112M93 76C92 90 92 100 91 112", "#1a0e06", 0.5, 0.5) + st("M58 70C59 82 59 92 59 104", "#e8c898", 0.4, 0.3);
+    o += PS("M63 62L73 82L83 62L80 60L73 70L66 60Z", url(u("vestS")), "#241408", 0.4) + P("M66 62L73 80L80 62L73 72Z", "#f0e8cc") + [74, 80, 86, 92].map((y, i) => C(73, y, 0.7, "#e8c870", 'stroke="#5a4a18" stroke-width=".25"')).join("");
+    o += G(head(u, "hs", { skin: skS, d: -0.15, brow: "#7a4a24", bw: 0.6, mouth: "smile", eye: "#6a4a2a", neck: 2, rosy: 0.25, lid: 0.12, bt: 0.1 }), HT(SX, SY, SS));
+    o += G(curls(7, "#9a6a38", "#e8b878", 15), HT(SX, SY, SS));
+    // shirt collar and jacket lapels over the neck foot, shoulder straps and a gripping hand
+    o += PS("M63 60C68 66 78 66 83 60L87 62C81 72 65 72 59 62Z", "#f4ecd0", "#8a7a50", 0.35) + PS("M59 61L69 66L66 78L56 68Z", url(u("jacS")), "#241408", 0.4) + PS("M87 61L77 66L80 78L90 68Z", url(u("jacS")), "#241408", 0.4);
+    o += PS("M58 64L64 62L65 90L58 90Z", "#4a2c18", "#1a0c06", 0.3) + PS("M82 62L88 64L89 90L82 90Z", "#4a2c18", "#1a0c06", 0.3) + C(61, 80, 0.9, "#d8b050") + C(85, 80, 0.9, "#d8b050");
     // FRODO (left, in front): elven-grey cloak, curly dark hair, the Ring on its chain
-    o += `<g transform="translate(0 -8) scale(1 1.1)">`;
-    o += PS("M8 112L12 84C14 70 22 62 32 60L44 60C54 62 60 70 62 84L66 112Z", url(u("cloakF")), "#14201a", 0.5);
-    o += strands(2, [16, 74], [52, 68], [14, 108], [60, 108], 12, 3, "#14201a", 0.4, 0.55, 2.5) + strands(4, [20, 70], [54, 68], [18, 100], [58, 100], 6, 2, "#d0e8d0", 0.3, 0.4, 2.5);
-    o += PS("M26 60C30 70 40 70 44 60L48 64C42 78 30 78 24 64Z", "#f0e8d4", "#6a5a40", 0.35) + st("M30 70L34 78M40 70L36 78", "#8a7a58", 0.3, 0.6);
-    o += "</g>";
     const FX = 34, FY = 45, FS = 1.62;
-    o += G(head(u, "hf", { skin: skF, d: 0.2, brow: "#2a1810", bw: 0.5, mouth: "calm", eye: "#5a7ab0", neck: 3, lid: 0.18, rosy: 0.05 }), `${at(FX, FY, FS)} scale(1.16 0.95)`);
-    o += G(curls(5, "#34201a", "#9a7a62", 16), `${at(FX, FY, FS)} scale(1.16 0.95)`);
-    o += `<g transform="translate(0 -8) scale(1 1.1)">`;
-    // the Ring and its chain, a leaf brooch
-    o += st("M29 58C32 66 38 66 42 58", "#e8c860", 0.4, 0.95) + `<circle cx="35.6" cy="66.4" r="6" fill="${url(u("ring"))}"/>` + `<circle cx="35.6" cy="66.4" r="1.7" fill="none" stroke="#ffd860" stroke-width=".9"/>` + st("M34.6 65.6Q35.6 65 36.6 65.4", "#fff", 0.3, 0.9);
-    o += PS("M46 70C50 66 55 68 55 72C51 74 47 74 46 70Z", "#b8d0b8", "#2a4a3a", 0.3) + st("M46.4 70.6L53.4 72", "#2a4a3a", 0.25);
-    o += "</g>";
+    o += PS(torsoD(34, 56, 23, 114, 11), url(u("cloakF")), "#14201a", 0.5);
+    o += strands(2, [14, 74], [52, 70], [12, 108], [58, 108], 12, 3, "#14201a", 0.4, 0.55, 2.5) + strands(4, [18, 72], [50, 70], [16, 100], [54, 100], 6, 2, "#d0e8d0", 0.3, 0.4, 2.5) + st("M12 72C11 86 10 98 9 110M56 72C57 86 58 98 59 110", "#0e1a14", 0.5, 0.5);
+    o += PS("M24 57C29 62 39 62 44 57L40 70L34 80L28 70Z", "#f0e8d4", "#6a5a40", 0.35) + st("M30 70L34 78M38 70L34 78", "#8a7a58", 0.3, 0.6);
+    o += G(head(u, "hf", { skin: skF, d: 0.2, brow: "#2a1810", bw: 0.65, mouth: "soft", eye: "#5a7ab0", neck: 2, lid: 0.1, rosy: 0.08, bt: -0.35 }), HT(FX, FY, FS));
+    o += G(curls(5, "#34201a", "#9a7a62", 16), HT(FX, FY, FS));
+    o += PS("M20 57L30 60.6L26 70L16 63Z", url(u("cloakF")), "#14201a", 0.4) + PS("M48 57L38 60.6L42 70L52 63Z", url(u("cloakF")), "#14201a", 0.4) + st("M21 59L28 62M47 59L40 62", "#d0e8d0", 0.3, 0.5);
+    o += st("M25.6 58C27 66 32 72 34.4 73M43 58C41.6 66 37 72 34.6 73", "#e8c860", 0.4, 0.95) + `<circle cx="34.5" cy="74" r="6.2" fill="${url(u("ring"))}"/>` + `<circle cx="34.5" cy="74" r="1.8" fill="none" stroke="#ffd860" stroke-width="1"/>` + st("M33.4 73.2Q34.5 72.5 35.6 73", "#fff", 0.3, 0.9);
+    o += PS("M45 66C49 62 55 65 55 69C51 72 47 71 45 66Z", "#b8d0b8", "#2a4a3a", 0.3) + st("M45.6 66.6L53.4 68.4", "#2a4a3a", 0.25);
     // grass tufts and flowers in front
     o += strands(13, [0, 104], [30, 104], [-3, 92], [32, 90], 24, 3, "#3a7a2c", 0.5, 0.9, 2) + strands(14, [70, 104], [100, 104], [68, 92], [103, 90], 24, 3, "#4a8a34", 0.5, 0.9, 2);
     for (const [x, y, c] of [[6, 94, "#fff"], [12, 98, "#ffe060"], [92, 94, "#fff"], [88, 98, "#ff9ab0"], [96, 100, "#ffe060"]]) o += C(x, y, 0.9, c) + C(x, y, 0.35, "#e0a030");
@@ -693,14 +745,14 @@ export const SCENES = {
     // far white mountains and a pale city on a spur
     o += ridge(81, 52, 18, "#aab4d0", { rim: "#fff", bottom: 112 }) + `<path d="M62 52L66 40L70 52Z M68 52L72 36L77 52Z M74 52L77 42L80 52Z" fill="#e8e4f0" opacity=".85"/>` + mist(u("m0"), 48, 16, "#ffe0c0", 0.5);
     o += `<path d="M0 60C20 50 40 56 60 52C80 48 92 54 100 52L100 112L0 112Z" fill="${url(u("field"))}"/>`;
-    o += strands(2, [0, 64], [100, 62], [-2, 56], [102, 54], 90, 2, "#e8e070", 0.3, 0.5, 2);
+    o += strands(2, [0, 64], [100, 62], [-2, 56], [102, 54], 46, 2, "#e8e070", 0.3, 0.5, 2);
     // MERRY (left): Rohan cap-helm, mail, green cloak, pipe
-    o += PS("M4 112L9 78C12 66 22 60 30 60L44 60C52 62 56 70 57 80L60 112Z", url(u("cloak")), "#10240e", 0.5) + strands(3, [10, 72], [50, 66], [8, 108], [56, 108], 8, 3, "#10240e", 0.4, 0.5, 2);
-    o += PS("M14 112L17 82C19 70 25 64 32 62L42 62C48 64 52 70 53 82L56 112Z", url(u("mailM")), "#14161e", 0.5) + P("M14 112L17 82C19 70 25 64 32 62L42 62C48 64 52 70 53 82L56 112Z", url(u("ring"))) + PS("M15 96C28 102 42 102 55 96L56 104C42 110 28 110 15 104Z", "#6a4a2a", "#241408", 0.4) + C(35, 102, 1.4, "#d8b050", 'stroke="#5a4010" stroke-width=".3"');
-    o += PS("M44 66C48 62 54 64 54 68C50 70 46 70 44 66Z", "#c8d8a8", "#2a4a1e", 0.3);
+    o += PS(torsoD(33, 57, 25, 114, 13, 10), url(u("cloak")), "#10240e", 0.5) + strands(3, [10, 72], [50, 66], [8, 108], [56, 108], 8, 3, "#10240e", 0.4, 0.5, 2);
+    o += PS(torsoD(33, 59, 21, 114, 11, 9), url(u("mailM")), "#14161e", 0.5) + P(torsoD(33, 59, 21, 114, 11, 9), url(u("ring"))) + st("M13 76C14 90 14 100 14 112M53 76C52 90 52 100 53 112", "#14161e", 0.5, 0.5) + PS("M13 96C27 102 41 102 54 96L54.6 104C41 110 27 110 12.6 104Z", "#6a4a2a", "#241408", 0.4) + PS("M30.6 99.6H36.4V105.6H30.6Z", "#d8b050", "#5a4010", 0.3);
     const MX = 33, MY = 50, MS = 1.55, ST = `${at(MX, MY, MS)} scale(1.16 0.95)`;
-    o += G(head(u, "hm", { skin: skM, d: 0.25, brow: "#8a6a38", bw: 0.5, mouth: "calm", eye: "#6a8a60", neck: 2, rosy: 0.2, lid: 0.12 }), ST);
+    o += G(head(u, "hm", { skin: skM, d: 0.25, brow: "#8a6a38", bw: 0.5, eye: "#6a8a60", neck: 2, rosy: 0.2, lid: 0.12, mouth: "soft", bt: 0.2 }), ST);
     o += G(curls(11, "#b8904a", "#f0d090", 10, 5.8, 3.6), ST);
+    o += PS("M19 61C26 67 40 67 47 61L50 65C41 73 25 73 16 65Z", "#9a9eae", "#1a1c26", 0.4) + st("M21 62.5C27 68 39 68 45 62.5", "#fff", 0.35, 0.7) + `<path d="M20 64C27 70 39 70 46 64" stroke="#000" stroke-width="2" opacity=".14" fill="none" stroke-dasharray=".4 .5"/>` + PS("M44 66C48 62 54 64 54 68C50 70 46 70 44 66Z", "#c8d8a8", "#2a4a1e", 0.3);
     o += G(
       PS("M-6 -2.8C-6.4 -8.8 -3 -11 0 -11.2C3 -11 6.4 -8.8 6 -2.8C3 -4.4 -3 -4.4 -6 -2.8Z", url(u("helmM")), "#14120c", 0.3) + PS("M-6.2 -2.6C-3 -4.4 3 -4.4 6.2 -2.6L6 -4.4C3 -6 -3 -6 -6 -4.4Z", "#9a948a", "#14120c", 0.25) + st("M-5 -4.6C-3 -5.6 3 -5.6 5 -4.6", "#fff", 0.3, 0.5) + [-4, -2, 0, 2, 4].map((x) => C(x, -4.2, 0.28, "#d8c070")).join("") + st("M-3.6 -9.6C-3.8 -8 -3.9 -6.6 -3.9 -6", "#fff", 0.35, 0.5) + PS("M-5.6 -2.4L-5.2 2.6L-3.8 2.4L-4.2 -2.6Z", "#7a7468", "#14120c", 0.25) + P("M0 -11.2C-1 -14 -2.6 -15 -4 -16C-2 -15 -0.6 -13.4 0.4 -11.2Z", "#e8d8a0") + P("M0 -11.2C1.6 -13.6 3 -14.4 5 -14.4C3.4 -13.6 2.4 -12.4 1.4 -11Z", "#c8b878") + strands(2, [-0.4, -11], [0.8, -11], [-4, -15], [5, -14], 8, 1, "#fff0b8", 0.2, 0.8, 0.3),
       ST,
@@ -708,17 +760,15 @@ export const SCENES = {
     // the pipe: bowl, stem and curls of smoke
     o += st("M38.6 58.2L44.6 61", "#4a2a14", 1, 1) + PS("M44 59.6C45.4 58.4 48 59 48.4 61C48.2 63 45.2 63.6 44 62.4Z", "#6a3a1c", "#241008", 0.3) + C(46.2, 59.4, 0.9, "#ff8a30") + C(46.2, 59.2, 0.4, "#ffe070");
     o += st("M46.4 57.4C44 53 49 51 47 47C45 43 50 42 49 38C48 36 50 33 51 32", "#fff", 1.1, 0.35) + st("M46.4 57.4C44 53 49 51 47 47C45 43 50 42 49 38", "#fff", 0.5, 0.5);
-    o += G(fist(u, "fm", skM, -20, 0.8), at(40.2, 61.6, 1));
+    o += limb([49, 63], [58, 72], [55, 86], 11, 9, url(u("mailM")), "#14161e", 0.45) + limb([55, 86], [54, 72], [46, 66.4], 9, 6, url(u("mailM")), "#14161e", 0.45) + st("M52 70C55 76 55 82 54 86", "#fff", 0.3, 0.4) + PS("M42.6 64.6L48.4 63.4L49.6 68.2L44 69.6Z", "#4a2c18", "#140a06", 0.3);
+    o += G(hand(u, "fm", skM, -58, 0.9, 1.3), at(42.2, 63.6, 1));
     // PIPPIN (right): Gondor tabard with the white tree, winged helm too big
-    o += `<g transform="translate(0 -12) scale(1 1.12)">`;
-    o += PS("M54 112L57 84C59 72 66 66 74 64L84 64C92 66 96 74 97 84L100 112Z", url(u("tab")), "#000", 0.5) + st("M60 84C62 96 62 106 62 112M92 84C92 96 94 106 94 112", "#44445a", 0.5, 0.6);
-    o += PS("M66 66C70 74 78 74 82 66L86 70C80 80 68 80 62 70Z", "#aab0c0", "#2a2e3c", 0.4) + P("M66 66C70 74 78 74 82 66L86 70C80 80 68 80 62 70Z", url(u("ring")));
-    // tree emblem
-    o += st("M76 100V88M76 92L71 87M76 94L82 88M76 89L73 84M76 89L79 84", "#f4f0ff", 0.8, 0.95) + [[71, 86], [73, 83], [76, 82], [79, 83], [82, 87], [76, 86]].map(([x, y]) => C(x, y, 1.1, "#fff")).join("") + C(76, 79.6, 0.5, "#fff");
-    o += "</g>";
+    o += PS(torsoD(76, 55, 20, 114, 11, 9), url(u("tab")), "#000", 0.5) + st("M57 74C58 90 58 100 58 112M95 74C94 90 94 100 94 112", "#44445a", 0.5, 0.6) + st("M60 70C60 80 60 90 60 100", "#6a6a84", 0.35, 0.4);
+    o += st("M76 106V92M76 96L71 91M76 98L82 92M76 93L73 88M76 93L79 88", "#f4f0ff", 0.8, 0.95) + [[71, 90], [73, 87], [76, 86], [79, 87], [82, 91], [76, 90]].map(([x, y]) => C(x, y, 1.1, "#fff")).join("") + C(76, 83.6, 0.5, "#fff");
     const PX = 76, PY = 46, PSC = 1.5, ST2 = `${at(PX, PY, PSC)} scale(1.16 0.95)`;
     o += G(head(u, "hp", { skin: skP, d: -0.2, brow: "#4a2a18", bw: 0.5, mouth: "open", eye: "#5a8a6a", neck: 2, rosy: 0.12, lid: 0.1, gaze: 0.5 }), ST2);
     o += G(curls(12, "#4a2e1c", "#a07a54", 8, 6, 3.2), ST2);
+    o += PS("M64 56C70 63 82 63 88 56L91 60C83 70 69 70 61 60Z", "#aab0c0", "#2a2e3c", 0.4) + P("M64 56C70 63 82 63 88 56L91 60C83 70 69 70 61 60Z", url(u("ring"))) + st("M66 58C71 64 81 64 86 58", "#fff", 0.35, 0.7);
     o += G(
       PS("M-6.8 -1.6C-7.4 -9.4 -3.4 -12.4 0 -12.8C3.4 -12.4 7.4 -9.4 6.8 -1.6C4 -2.8 -4 -2.8 -6.8 -1.6Z", url(u("helmP")), "#2a2e3c", 0.3) + st("M-5.4 -10C-5.8 -7 -5.8 -4.6 -5.6 -3", "#fff", 0.45, 0.7) + PS("M-0.8 -12.8L0.8 -12.8L1 -2.8L-1 -2.8Z", "#8a90a4", "#2a2e3c", 0.2) + PS("M6.6 -4C9.6 -6 11.6 -9 11.4 -13C9.4 -11.4 7.4 -10.6 5.6 -9.4Z", "#f4f4ff", "#2a2e3c", 0.3) + PS("M-6.6 -4C-9.6 -6 -11.6 -9 -11.4 -13C-9.4 -11.4 -7.4 -10.6 -5.6 -9.4Z", "#d0d4e4", "#2a2e3c", 0.3) + st("M7 -5.6C9.4 -7.4 10.6 -9.6 10.6 -11.6M-7 -5.6C-9.4 -7.4 -10.6 -9.6 -10.6 -11.6", "#8a90a4", 0.3, 0.7) + PS("M-6.6 -1.8L-6.2 2.8L-4.6 2.4L-5 -2.4Z", "#aab0c0", "#2a2e3c", 0.25) + PS("M6.6 -1.8L6.2 2.8L4.6 2.4L5 -2.4Z", "#8a90a4", "#2a2e3c", 0.25),
       ST2,
@@ -727,9 +777,10 @@ export const SCENES = {
     o += `<path d="M82.2 70L86 70L91.4 20L89.4 17Z" fill="${url(u("steel"))}" stroke="#1c2230" stroke-width=".4"/>` + st("M84 68L89.6 22", "#fff", 0.35, 0.9) + st("M85.2 64L90 26", "#6a7288", 0.25, 0.6);
     o += PS("M77 71.4C80 69.8 88 69.4 92 71.4L91.6 74.2C88 72.8 80 73 77.4 75Z", "#7a8094", "#1c2230", 0.4) + C(77.4, 73.2, 1, "#9aa0b4", 'stroke="#1c2230" stroke-width=".3"') + C(92, 72.6, 1, "#9aa0b4", 'stroke="#1c2230" stroke-width=".3"');
     o += PS("M82.6 74L86.6 74L87 90L83 90Z", "#4a2a18", "#1a0c06", 0.3) + st("M83 77L87 78M83 80L87 81M83 83L87 84", "#c8944a", 0.3, 0.7) + C(85, 91.4, 1.8, "#9aa0b4", 'stroke="#1c2230" stroke-width=".35"');
+    o += limb([89, 58], [97, 68], [92, 84], 11, 9, url(u("tab")), "#000", 0.45) + limb([92, 84], [88, 82], [85.4, 80], 9, 7, url(u("tab")), "#000", 0.45) + st("M90 62C95 68 95 76 91 82", "#6a6a84", 0.35, 0.5) + PS("M82.6 77L89.2 77.6L88.6 83.6L82.2 83Z", "#aab0c0", "#2a2e3c", 0.3);
     o += G(fist(u, "fp1", skP, 90, 0.95), at(84.6, 78.6, 1)) + G(fist(u, "fp2", skP, 90, 0.9), at(84.8, 84.6, 1));
     // grass and flowers in front, a few seeds blowing
-    o += strands(13, [0, 106], [46, 106], [-2, 94], [48, 92], 34, 3, "#4a7a26", 0.5, 0.9, 2.5) + strands(14, [54, 106], [100, 106], [52, 94], [103, 92], 34, 3, "#6a9a30", 0.5, 0.9, 2.5) + strands(15, [0, 108], [100, 108], [0, 98], [100, 98], 40, 2, "#e8e070", 0.35, 0.6, 3);
+    o += strands(13, [0, 106], [46, 106], [-2, 94], [48, 92], 22, 3, "#4a7a26", 0.5, 0.9, 2.5) + strands(14, [54, 106], [100, 106], [52, 94], [103, 92], 22, 3, "#6a9a30", 0.5, 0.9, 2.5) + strands(15, [0, 108], [100, 108], [0, 98], [100, 98], 24, 2, "#e8e070", 0.35, 0.6, 3);
     for (const [x, y, c] of [[8, 96, "#fff"], [46, 100, "#ffe060"], [58, 97, "#fff"], [96, 98, "#ff9ab0"]]) o += C(x, y, 0.9, c) + C(x, y, 0.35, "#e0a030");
     o += embers(27, 22, "#fff4b0", 10, 80);
     return finish(o, { vig: 0.85 });
@@ -764,12 +815,11 @@ export const SCENES = {
     const HX = 46, HY = 41, HS = 1.6;
     o += G(PS("M-4.8 -4C-6 -11 4 -13 9 -10C15 -7 20 -3 25 3C21 3.4 18 4 15 7C18.6 8.4 21 10 23 13C17 12.6 12 11.6 8.6 9.6C6.6 4 4.6 0 3.4 0Z", url(u("hair")), "#8a6020", 0.3) + strands(6, [-1, -10], [5, -9], [20, 2], [22, 12], 22, 3, "#a8782a", 0.25, 0.6, 2.5) + strands(7, [0, -10], [6, -9], [19, 3], [24, 12], 12, 3, "#fffad0", 0.25, 0.75, 2.5), at(HX, HY, HS));
     // body: green tunic and mail
-    o += PS("M22 112L26 84C28 64 38 54 47 52L59 52C68 54 74 64 76 84L79 112Z", url(u("mail")), "#14161e", 0.5) + P("M22 112L26 84C28 64 38 54 47 52L59 52C68 54 74 64 76 84L79 112Z", url(u("ring")));
+    o += PS(torsoD(49, 52, 26, 114, 12, 10), url(u("mail")), "#14161e", 0.5) + P(torsoD(49, 52, 26, 114, 12, 10), url(u("ring")));
     o += PS("M30 96C42 102 58 102 73 96L74 112L26 112Z", url(u("tun")), "#0e2a14", 0.4) + st("M33 104C44 108 58 108 70 104", "#e8d078", 0.5, 0.8) + PS("M28 94C42 100 58 100 73 94L73.4 98C58 104 42 104 28 98Z", "#6a4a2a", "#241408", 0.4) + PS("M46 96L53 96.6L52.8 101L45.8 100.4Z", "#d8b050", "#5a4010", 0.3);
-    o += PS("M43 53C47 61 55 61 59 53L63 56C57 67 46 67 39 56Z", "#4a8a44", "#0e2a14", 0.4) + st("M44 55C48 63 54 63 58 55", "#e8d078", 0.4, 0.9);
-    // head
-    o += G(head(u, "h", { skin: sk, d: -0.2, brow: "#9a7a3a", bw: 0.6, mouth: "grim", eye: "#5a7a98", neck: 3, lid: 0.25, rosy: 0.08 }), at(HX, HY, HS));
+    o += G(head(u, "h", { skin: sk, d: -0.2, brow: "#9a7a3a", bw: 0.6, mouth: "calm", eye: "#5a7a98", neck: 3, lid: 0.2, rosy: 0.1, bt: 0.5, lash: 1, lips: "#b8505a" }), at(HX, HY, HS));
     o += G(PS("M-4.9 -2.4C-5.6 -8.6 -1 -10 1.2 -9.8C3.6 -9.8 6 -8.6 5 -2.4C4.4 -5 2.6 -6.6 0.4 -7C-2 -6.6 -4.2 -5 -4.9 -2.4Z", url(u("hair")), "#8a6020", 0.25) + strands(8, [-4.6, -3.4], [4.6, -3.4], [-1, -7], [6, -3], 9, 1, "#fffad0", 0.2, 0.75, 0.4) + PS("M4.6 -3.4C8 -3 12 -1 16 4C12 3 9 3.4 6 5C6.2 2 5.6 -1 4.6 -3.4Z", url(u("hair")), "#8a6020", 0.25) + strands(9, [4.6, -2], [5.4, 3], [14, 3.6], [8, 4.6], 5, 1, "#fffad0", 0.2, 0.7, 0.3), at(HX, HY, HS));
+    o += PS("M38 52.5C44 59 56 59 62 52.5L66 57C58 68 42 68 34 57Z", "#4a8a44", "#0e2a14", 0.4) + st("M40 55C46 62 54 62 60 55", "#e8d078", 0.5, 0.9) + st("M36 58.4C44 66 56 66 64 58.4", "#0e2a14", 0.3, 0.5);
     // sword arm: mail sleeve and bracer, fist on the grip, blade to the upper right
     o += PS("M60 62C68 62 74 68 76 78C72 82 66 80 63 76Z", url(u("mail")), "#14161e", 0.4) + P("M60 62C68 62 74 68 76 78C72 82 66 80 63 76Z", url(u("ring")));
     o += G(
@@ -812,11 +862,10 @@ export const SCENES = {
     o += dwarf(u, "l", { x: 24, y: 55, s: 1.5, skin: ["#f0c8a0", "#c88a62", "#6a3a30"], beard: ["#5a5260", "#241e28", "#08060c"], style: "forked", gear: "helm", gc: ["#fff0d0", "#8a8a98", "#1c1e2a"], tunic: ["#8a5a38", "#4a2c1a", "#1a0e08"], eye: "#3a3028", rosy: 0.15, seed: 9, d: 0.3 });
     o += dwarf(u, "r", { x: 77, y: 54, s: 1.5, skin: ["#ffd0b0", "#e0906a", "#8a3a34"], beard: ["#ffd070", "#c86a1a", "#5a1e0c"], style: "braided", gear: "hood", gc: ["#d86a3a", "#8a2c1a", "#3a0e0a"], tunic: ["#7a8a6a", "#3e4a34", "#141c10"], eye: "#4a6a4a", rosy: 0.25, seed: 17, d: -0.3, mouth: "smile" });
     // axe on the left, pick on the right, gripped in gauntlets
-    o += `<path d="M7 104V34" stroke="${url(u("haft"))}" stroke-width="2.2"/>` + PS("M7 24C14 20 22 22 25 30C22 36 14 38 7 36Z", url(u("iron")), "#0a0a10", 0.4) + st("M9 26C14 23 20 24 23 30", "#fff", 0.4, 0.9) + P("M7 24L3 29L7 34Z", "#6a6a7a", 'stroke="#0a0a10" stroke-width=".3"');
-    o += `<path d="M93.5 104V30" stroke="${url(u("haft"))}" stroke-width="2.2"/>` + PS("M80 26C86 22 92 24 93.6 28C95 24 101 22 106 26C102 26 97 28 96 32L91 32C90 29 86 27 80 26Z", url(u("iron")), "#0a0a10", 0.4) + st("M82 26.4C86 24 90 25 92.6 28", "#fff", 0.4, 0.9);
-    o += G(fist(u, "fl", ["#d8a070", "#b87a50", "#5a2c20"], 0, 1.4), at(7.4, 74, 1)) + G(fist(u, "fr", ["#f0b090", "#d08060", "#7a3430"], 0, 1.4), at(93.4, 74, 1));
+    o += `<path d="M5.4 104V30" stroke="${url(u("haft"))}" stroke-width="2.2"/>` + PS("M5.4 22C12 18 20 20 23 28C20 34 12 36 5.4 34Z", url(u("iron")), "#0a0a10", 0.4) + st("M7.4 24C12 21 18 22 21 28", "#fff", 0.4, 0.9) + P("M5.4 22L1.4 27L5.4 32Z", "#6a6a7a", 'stroke="#0a0a10" stroke-width=".3"');
+    o += `<path d="M95.6 104V30" stroke="${url(u("haft"))}" stroke-width="2.2"/>` + PS("M82 26C88 22 94 24 95.6 28C97 24 103 22 108 26C104 26 99 28 98 32L93 32C92 29 88 27 82 26Z", url(u("iron")), "#0a0a10", 0.4) + st("M84 26.4C88 24 92 25 94.6 28", "#fff", 0.4, 0.9);
     // sparks and forge-glow dust
-    o += embers(51, 40, "#ffc860", 8, 100) + embers(52, 20, "#fff0b0", 20, 90);
+    o += embers(51, 16, "#ffc860", 8, 100) + embers(52, 8, "#fff0b0", 20, 90);
     return finish(o, { vig: 1 });
   },
   // TREEBEARD: the oldest Ent, bark face, mossy beard of twigs, in the green gloom of Fangorn
@@ -846,12 +895,13 @@ export const SCENES = {
     o += branches.join("");
     o += leafCloud(5, tips, 4, 4.4, ["#2f6a2a", "#4a8a34", "#7ab048", "#b8d868", "#e8f08a"]);
     // arms: branches reaching out, twig fingers
-    o += limb([32, 66], [18, 70], [6, 56], 11, 4, url(u("bark")));
-    o += limb([69, 64], [84, 66], [92, 48], 11, 4, url(u("bark")));
-    const fl = twigTree(41, 6.4, 56, -2.5, 9, 2, "#5a4428", 2.2), fr = twigTree(43, 92, 48, -0.7, 9, 2, "#5a4428", 2.2);
+    o += limb([36, 62], [10, 80], [4, 46], 13, 3.4, url(u("bark")));
+    o += limb([64, 62], [90, 80], [96, 46], 13, 3.4, url(u("bark")));
+    const fl = twigTree(41, 4, 46, -2.3, 9, 2, "#5a4428", 2.2), fr = twigTree(43, 96, 46, -0.85, 9, 2, "#5a4428", 2.2);
     o += fl.svg + fr.svg + leafCloud(8, fl.tips, 3, 2.8, ["#4a8a34", "#7ab048", "#b8d868"]) + leafCloud(9, fr.tips, 3, 2.8, ["#4a8a34", "#7ab048", "#b8d868"]);
     // shoulders and trunk
     o += PS("M24 112C28 92 29 72 32 54L70 54C72 72 72 92 78 112Z", url(u("bark")), "#140e06", 0.5);
+    o += P("M28 56C32 50 41 52 42 60C38 66 28 64 28 56Z", url(u("moss"))) + P("M72 56C68 50 59 52 58 60C62 66 72 64 72 56Z", url(u("moss"))) + strands(6, [30, 58], [42, 58], [30, 66], [42, 66], 6, 1, "#a8d060", 0.25, 0.7, 0.5) + strands(7, [58, 58], [70, 58], [58, 66], [70, 66], 6, 1, "#a8d060", 0.25, 0.7, 0.5);
     // head: a great trunk with a face
     o += PS("M30 24C30 12 70 12 70 24C73 38 72 52 68 62C63 70 37 70 32 62C28 52 27 38 30 24Z", url(u("bark")), "#140e06", 0.55);
     // bark ridges and lit left side
@@ -887,41 +937,71 @@ export const SCENES = {
     o += embers(19, 26, "#fff4a0", 6, 90);
     return finish(o, { vig: 1 });
   },
-  // QUICKBEAM: the swift young Ent, slim and rowan-like, berries red among bright leaves, the light dancing
+  // QUICKBEAM: the swift young Ent, slender and rowan-like, a smooth silvery-red bark body, berries and bright leaves, light dancing
   quickbeam: () => {
     const u = ids("quickbeam");
+    const bk = ["#e2cdb8", "#b08c76", "#5a3c30"];
     let o = defs(
-      lin(u("bg"), [[0, "#7ac0e8"], [0.4, "#d8ecb0"], [1, "#8ac060"]]),
-      lin(u("bark"), [[0, "#f0d8c0"], [0.35, "#b88a78"], [0.7, "#6a4638"], [1, "#2a1a16"]], 0, 0, 1, 0.3),
-      lin(u("bark2"), [[0, "#d8b4a0"], [1, "#5a3a30"]], 0, 0, 1, 1),
+      lin(u("bg"), [[0, "#86c8ec"], [0.4, "#dff0b8"], [1, "#8ac060"]]),
+      lin(u("bark"), [[0, "#e4d4c0"], [0.3, "#b09882"], [0.65, "#7a5a48"], [1, "#32241c"]], 0, 0, 1, 0.4),
+      lin(u("arm"), [[0, "#d8c4ae"], [0.5, "#9a7a64"], [1, "#4a342a"]], 0, 0, 0, 1),
       rad(u("sun"), [[0, "#fffbd0", 1], [0.35, "#fff0a0", 0.5], [1, "#fff0a0", 0]]),
-      rad(u("eye"), [[0, "#f4ffd8"], [0.4, "#7ad060"], [1, "#1a5a2a"]]),
     );
-    o += `<rect width="100" height="110" fill="${url(u("bg"))}"/>` + `<circle cx="80" cy="6" r="60" fill="${url(u("sun"))}"/>` + rays(80, 4, 9, "#fffbd0", 0.14, 140, 0.3) + clouds(3, 14, 4, "#ffffff", 0.5, 1.2);
-    // distant meadow slope and slim birches
+    o += `<rect width="100" height="110" fill="${url(u("bg"))}"/>` + `<circle cx="82" cy="6" r="62" fill="${url(u("sun"))}"/>` + rays(82, 2, 9, "#fffbd0", 0.16, 140, 0.3) + clouds(3, 14, 4, "#ffffff", 0.5, 1.2);
+    // meadow slopes and slim birches at the edge of the wood
     o += `<path d="M0 66C20 56 44 62 64 56C80 52 92 56 100 54L100 112L0 112Z" fill="#9ac860"/>` + `<path d="M0 78C26 68 52 76 76 68C88 64 96 68 100 66L100 112L0 112Z" fill="#6aa844"/>`;
-    for (const [x, h] of [[10, 52], [90, 46], [24, 42], [76, 40]]) o += `<path d="M${x} 66V${66 - h}" stroke="#f4f0e8" stroke-width="1.2" opacity=".6"/>` + leafCloud(x, [[x, 66 - h, -1.57], [x - 3, 66 - h + 6, -2.4], [x + 3, 66 - h + 6, -0.7]], 6, 3, ["#7ab84a", "#a8d860", "#d8f090"]);
+    for (const [x, h] of [[8, 50], [92, 44], [22, 40], [78, 38]]) o += `<path d="M${x} 66V${66 - h}" stroke="#f4f0e8" stroke-width="1.2" opacity=".6"/>` + leafCloud(x, [[x, 66 - h, -1.57], [x - 3, 66 - h + 6, -2.4], [x + 3, 66 - h + 6, -0.7]], 4, 3, ["#7ab84a", "#a8d860", "#d8f090"]);
     o += mist(u("m1"), 56, 20, "#fffbe0", 0.35);
-    // arms swept up and out, like branches in wind
-    const armL = limb([48, 70], [30, 68], [14, 50], 7, 2.4, url(u("bark")), "#2a1a16", 0.4), armR = limb([56, 66], [74, 70], [90, 52], 7, 2.4, url(u("bark")), "#2a1a16", 0.4);
-    o += armL + armR;
-    const tl = twigTree(61, 14, 50, -2.4, 8, 2, "#a87a68", 1.8), tr = twigTree(63, 90, 52, -0.7, 8, 2, "#a87a68", 1.8);
-    o += tl.svg + tr.svg + leafCloud(7, tl.tips, 3, 3.6, ["#4aa23a", "#8ad04a", "#c8f070"]) + leafCloud(8, tr.tips, 3, 3.6, ["#4aa23a", "#8ad04a", "#c8f070"]);
-    // the Ent: a slim, leaning body; smooth silvery-red bark
-    o += limb([60, 112], [56, 84], [47, 58], 22, 13, url(u("bark")), "#2a1a16", 0.5);
-    // lit stripe and soft bark lines
-    o += st("M52 108C50 90 48 76 44 62", "#fff0e0", 0.8, 0.35) + st("M60 108C58 92 54 78 50 64M66 104C64 90 60 76 54 62", "#2a1a16", 0.4, 0.4);
-    // head: long, smooth, narrow; a head of rowan leaves and red berries
-    const HX = 46;
-    const crown = [[44, 22, -2.2, 14], [48, 18, -1.7, 15], [52, 20, -1.2, 14], [40, 26, -2.8, 12], [57, 26, -0.5, 13]];
+    // long branch-arms growing from the shoulders, sweeping out and up into twiggy fingers
+    const arm = (sx) => {
+      const S = [48 + sx * 13, 62], H = [48 + sx * 35, 22 + (sx < 0 ? 3 : 0)];
+      const t = limb(S, [48 + sx * 33, 54], H, 7.5, 2, url(u("arm")), "#2a1a14", 0.4) + st(`M${S[0] + sx * 1} ${S[1] - 2}C${S[0] + sx * 14} ${S[1] - 8} ${H[0] + sx * 2} ${H[1] + 14} ${H[0]} ${H[1] + 3}`, "#f0e4d4", 0.45, 0.35);
+      const tw = twigTree(60 + sx, H[0], H[1], sx < 0 ? -2.0 : -1.14, 7, 2, "#8a6a58", 1.8), tw2 = twigTree(66 + sx, H[0] - sx * 0.5, H[1] + 10, sx < 0 ? -2.9 : -0.24, 5, 1, "#8a6a58", 1.5), tw3 = twigTree(72 + sx, H[0] + sx * 3, H[1] + 22, sx < 0 ? -2.6 : -0.54, 4.5, 1, "#8a6a58", 1.4);
+      return t + tw.svg + tw2.svg + tw3.svg + leafCloud(7 + sx, [...tw.tips, ...tw2.tips, ...tw3.tips], 2, 4.2, ["#4aa23a", "#8ad04a", "#c8f070"]) + P(`M${S[0] + sx * 2} ${S[1] - 2}C${S[0] + sx * 8} ${S[1] - 5} ${S[0] + sx * 12} ${S[1]} ${S[0] + sx * 9} ${S[1] + 4}C${S[0] + sx * 5} ${S[1] + 6} ${S[0]} ${S[1] + 2} ${S[0] + sx * 2} ${S[1] - 2}Z`, "#6aa83a", 'opacity=".9"');
+    };
+    o += arm(-1) + arm(1);
+    // a tapering torso of silvery-brown bark: vertical grain, lenticels, mossy shoulders, a mantle of leaves and berries
+    o += PS("M42 49C39 51 32 53 31 59C32 70 40 80 41 92C41 100 39 108 37 114L59 114C57 108 55 100 55 92C56 80 64 70 65 59C64 53 57 51 54 49Z", url(u("bark")), "#2a1a14", 0.5);
+    o += strands(81, [36, 58], [60, 58], [40, 112], [56, 112], 16, 3, "#2a1a14", 0.3, 0.5, 2) + strands(82, [36, 60], [50, 60], [41, 108], [48, 108], 7, 2, "#f0e4d4", 0.35, 0.45, 1.5) + st("M37 66C38 80 42 90 41 108", "#fff", 0.6, 0.3);
+    const rr = rng(77);
+    let lent = "";
+    for (let i = 0; i < 24; i++) {
+      const y = 70 + rr() * 40, x = 40 + rr() * 17;
+      lent += `M${f1(x)} ${f1(y)}h${f1(0.8 + rr() * 1.2)}`;
+    }
+    o += st(lent, "#2a1a14", 0.35, 0.55);
+    o += P("M31 58C33 53 40 52 44 55C42 60 34 62 31 58Z", "#5a9a34") + P("M65 58C63 53 56 52 52 55C54 60 62 62 65 58Z", "#4a8a2c") + strands(8, [32, 55], [44, 55], [33, 60], [43, 60], 5, 1, "#b8e070", 0.25, 0.7, 0.5) + strands(9, [52, 55], [64, 55], [53, 60], [63, 60], 5, 1, "#b8e070", 0.25, 0.7, 0.5);
+    const mant = [], mant2 = [];
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11, x = 33 + t * 30, y = 57 + Math.sin(t * Math.PI) * 11;
+      mant.push([x, y - 1, 1.2 + (t - 0.5) * 1.2, 5.4 + (i % 3)]);
+      mant2.push([x + 0.8, y + 0.4, 1.5 + (t - 0.5) * 1.2, 4.4]);
+    }
+    o += leafSet(mant, "#3a9a3a", 1, "#1a5a1a") + leafSet(mant2, "#8ad04a") + leafSet(mant.filter((_, i) => i % 2).map(([x, y, a, l]) => [x, y + 2, a, l * 0.6]), "#d8f58a");
+    let mb = "";
+    const dt = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+    for (const [x, y] of [[38, 66], [43, 69], [48, 70], [54, 69], [59, 66], [46, 72], [51, 72]]) mb += dt(x, y, 1) + dt(x + 1.6, y + 1.2, 0.85);
+    o += `<path d="${mb}" fill="#e8281a" stroke="#7a0a0a" stroke-width=".15"/>`;
+    // the head: a bark face with a lively smile, leaf eyebrows, pointed ears
+    const HX = 48, HY = 39, HS = 1.4, HT = `${at(HX, HY, HS)} scale(0.94 1.06)`;
+    o += G(head(u, "h", { skin: bk, d: -0.1, brow: "#5a3a22", bw: 0.8, mouth: "smile", eye: "#4ac040", neck: 3, lid: 0.1, rosy: 0.12, bt: -0.15, lips: "#a85a50" }), HT);
+    // bark grain over the face, a leaf beard, mossy temples
+    o += G(st("M-4 -5C-4.6 0 -4.4 3 -3.6 5.2M3.6 -5.4C4.4 -1 4.4 3 3.2 5.4M-1 -6.4C-1.4 -5 -1.4 -4.4 -1.2 -3.8M1.4 -6.4C1.6 -5.2 1.4 -4.4 1.2 -3.8", "#6a4036", 0.2, 0.4) + st("M-3.4 -4.2h0.8M2.4 -4.6h0.8M-3.8 1h0.9M3.2 0.2h0.9M-2.6 5h0.8", "#6a4036", 0.3, 0.6), HT);
+    const bl = [], tl = [];
+    for (let i = 0; i < 7; i++) bl.push([-2.6 + i * 0.9, 5.6, 1.57 + (i - 3) * 0.22, 4.2 + (i % 3) * 0.8]);
+    for (let i = 0; i < 6; i++) tl.push([(i % 2 ? 1 : -1) * 4.2, -1 + i * 0.5, i % 2 ? -0.5 : -2.6, 3]);
+    o += G(leafSet(bl, "#3a9a3a", 1, "#1a5a1a") + leafSet(bl.map(([x, y, a, l]) => [x + 0.5, y + 0.4, a + 0.1, l * 0.75]), "#8ad04a") + leafSet(tl, "#6ac048"), HT);
+    // pointed leaf-ears
+    o += G(PS("M4.4 -1.6C6 -3.6 7.6 -6 8.6 -8C8.6 -5 7.6 -1 5.4 2Z", "#8ad04a", "#2a6a1a", 0.25) + PS("M-4.4 -1.6C-6 -3.6 -7.6 -6 -8.6 -8C-8.6 -5 -7.6 -1 -5.4 2Z", "#8ad04a", "#2a6a1a", 0.25), HT);
+    // the crown: rowan branches with leaves and bright berries
+    const crown = [[44, 27, -2.2, 14], [48, 23, -1.65, 15], [52, 27, -1.1, 14], [41, 31, -2.8, 12], [56, 31, -0.5, 12]];
     const tips = [], br = [];
     crown.forEach(([x, y, a, l], i) => {
-      const tt = twigTree(70 + i, x, y, a, l, 3, "#9a6a5a", 2);
+      const tt = twigTree(70 + i, x, y, a, l, 3, "#a8786a", 1.8);
       br.push(tt.svg);
       tips.push(...tt.tips);
     });
-    o += br.join("") + leafCloud(14, tips, 4, 4.6, ["#3a9a3a", "#6ac048", "#a8e060", "#d8f58a"]);
-    // berry clusters at the tips
+    o += br.join("") + leafCloud(14, tips, 2, 5.6, ["#3a9a3a", "#6ac048", "#a8e060", "#d8f58a"]);
     const rb = rng(31);
     let b1 = "", b2 = "";
     const dot = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
@@ -930,20 +1010,12 @@ export const SCENES = {
       if (rb() > 0.3) b1 += d2; else b2 += d2;
     }
     o += `<path d="${b1}" fill="#e8281a" stroke="#7a0a0a" stroke-width=".15"/><path d="${b2}" fill="#ff6a2a" stroke="#7a0a0a" stroke-width=".15"/>`;
-    o += PS("M38 30C38 20 54 20 54 30C57 40 56 54 52 62C49 68 43 68 40 62C37 54 36 40 38 30Z", url(u("bark")), "#2a1a16", 0.5);
-    o += st("M39.6 26C39 38 39.6 52 42 62M52 28C54 38 53.4 50 50 62", "#2a1a16", 0.35, 0.35) + st("M40.6 28C40 38 40.6 50 42.6 58", "#fff4e8", 0.5, 0.5);
-    // bright eyes, a slim nose, a wide gentle mouth, a pointed beard of leaves
-    for (const [ex, sx] of [[42.2, -1], [50, 1]]) o += E(ex, 40, 2.9, 2, "#2a1a16", 'opacity=".7"') + `<ellipse cx="${ex}" cy="40" rx="2" ry="1.7" fill="${url(u("eye"))}"/>` + C(ex, 40, 0.65, "#143a14") + C(ex - 0.6, 39.4, 0.4, "#fff") + `<path d="M${ex - 2.6} 39.6C${ex - 1} 37.6 ${ex + 1} 37.6 ${ex + 2.6} 39.6" fill="none" stroke="#3a2418" stroke-width=".6"/>` + st(`M${ex - 2.8 + sx * 0.4} 36.4Q${ex} 35.2 ${ex + 2.8 + sx * 0.4} 36.2`, "#4a2e22", 0.8, 0.8);
-    o += `<path d="M45.4 40C44.8 44 44.6 47 45.8 48.6C46.4 49.2 47.6 49.2 48.2 48.6C49.2 47 48.8 44 48.2 40Z" fill="${url(u("bark2"))}" stroke="#2a1a16" stroke-width=".3"/>` + st("M44 55Q47 57.4 50 55", "#5a2a22", 0.5, 0.9) + st("M45 55.6Q47 58 49 55.6", "#e89a8a", 0.3, 0.6);
-    const bl = [];
-    for (let i = 0; i < 9; i++) bl.push([41 + i * 1.2, 58 + (i % 2) * 2, 1.57 + (i - 4) * 0.18, 4 + (i % 3)]);
-    o += leafSet(bl, "#3a9a3a") + leafSet(bl.map(([x, y, a, l]) => [x + 0.6, y + 1, a + 0.1, l * 0.8]), "#8ad04a") + leafSet(bl.slice(2, 7).map(([x, y, a, l]) => [x, y + 2, a, l * 0.6]), "#d8f58a");
-    // leaves drifting in the wind, light motes, grass
+    // leaves in the wind, light motes, grass
     const rl = rng(41), drift = [];
-    for (let i = 0; i < 18; i++) drift.push([6 + rl() * 88, 10 + rl() * 80, rl() * 6.28, 1.6 + rl() * 1.6]);
+    for (let i = 0; i < 10; i++) drift.push([6 + rl() * 88, 10 + rl() * 80, rl() * 6.28, 1.6 + rl() * 1.6]);
     o += leafSet(drift, "#8ad04a", 0.8) + leafSet(drift.filter((_, i) => i % 3 === 0).map(([x, y, a, l]) => [x + 2, y + 1, a, l]), "#e8281a", 0.7);
-    o += strands(19, [0, 108], [100, 108], [-2, 94], [102, 92], 44, 3, "#4a9a30", 0.5, 0.8, 3) + strands(20, [0, 110], [100, 110], [0, 100], [100, 100], 36, 2, "#c8f070", 0.35, 0.6, 3);
-    o += embers(23, 36, "#ffffff", 5, 90);
+    o += strands(19, [0, 108], [100, 108], [-2, 94], [102, 92], 40, 3, "#4a9a30", 0.5, 0.8, 3) + strands(20, [0, 110], [100, 110], [0, 100], [100, 100], 30, 2, "#c8f070", 0.35, 0.6, 3);
+    o += embers(23, 30, "#ffffff", 5, 90);
     return finish(o, { vig: 0.7 });
   },
 };

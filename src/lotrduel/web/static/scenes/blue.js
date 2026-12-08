@@ -11,9 +11,9 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
 // ---- skin palettes (dark = shadow side, mid, hi = lit side, rim = edge light, line = outlines)
 const SK = {
-  cold: { dark: "#1b2a2c", mid: "#62796f", hi: "#b6cdb8", rim: "#9cc0ff", line: "#080d12", eyeEdge: "#7fa6a2" },
-  teal: { dark: "#22302b", mid: "#728a78", hi: "#d4dba6", rim: "#ffd27a", line: "#0d1612", eyeEdge: "#a2b78a" },
-  warm: { dark: "#3a2a20", mid: "#9c8a6c", hi: "#ffe6a6", rim: "#ffc85a", line: "#1a110a", eyeEdge: "#d9b46a" },
+  cold: { dark: "#141f26", mid: "#587068", hi: "#b2cabc", rim: "#a8c8ff", line: "#0b1216", eyeEdge: "#8aa8a0" },
+  teal: { dark: "#1c2a26", mid: "#71887a", hi: "#e2e4b0", rim: "#ffd48a", line: "#0e1713", eyeEdge: "#a8b890" },
+  warm: { dark: "#38302a", mid: "#a29a7e", hi: "#ffe8b4", rim: "#ffc860", line: "#1a120b", eyeEdge: "#d8c080" },
 };
 
 // ---- geometry: Catmull-Rom samples [x, y, u] through control points
@@ -39,267 +39,346 @@ function samp(p, ws, per) {
   };
   return s.map((q, i) => {
     const a = s[Math.max(i - 1, 0)], b = s[Math.min(i + 1, s.length - 1)];
-    let dx = b[0] - a[0], dy = b[1] - a[1];
-    const m = Math.hypot(dx, dy) || 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1;
     return { x: q[0], y: q[1], dx: dx / m, dy: dy / m, w: wAt(q[2]) };
   });
 }
-// A tapered, shaded tube along p with widths ws: shadow body, lit core shifted toward the light, highlight, rim light.
+// A tapered, shaded tube: skin base, a shadow strip on the side away from the light, a highlight strip, a rim light, sinew lines.
 function tube(p, ws, pal, lt, o = {}) {
-  const { per = 3, lite = false, rim = true, k1 = 0.74, k2 = 0.32, op = 1 } = o;
+  const { per = 3, rim = true, shade = 0.55, sin = 0 } = o;
   const s = samp(p, ws, per);
   const side = (k, off) => {
     const A = [], B = [];
     for (const q of s) {
-      const cx = q.x + lt[0] * off * q.w, cy = q.y + lt[1] * off * q.w, h = (q.w * k) / 2;
-      A.push([cx - q.dy * h, cy + q.dx * h]);
-      B.push([cx + q.dy * h, cy - q.dx * h]);
+      const nx = -q.dy, ny = q.dx, c = nx * lt[0] + ny * lt[1];
+      const cx = q.x + nx * c * off * q.w, cy = q.y + ny * c * off * q.w, h = (q.w * k) / 2;
+      A.push([cx + nx * h, cy + ny * h]);
+      B.push([cx - nx * h, cy - ny * h]);
     }
     return [A, B];
   };
   const poly = ([A, B]) => `M${pts(A)}L${pts(B.slice().reverse())}Z`;
   const base = side(1, 0);
-  let out = PS(poly(base), pal.dark, pal.line, 0.3, op < 1 ? `opacity="${op}"` : "");
-  out += P(poly(side(k1, 0.15)), pal.mid, op < 1 ? `opacity="${op}"` : "");
-  if (!lite) out += P(poly(side(k2, 0.32)), pal.hi, 'opacity=".3"');
+  let out = PS(poly(base), pal.mid, pal.line, 0.22, 'stroke-opacity=".6"');
+  out += P(poly(side(0.56, -0.26)), pal.dark, `opacity="${shade}"`);
+  out += P(poly(side(0.22, 0.3)), pal.hi, 'opacity=".38"');
+  if (sin) {
+    const a = Math.floor(s.length * 0.22), b = Math.ceil(s.length * 0.86);
+    for (const sg of [-0.2, 0.18]) {
+      let d = "";
+      for (let i = a; i < b; i++) { const q = s[i]; d += `${i === a ? "M" : "L"}${f1(q.x - q.dy * sg * q.w)} ${f1(q.y + q.dx * sg * q.w)}`; }
+      out += `<path d="${d}" fill="none" stroke="${pal.line}" stroke-width=".22" opacity=".28"/>`;
+    }
+  }
   if (rim && pal.rim) {
     const q = s[s.length >> 1];
     const useA = -q.dy * lt[0] + q.dx * lt[1] > 0;
-    out += `<path d="M${pts(useA ? base[0] : base[1])}" fill="none" stroke="${pal.rim}" stroke-width=".36" opacity=".5" stroke-linecap="round"/>`;
+    out += `<path d="M${pts(useA ? base[0] : base[1])}" fill="none" stroke="${pal.rim}" stroke-width=".36" opacity=".55" stroke-linecap="round"/>`;
   }
   return out;
 }
-
-// ---- hands and feet: a palm tube, long spidery fingers (strokes, or tubes when `full`) and a thumb
-function hand(w, ang, o) {
-  const { pal, lt, s = 1, curl = 0.5, spread = 12, bend = 1, full = false, n = 4, thumb = 1, len = 5, lens = [0.85, 1, 0.95, 0.7], thin = 1 } = o;
-  const d = dir(ang), pd = [-d[1], d[0]];
-  const ln = len * s;
-  const km = add(w, d, ln * 0.4);
-  let out = tube([w, add(w, d, ln * 0.2), km], [1.2 * s, 1.9 * s, 1.8 * s], pal, lt, { per: s > 2.5 ? 3 : 2, lite: s < 2.5, rim: false });
-  const finger = (b, a, L, wd) => {
-    const j1 = add(b, dir(a), L * 0.42), j2 = add(j1, dir(a + bend * curl * 38), L * 0.33), t = add(j2, dir(a + bend * curl * 80), L * 0.27);
-    if (full) return tube([b, j1, j2, t], [wd * 1.15, wd * 0.9, wd * 0.72, wd * 0.4], pal, lt, { per: 3, lite: s < 2.5, rim: false });
-    const dd = `M${pts([b, j1, j2, t])}`;
-    const sh = [lt[0] * wd * 0.14, lt[1] * wd * 0.14];
-    return `<path d="${dd}" fill="none" stroke="${pal.dark}" stroke-width="${f1(wd * 1.2)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${dd}" transform="translate(${f1(sh[0])} ${f1(sh[1])})" fill="none" stroke="${pal.mid}" stroke-width="${f1(wd * 0.62)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  };
-  for (let i = 0; i < n; i++) {
-    const c = i - (n - 1) / 2;
-    out += finger(add(km, pd, c * 0.56 * s), ang + c * spread, ln * lens[i % lens.length] * 0.85, 0.6 * s * thin);
+// a smooth skin tube: one gradient across the limb (shadow edge -> lit edge), outline and rim light; optional sinew lines
+function tubeG(id, p, ws, pal, lt, o = {}) {
+  const { per = 4, sin = 0, cap = 0 } = o;
+  const s = samp(p, ws, per);
+  const A = [], B = [];
+  for (const q of s) { const nx = -q.dy, ny = q.dx, h = q.w / 2; A.push([q.x + nx * h, q.y + ny * h]); B.push([q.x - nx * h, q.y - ny * h]); }
+  const a = s[0], b = s[s.length - 1], m = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  let nx = -(b.y - a.y) / m, ny = (b.x - a.x) / m;
+  if (nx * lt[0] + ny * lt[1] < 0) { nx = -nx; ny = -ny; }
+  const mid = s[s.length >> 1], W = Math.max(...ws) * 0.56;
+  let out = defs(lin(id, [[0, pal.dark], [0.3, mix2(pal.dark, pal.mid, 0.55)], [0.62, pal.mid], [0.9, mix2(pal.mid, pal.hi, 0.5)], [1, pal.hi]], f1(mid.x - nx * W), f1(mid.y - ny * W), f1(mid.x + nx * W), f1(mid.y + ny * W), true));
+  out += PS(`M${pts(A)}L${pts(B.slice().reverse())}Z`, `url(#${id})`, pal.line, 0.22, 'stroke-opacity=".55"');
+  if (cap) out += `<circle cx="${f1(a.x)}" cy="${f1(a.y)}" r="${f1(a.w / 2)}" fill="url(#${id})"/>`;
+  if (sin) {
+    const i0 = Math.floor(s.length * 0.2), i1 = Math.ceil(s.length * 0.85);
+    for (const sg of [-0.18, 0.16]) {
+      let d = "";
+      for (let i = i0; i < i1; i++) { const q = s[i]; d += `${i === i0 ? "M" : "L"}${f1(q.x - q.dy * sg * q.w)} ${f1(q.y + q.dx * sg * q.w)}`; }
+      out += `<path d="${d}" fill="none" stroke="${pal.line}" stroke-width=".22" opacity=".34"/>`;
+    }
   }
-  if (thumb) out += finger(add(add(w, d, ln * 0.28), pd, thumb * 1.0 * s), ang + thumb * 42, ln * 0.62, 0.75 * s * thin);
-  return s > 2 ? ink(out, s * 1.1) : out;
+  if (pal.rim) out += `<path d="M${pts(nx * (A[0][0] - a.x) + ny * (A[0][1] - a.y) > 0 ? A : B)}" fill="none" stroke="${pal.rim}" stroke-width=".34" opacity=".5" stroke-linecap="round"/>`;
+  return out;
 }
-// a shaded rounded mass (shoulder, hip, knee, knuckle)
+const rotl = (lt, a) => {
+  const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180);
+  return [lt[0] * c + lt[1] * s, -lt[0] * s + lt[1] * c];
+};
+// a shaded rounded mass (shoulder, hip)
 function blob(x, y, rx, ry, rot, pal, lt) {
   const e = (cx, cy, a, b, fill, ex = "") => `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(a)}" ry="${f1(b)}" transform="rotate(${rot} ${f1(cx)} ${f1(cy)})" fill="${fill}" ${ex}/>`;
-  return e(x, y, rx, ry, pal.dark) + e(x + lt[0] * rx * 0.2, y + lt[1] * ry * 0.2, rx * 0.74, ry * 0.74, pal.mid) + e(x + lt[0] * rx * 0.36, y + lt[1] * ry * 0.36, rx * 0.34, ry * 0.3, pal.hi, 'opacity=".5"');
+  return e(x, y, rx, ry, pal.mid) + e(x - lt[0] * rx * 0.3, y - lt[1] * ry * 0.3, rx * 0.72, ry * 0.72, pal.dark, 'opacity=".28"');
 }
-// limb: {p: points, w: [w0, w1] or per-point widths, hand: {ang, ...}}
-function limb(l, pal, lt) {
-  const n = l.p.length;
-  const w0 = l.w || [1.9, 0.9];
-  const ws = w0.length === n ? w0 : l.p.map((_, i) => (w0[0] + (w0[1] - w0[0]) * (i / (n - 1))) * (i > 0 && i < n - 1 ? 1.1 : 1));
-  let out = tube(l.p, ws, pal, lt, { per: 4 });
-  if (l.hand) out += hand(l.p[n - 1], l.hand.ang, { pal, lt, ...l.hand });
+// at big scales thin the ink (stroke widths) so a huge shape keeps fine lines
+const ink = (g, sc) => {
+  const k = sc > 2 ? Math.sqrt(2 / sc) : 1;
+  return k === 1 ? g : g.replace(/stroke-width="([\d.]+)"/g, (m, w) => `stroke-width="${Math.round(w * k * 100) / 100}"`);
+};
+
+let HID = 0;
+// ---- a hand with five proper fingers (palm, knuckles, tapering fingers, thumb); s = 1 gives a hand 8 units long
+function hand(w, ang, o) {
+  const { pal, lt, s = 1, curl = 0.4, spread = 10, bend = 1, thumb = 1, tendons = 1 } = o;
+  const full = s >= 1.7;
+  const d = dir(ang), pd = [-d[1], d[0]];
+  const pl = 3.4 * s, km = add(w, d, pl);
+  let out = "";
+  const fing = (b, a, L, wd, segs = [0.44, 0.32, 0.24], bd = bend, cm = 1) => {
+    const j1 = add(b, dir(a), L * segs[0]), j2 = add(j1, dir(a + bd * curl * 40 * cm), L * segs[1]), t = add(j2, dir(a + bd * curl * 85 * cm), L * segs[2]);
+    if (full) {
+      let g = tubeG(`gh${++HID}`, [b, j1, j2, t], [wd * 1.1, wd * 0.95, wd * 0.8, wd * 0.52], { ...pal, rim: null }, lt, { per: 4 });
+      if (s > 2.4) g += `<ellipse cx="${f1(t[0])}" cy="${f1(t[1])}" rx="${f1(wd * 0.34)}" ry="${f1(wd * 0.22)}" transform="rotate(${f1(a + bd * curl * 85)} ${f1(t[0])} ${f1(t[1])})" fill="${pal.hi}" opacity=".35"/>`;
+      return g;
+    }
+    const dd = `M${pts([b, j1, j2, t])}`, sh = [lt[0] * wd * 0.12, lt[1] * wd * 0.12];
+    return `<path d="${dd}" fill="none" stroke="${pal.dark}" stroke-width="${f1(wd * 1.15)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${dd}" transform="translate(${f1(sh[0])} ${f1(sh[1])})" fill="none" stroke="${pal.mid}" stroke-width="${f1(wd * 0.66)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  };
+  const lens = [0.8, 0.96, 0.9, 0.68];
+  const fs = [];
+  for (let i = 0; i < 4; i++) {
+    const c = i - 1.5;
+    fs.push([add(km, pd, c * 1.0 * s), ang + c * spread, 5.4 * s * lens[i], [0.8, 1, 1.1, 1.3][i]]);
+  }
+  // fingers on the shadow side first so the lit ones overlap them
+  const ordr = lt[0] * pd[0] + lt[1] * pd[1] > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+  if (thumb) out += fing(add(add(w, d, pl * 0.3), pd, thumb * 1.45 * s), ang + thumb * 34, 5.6 * s, 1.1 * s, [0.5, 0.5, 0], thumb > 0 ? bend : -bend);
+  out += full ? tubeG(`gh${++HID}`, [w, add(w, d, pl * 0.5), km], [1.6 * s, 3.0 * s, 3.6 * s], { ...pal, rim: null }, lt, { per: 3 }) : tube([w, add(w, d, pl * 0.5), km], [1.9 * s, 3.2 * s, 3.6 * s], pal, lt, { per: 3, rim: false });
+  if (tendons && full) for (const c of [-1, 0, 1]) out += `<path d="M${pts([add(w, pd, c * 0.5 * s), add(km, pd, c * 1.1 * s)])}" stroke="${pal.line}" stroke-width=".2" opacity=".22" fill="none"/>`;
+  for (const i of ordr) out += fing(fs[i][0], fs[i][1], fs[i][2], 0.9 * s, undefined, undefined, fs[i][3]);
+  if (full) for (let i = 0; i < 4; i++) out += C(fs[i][0][0], fs[i][0][1], 0.5 * s, pal.hi, 'opacity=".25"');
+  return s > 2 ? ink(out, s * 1.1) : out;
+}
+// a foot: heel, arch, ball and five long toes
+function foot(a, ang, o) {
+  const { pal, lt, s = 1, curl = 0.2 } = o;
+  const d = dir(ang), pd = [-d[1], d[0]];
+  const ball = add(a, d, 5.2 * s);
+  let out = tubeG(`gh${++HID}`, [add(a, d, -1.4 * s), add(a, d, 1.6 * s), ball], [2.6 * s, 2.0 * s, 2.3 * s], { ...pal, rim: null }, lt, { per: 3 });
+  const L = [3.4, 3.1, 2.9, 2.5, 2.0];
+  for (let i = 0; i < 5; i++) {
+    const c = i - 2, b = add(ball, pd, c * 0.62 * s), a2 = ang + c * 6, t1 = add(b, dir(a2), L[i] * 0.55 * s), t2 = add(t1, dir(a2 + curl * 50), L[i] * 0.45 * s), dd = `M${pts([b, t1, t2])}`, wd = (i === 0 ? 1.15 : 0.8) * s;
+    out += `<path d="${dd}" fill="none" stroke="${pal.dark}" stroke-width="${f1(wd * 1.1)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${dd}" transform="translate(${f1(lt[0] * wd * 0.1)} ${f1(lt[1] * wd * 0.1)})" fill="none" stroke="${pal.mid}" stroke-width="${f1(wd * 0.62)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
   return out;
 }
-// ribcage and spine: a tube plus rib arcs and vertebra knobs. back = +1/-1: which normal side is the back.
-function torso(sp, ws, pal, lt, o = {}) {
-  const { back = 1, ribs = 5, front = false, from = 0.1, to = 0.62 } = o;
-  let out = tube(sp, ws, pal, lt, { per: 4 });
-  const s = samp(sp, ws, 4);
-  for (let i = 0; i < ribs; i++) {
-    const q = s[Math.floor((from + ((to - from) * i) / Math.max(ribs - 1, 1)) * (s.length - 1))];
-    const nx = -q.dy, ny = q.dx;
-    if (front) {
-      const hw = q.w * 0.5;
-      for (const sg of [-1, 1]) {
-        const a = [q.x + sg * hw * 0.1, q.y], b = [q.x + sg * hw * 0.82, q.y + hw * 0.5 * (0.8 + i * 0.07)];
-        out += `<path d="M${pts([a])}Q${pts([[q.x + sg * hw * 0.5, q.y - 0.1], b])}" fill="none" stroke="${pal.line}" stroke-width=".42" opacity=".5"/>`;
-        out += `<path d="M${pts([[a[0], a[1] + 0.55]])}Q${pts([[q.x + sg * hw * 0.5, q.y + 0.5], [b[0], b[1] + 0.55]])}" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".35"/>`;
-      }
-    } else {
-      const a = [q.x + nx * back * q.w * 0.34, q.y + ny * back * q.w * 0.34], b = [q.x - nx * back * q.w * 0.46 + q.dx * q.w * 0.5, q.y - ny * back * q.w * 0.46 + q.dy * q.w * 0.5];
-      const c = [(a[0] + b[0]) / 2 - q.dx * 0.3, (a[1] + b[1]) / 2 - q.dy * 0.3 + 0.6];
-      out += `<path d="M${pts([a])}Q${pts([c, b])}" fill="none" stroke="${pal.line}" stroke-width=".45" opacity=".5"/>`;
-      out += `<path d="M${pts([[a[0], a[1] + 0.6]])}Q${pts([[c[0], c[1] + 0.6], [b[0], b[1] + 0.6]])}" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".32"/>`;
-    }
-  }
-  if (!front) {
-    for (let i = 0; i < s.length; i += 2) {
-      const q = s[i];
-      out += C(q.x - q.dy * back * q.w * 0.5, q.y + q.dx * back * q.w * 0.5, 0.42, pal.hi, 'opacity=".55"');
-    }
-  }
+// a neck with tendons, from base a (inside the torso) to b (inside the head)
+function neck(id, a, b, w, pal, lt) {
+  let out = tubeG(id, [a, mix(a, b, 0.5), b], [w * 1.4, w * 0.95, w * 1.1], { ...pal, rim: null }, lt);
+  const d = [b[0] - a[0], b[1] - a[1]], m = Math.hypot(d[0], d[1]) || 1, n = [-d[1] / m, d[0] / m];
+  for (const sg of [-1, 1]) out += `<path d="M${pts([add(b, n, sg * w * 0.42), add(mix(a, b, 0.5), n, sg * w * 0.2), add(a, n, sg * w * 0.1)])}" fill="none" stroke="${pal.line}" stroke-width=".3" opacity=".4"/>`;
+  out += `<path d="M${pts([add(mix(a, b, 0.62), n, -w * 0.1), add(mix(a, b, 0.5), n, w * 0.12)])}" stroke="${pal.hi}" stroke-width=".35" opacity=".3" fill="none"/>`;
   return out;
 }
-// a front-view ribcage + sunken belly + hips, one shaded shape with ribs, sternum and collarbones
-function chest(id, cx, y, w, h, pal, lt) {
-  const X = (k) => f1(cx + w * k), Y = (k) => f1(y + h * k);
-  const d = `M${X(-0.3)} ${Y(-0.02)}C${X(-0.5)} ${Y(0.02)} ${X(-0.62)} ${Y(0.14)} ${X(-0.58)} ${Y(0.34)}C${X(-0.56)} ${Y(0.55)} ${X(-0.34)} ${Y(0.66)} ${X(-0.3)} ${Y(0.78)}C${X(-0.4)} ${Y(0.9)} ${X(-0.46)} ${Y(0.98)} ${X(-0.42)} ${Y(1.06)}L${X(0.42)} ${Y(1.06)}C${X(0.46)} ${Y(0.98)} ${X(0.4)} ${Y(0.9)} ${X(0.3)} ${Y(0.78)}C${X(0.34)} ${Y(0.66)} ${X(0.56)} ${Y(0.55)} ${X(0.58)} ${Y(0.34)}C${X(0.62)} ${Y(0.14)} ${X(0.5)} ${Y(0.02)} ${X(0.3)} ${Y(-0.02)}Q${X(0)} ${Y(-0.1)} ${X(-0.3)} ${Y(-0.02)}Z`;
-  let o = defs(lin(`${id}-c`, [[0, pal.dark], [0.5, pal.mid], [1, pal.hi]], 0.5 - lt[0] * 0.5, 0.5 - lt[1] * 0.5, 0.5 + lt[0] * 0.5, 0.5 + lt[1] * 0.5));
-  o += PS(d, `url(#${id}-c)`, pal.line, 0.35);
-  for (const sg of [-1, 1]) o += `<ellipse cx="${X(sg * 0.5)}" cy="${Y(0.07)}" rx="${f1(w * 0.17)}" ry="${f1(h * 0.075)}" fill="${pal.mid}" stroke="${pal.line}" stroke-width=".3"/><ellipse cx="${X(sg * 0.5 + lt[0] * 0.04)}" cy="${Y(0.06 + lt[1] * 0.02)}" rx="${f1(w * 0.1)}" ry="${f1(h * 0.04)}" fill="${pal.hi}" opacity=".45"/>`;
-  o += `<path d="M${X(0)} ${Y(0.06)}V${Y(0.5)}" stroke="${pal.line}" stroke-width=".4" opacity=".4"/>`;
-  for (const sg of [-1, 1]) {
-    o += `<path d="M${X(sg * 0.04)} ${Y(0.04)}Q${X(sg * 0.3)} ${Y(0.02)} ${X(sg * 0.54)} ${Y(0.1)}" fill="none" stroke="${pal.hi}" stroke-width=".4" opacity=".55"/>`;
-    for (let i = 0; i < 5; i++) {
-      const yy = 0.16 + i * 0.1, wd = 0.54 - i * 0.045;
-      o += `<path d="M${X(sg * 0.07)} ${Y(yy)}Q${X(sg * wd * 0.7)} ${Y(yy + 0.06)} ${X(sg * wd)} ${Y(yy + 0.13)}" fill="none" stroke="${pal.line}" stroke-width=".5" opacity=".5"/><path d="M${X(sg * 0.07)} ${Y(yy + 0.025)}Q${X(sg * wd * 0.7)} ${Y(yy + 0.085)} ${X(sg * wd)} ${Y(yy + 0.155)}" fill="none" stroke="${pal.hi}" stroke-width=".32" opacity=".4"/>`;
-    }
-    o += `<path d="M${X(sg * 0.22)} ${Y(0.78)}Q${X(sg * 0.4)} ${Y(0.92)} ${X(sg * 0.36)} ${Y(1.03)}" fill="none" stroke="${pal.line}" stroke-width=".5" opacity=".45"/>`;
-  }
-  o += `<ellipse cx="${X(0)}" cy="${Y(0.86)}" rx="${f1(w * 0.2)}" ry="${f1(h * 0.14)}" fill="${pal.dark}" opacity=".35"/><circle cx="${X(0)}" cy="${Y(0.9)}" r=".45" fill="${pal.line}" opacity=".6"/>`;
-  return o;
-}
-// side-view ribcage from neck (x, y) to pelvis; the pelvis lies `ang` degrees clockwise from straight down; flip = -1 mirrors back/front.
-function chestSide(id, x, y, ang, w, h, flip, pal, lt) {
+// ---- torsos, drawn in local coordinates: neck base at (0,0), pelvis at (0,h); `a` = rotate(a) puts the pelvis in place
+function chestSide(id, x, y, a, w, h, pal, lt, flip = 1) {
   const X = (k) => f1(w * k), Y = (k) => f1(h * k);
-  const d = `M${X(-0.08)} 0C${X(-0.55)} ${Y(0.06)} ${X(-0.62)} ${Y(0.3)} ${X(-0.47)} ${Y(0.52)}C${X(-0.4)} ${Y(0.72)} ${X(-0.46)} ${Y(0.9)} ${X(-0.3)} ${Y(1)}L${X(0.36)} ${Y(1)}C${X(0.2)} ${Y(0.86)} ${X(0.08)} ${Y(0.76)} ${X(0.16)} ${Y(0.62)}C${X(0.62)} ${Y(0.52)} ${X(0.72)} ${Y(0.2)} ${X(0.46)} ${Y(0.04)}Q${X(0.2)} ${Y(-0.05)} ${X(-0.08)} 0Z`;
-  let o = defs(lin(`${id}-c`, [[0, pal.dark], [0.5, pal.mid], [1, pal.hi]], 0, 0, 1, 0.2));
-  o += PS(d, `url(#${id}-c)`, pal.line, 0.35);
-  for (let i = 0; i < 6; i++) {
-    const yy = 0.09 + i * 0.075, b = 0.5 - i * 0.05;
-    o += `<path d="M${X(-0.36)} ${Y(yy)}Q${X(0.05)} ${Y(yy + 0.02)} ${X(b)} ${Y(yy + 0.1)}" fill="none" stroke="${pal.line}" stroke-width=".5" opacity=".5"/><path d="M${X(-0.36)} ${Y(yy + 0.022)}Q${X(0.05)} ${Y(yy + 0.042)} ${X(b)} ${Y(yy + 0.122)}" fill="none" stroke="${pal.hi}" stroke-width=".32" opacity=".4"/>`;
+  const l = rotl([lt[0] * flip, lt[1]], a);
+  const d = `M${X(-0.1)} ${Y(-0.03)}C${X(-0.3)} ${Y(-0.03)} ${X(-0.62)} ${Y(0.05)} ${X(-0.6)} ${Y(0.24)}C${X(-0.58)} ${Y(0.42)} ${X(-0.42)} ${Y(0.6)} ${X(-0.4)} ${Y(0.76)}C${X(-0.4)} ${Y(0.88)} ${X(-0.56)} ${Y(0.96)} ${X(-0.46)} ${Y(1.05)}C${X(-0.3)} ${Y(1.14)} ${X(0.22)} ${Y(1.14)} ${X(0.34)} ${Y(1.05)}C${X(0.3)} ${Y(0.9)} ${X(0.22)} ${Y(0.8)} ${X(0.14)} ${Y(0.7)}C${X(0.22)} ${Y(0.6)} ${X(0.7)} ${Y(0.52)} ${X(0.66)} ${Y(0.3)}C${X(0.64)} ${Y(0.14)} ${X(0.42)} ${Y(0.02)} ${X(0.2)} ${Y(-0.03)}Z`;
+  let o = defs(lin(`${id}-c`, [[0, pal.dark], [0.55, pal.mid], [1, pal.hi]], 0.5 - l[0] * 0.5, 0.5 - l[1] * 0.5, 0.5 + l[0] * 0.5, 0.5 + l[1] * 0.5));
+  o += PS(d, `url(#${id}-c)`, pal.line, 0.3, 'stroke-opacity=".7"');
+  const ln = (dd, op = 0.3, col = pal.line, wd = 0.3) => `<path d="${dd}" fill="none" stroke="${col}" stroke-width="${wd}" opacity="${op}" stroke-linecap="round"/>`;
+  o += ln(`M${X(0.18)} ${Y(0.22)}Q${X(0.56)} ${Y(0.3)} ${X(0.5)} ${Y(0.44)}`, 0.35);
+  for (let i = 0; i < 3; i++) o += ln(`M${X(-0.3)} ${Y(0.32 + i * 0.09)}Q${X(0.1)} ${Y(0.36 + i * 0.09)} ${X(0.38 - i * 0.05)} ${Y(0.48 + i * 0.09)}`, 0.17);
+  o += ln(`M${X(-0.24)} ${Y(0.08)}Q${X(-0.44)} ${Y(0.18)} ${X(-0.28)} ${Y(0.3)}`, 0.32) + ln(`M${X(-0.22)} ${Y(0.1)}Q${X(-0.38)} ${Y(0.18)} ${X(-0.26)} ${Y(0.26)}`, 0.22, pal.hi);
+  o += ln(`M${X(-0.5)} ${Y(0.1)}C${X(-0.52)} ${Y(0.3)} ${X(-0.38)} ${Y(0.6)} ${X(-0.34)} ${Y(0.96)}`, 0.22);
+  o += ln(`M${X(0.26)} ${Y(0.62)}Q${X(0.4)} ${Y(0.64)} ${X(0.5)} ${Y(0.6)}M${X(0.06)} ${Y(0.88)}Q${X(0.28)} ${Y(0.86)} ${X(0.32)} ${Y(0.98)}`, 0.28);
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(a)}) scale(${flip} 1)">${o}</g>`;
+}
+function chest(id, x, y, a, w, h, pal, lt) {
+  const X = (k) => f1(w * k), Y = (k) => f1(h * k);
+  const l = rotl(lt, a);
+  const d = `M${X(-0.1)} ${Y(-0.04)}C${X(-0.2)} ${Y(-0.02)} ${X(-0.34)} ${Y(0)} ${X(-0.5)} ${Y(0.05)}C${X(-0.58)} ${Y(0.08)} ${X(-0.6)} ${Y(0.16)} ${X(-0.56)} ${Y(0.3)}C${X(-0.5)} ${Y(0.5)} ${X(-0.34)} ${Y(0.62)} ${X(-0.3)} ${Y(0.74)}C${X(-0.36)} ${Y(0.88)} ${X(-0.48)} ${Y(0.96)} ${X(-0.46)} ${Y(1.06)}L${X(0.46)} ${Y(1.06)}C${X(0.48)} ${Y(0.96)} ${X(0.36)} ${Y(0.88)} ${X(0.3)} ${Y(0.74)}C${X(0.34)} ${Y(0.62)} ${X(0.5)} ${Y(0.5)} ${X(0.56)} ${Y(0.3)}C${X(0.6)} ${Y(0.16)} ${X(0.58)} ${Y(0.08)} ${X(0.5)} ${Y(0.05)}C${X(0.34)} ${Y(0)} ${X(0.2)} ${Y(-0.02)} ${X(0.1)} ${Y(-0.04)}Q0 ${Y(-0.08)} ${X(-0.1)} ${Y(-0.04)}Z`;
+  let o = defs(lin(`${id}-c`, [[0, pal.dark], [0.5, pal.mid], [1, pal.hi]], 0.5 - l[0] * 0.5, 0.5 - l[1] * 0.5, 0.5 + l[0] * 0.5, 0.5 + l[1] * 0.5), rad(`${id}-b`, [[0, pal.dark, 0.55], [1, pal.dark, 0]]));
+  o += PS(d, `url(#${id}-c)`, pal.line, 0.3, 'stroke-opacity=".7"');
+  o += `<circle cx="0" cy="${Y(0.76)}" r="${f1(w * 0.3)}" fill="url(#${id}-b)"/>`;
+  const ln = (dd, op = 0.3, col = pal.line, wd = 0.3) => `<path d="${dd}" fill="none" stroke="${col}" stroke-width="${wd}" opacity="${op}" stroke-linecap="round"/>`;
+  for (const sg of [-1, 1]) {
+    o += ln(`M${X(sg * 0.07)} ${Y(0.035)}Q${X(sg * 0.3)} ${Y(0.0)} ${X(sg * 0.48)} ${Y(0.06)}`, 0.5, pal.hi) + ln(`M${X(sg * 0.07)} ${Y(0.06)}Q${X(sg * 0.3)} ${Y(0.03)} ${X(sg * 0.48)} ${Y(0.09)}`, 0.3);
+    o += ln(`M${X(sg * 0.06)} ${Y(0.23)}Q${X(sg * 0.3)} ${Y(0.29)} ${X(sg * 0.52)} ${Y(0.2)}`, 0.34);
+    for (let i = 0; i < 3; i++) o += ln(`M${X(sg * 0.1)} ${Y(0.32 + i * 0.1)}Q${X(sg * 0.3)} ${Y(0.35 + i * 0.1)} ${X(sg * (0.5 - i * 0.04))} ${Y(0.45 + i * 0.1)}`, 0.16);
+    o += ln(`M${X(sg * 0.32)} ${Y(0.88)}Q${X(sg * 0.2)} ${Y(0.97)} ${X(sg * 0.04)} ${Y(1.01)}`, 0.3);
   }
-  for (let i = 0; i < 9; i++) o += C(w * (-0.5 + Math.sin(i / 8 * 3) * 0.04 - (i > 3 && i < 7 ? 0.02 : 0)), h * (0.06 + i * 0.1), 0.5, pal.hi, 'opacity=".6"');
-  o += `<path d="M${X(-0.2)} ${Y(0.08)}Q${X(-0.05)} ${Y(0.2)} ${X(-0.26)} ${Y(0.3)}" fill="none" stroke="${pal.line}" stroke-width=".45" opacity=".4"/>`;
-  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${ang}) scale(${flip} 1)">${o}</g>`;
+  o += ln(`M0 ${Y(0.3)}V${Y(0.92)}`, 0.18) + ln(`M${X(-0.12)} ${Y(0.5)}Q0 ${Y(0.52)} ${X(0.12)} ${Y(0.5)}M${X(-0.12)} ${Y(0.62)}Q0 ${Y(0.64)} ${X(0.12)} ${Y(0.62)}`, 0.16);
+  o += `<circle cx="0" cy="${Y(0.8)}" r=".4" fill="${pal.line}" opacity=".5"/><path d="M-.9 ${Y(0.0)}Q0 ${Y(0.045)} .9 ${Y(0.0)}" fill="${pal.dark}" opacity=".5"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(a)})">${o}</g>`;
 }
 // a tattered loincloth hanging from (x, y); ang 0 = straight down
 function cloth(x, y, ang = 0, s = 1) {
   return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${ang}) scale(${s})"><path d="M-4 0C-4.6 3-5.4 6-4.4 8.6L-2.9 7.4L-1.9 10.2L-0.4 7.6L1.2 10.6L2.7 7.4L4.1 8.8C5 5 4.6 2.5 4 0Q0 1.7-4 0Z" fill="#4d4333" stroke="#17120c" stroke-width=".3"/><path d="M-1 .8C-1.2 4-1 6-1.9 10.2L-0.4 7.6L1.2 10.6L2.7 7.4L4.1 8.8C4.8 5 4.6 2.5 4 0Z" fill="#7b6a4e" opacity=".5"/><path d="M-3 1.5L-2.6 6M0.6 1.8L0.8 6.8" stroke="#17120c" stroke-width=".28" opacity=".5"/></g>`;
 }
 
-// ---- heads. `id` must be unique in the page (it names the gradients).
+// ---- heads: a large bald gaunt head, heavy-lidded pale glassy eyes in dark hollows, small flat nose, thin lipless mouth, small ears.
+// `id` must be unique in the page (it names the gradients).
 const MOODS = {
-  gol: { lo: 0.7, li: 1.5, brow: 1.1, eye: 0.58 },
-  sme: { lo: 1.2, li: 0.2, brow: -1.1, eye: 0.95 },
-  awe: { lo: 0.1, li: 0.1, brow: -0.2, eye: 0.8 },
-  sly: { lo: 0.9, li: 1.0, brow: 0.5, eye: 0.62 },
+  gol: { lo: 0.5, li: 1.0, brow: 0.9, pu: 0.55, mouth: "snarl" },
+  sme: { lo: 1.0, li: 0.2, brow: -1.0, pu: 0.95, mouth: "sad" },
+  awe: { lo: 0.05, li: 0.05, brow: -0.3, pu: 0.8, mouth: "open" },
+  sly: { lo: 0.8, li: 0.85, brow: 0.3, pu: 0.6, mouth: "thin" },
 };
+const EYE = "M-2 .15Q-1 -1.7 0 -1.7Q1.1 -1.7 2 .15Q1 1.7 0 1.7Q-1.1 1.7 -2 .15Z";
 function headDefs(id, pal, lt, eye) {
   return defs(
-    rad(`${id}-s`, [[0, pal.hi], [0.42, pal.mid], [1, pal.dark]], 0.5 + lt[0] * 0.26, 0.45 + lt[1] * 0.26, 0.85),
-    rad(`${id}-e`, [[0, "#ffffff"], [0.45, eye], [1, pal.eyeEdge]], 0.5, 0.5, 0.55),
-    rad(`${id}-h`, [[0, eye, 0.55], [0.5, eye, 0.16], [1, eye, 0]]),
-    rad(`${id}-k`, [[0, pal.line, 0.8], [0.55, pal.dark, 0.5], [1, pal.dark, 0]]),
-    rad(`${id}-i`, [[0, "#f2fff4"], [0.55, "#a8d4c6"], [1, "#4a8582"]]),
+    rad(`${id}-s`, [[0, pal.hi], [0.4, pal.mid], [1, pal.dark]], 0.5 + lt[0] * 0.28, 0.4 + lt[1] * 0.28, 0.9),
+    rad(`${id}-e`, [[0, "#ffffff"], [0.5, eye], [1, pal.eyeEdge]], 0.5, 0.5, 0.6),
+    rad(`${id}-h`, [[0, eye, 0.5], [0.5, eye, 0.14], [1, eye, 0]]),
+    rad(`${id}-k`, [[0, pal.line, 0.75], [0.55, pal.dark, 0.45], [1, pal.dark, 0]]),
+    rad(`${id}-i`, [[0, "#f6fff2"], [0.5, "#b4d6c8"], [1, "#58908a"]]),
   );
 }
-const HAIR = (id, flip = 1) => {
+// a few lank strands hanging from behind the ears (drawn behind the skull)
+const HAIR = (id, n = 6) => {
   const r = rng(id.length * 7 + 3);
   let o = "";
-  for (let i = 0; i < 6; i++) {
-    const x0 = -4.4 + r() * 8.8, x1 = x0 + (r() - 0.5) * 3, yy = -7 + r() * 1.4;
-    o += `<path d="M${f1(x0)} ${f1(yy)}Q${f1(x1 + (x0 < 0 ? -2.2 : 2.2))} ${f1(-2 + r() * 3)} ${f1(x1 + (x0 < 0 ? -1.2 : 1.2))} ${f1(3 + r() * 7)}" fill="none" stroke="#14181a" stroke-width="${f1(0.22 + r() * 0.2)}" opacity=".78" stroke-linecap="round"/>`;
+  for (let i = 0; i < n; i++) {
+    const sg = i % 2 ? 1 : -1, x0 = sg * (3.8 + r() * 1.4), x1 = sg * (5.6 + r() * 2.4);
+    o += `<path d="M${f1(x0)} ${f1(-4.4 + r() * 2)}Q${f1(x1 + sg * 1.4)} ${f1(0 + r() * 3)} ${f1(x1)} ${f1(5 + r() * 7)}" fill="none" stroke="#161a18" stroke-width="${f1(0.18 + r() * 0.16)}" opacity=".7" stroke-linecap="round"/>`;
   }
   return o;
-};
-// at big scales thin the ink (stroke widths) so a huge face keeps fine lines
-const ink = (g, sc) => {
-  const k = sc > 2 ? Math.sqrt(2 / sc) : 1;
-  return k === 1 ? g : g.replace(/stroke-width="([\d.]+)"/g, (m, w) => `stroke-width="${Math.round(w * k * 100) / 100}"`);
 };
 const WISPS = (id) => {
   const r = rng(id.length * 3 + 1);
   let o = "";
-  for (let i = 0; i < 5; i++) {
-    const x0 = -3.4 + i * 1.7 + r(), yy = -7.3;
-    o += `<path d="M${f1(x0)} ${yy}Q${f1(x0 + (r() - 0.3) * 2.4)} ${f1(-6)} ${f1(x0 + (r() - 0.5) * 3.2)} ${f1(-3.6 + r() * 1.2)}" fill="none" stroke="#14181a" stroke-width=".2" opacity=".6" stroke-linecap="round"/>`;
+  for (let i = 0; i < 3; i++) {
+    const x0 = -2 + i * 2 + r(), yy = -7.4;
+    o += `<path d="M${f1(x0)} ${yy}Q${f1(x0 + (r() - 0.4) * 3)} ${f1(-6.4)} ${f1(x0 + (r() - 0.5) * 4)} ${f1(-4.6 + r())}" fill="none" stroke="#161a18" stroke-width=".18" opacity=".55" stroke-linecap="round"/>`;
   }
   return o;
 };
 // front face
 function face(id, x, y, s, o = {}) {
-  const { pal, lt = [0, -1], rot = 0, mood = "gol", look = [0, 0], sx = 1, halo = 1, eye = "#e6f6d0", mouth = true, pupil = 1, detail = 0, tear = 0 } = o;
+  const { pal, lt = [0, -1], rot = 0, mood = "gol", look = [0, 0], sx = 1, halo = 1, eye = "#e6efd6", mouth = true, pupil = 1, detail = 0, tear = 0 } = o;
   const m = MOODS[mood];
-  const sk = `url(#${id}-s)`;
-  let g = headDefs(id, pal, lt, eye) + `<defs><clipPath id="${id}-c"><ellipse cx="-2.8" cy="-1.2" rx="2.3" ry="2.75"/><ellipse cx="2.8" cy="-1.2" rx="2.3" ry="2.75"/></clipPath></defs>`;
-  if (halo) g += `<circle cx="-2.8" cy="-1.2" r="${f1(7 * halo)}" fill="url(#${id}-h)"/><circle cx="2.8" cy="-1.2" r="${f1(7 * halo)}" fill="url(#${id}-h)"/>`;
+  let g = headDefs(id, pal, lt, eye) + `<defs><clipPath id="${id}-c"><path transform="translate(-2.9 -1.3)" d="${EYE}"/><path transform="translate(2.9 -1.3)" d="${EYE}"/></clipPath></defs>`;
+  if (halo) g += `<circle cx="-2.9" cy="-1.3" r="${f1(6.5 * halo)}" fill="url(#${id}-h)"/><circle cx="2.9" cy="-1.3" r="${f1(6.5 * halo)}" fill="url(#${id}-h)"/>`;
   g += HAIR(id);
-  for (const sg of [-1, 1]) g += `<g transform="scale(${sg} 1)"><path d="M5.2 -1.8C7.6 -2.6 9.4 -4.8 9.8 -7.8C8.4 -4 7.6 0.6 5.4 3.2Z" fill="${pal.mid}" stroke="${pal.line}" stroke-width=".3"/><path d="M6.2 -2C7.4 -3 8.4 -4.6 8.7 -6.2C7.8 -3.6 7.2 -0.6 6 1Z" fill="${pal.dark}" opacity=".6"/></g>`;
-  g += PS("M0 -7.4C4 -7.4 6 -4.4 5.7 -0.6C5.5 2.6 3.4 6 1.1 7.2L0 7.6L-1.1 7.2C-3.4 6 -5.5 2.6 -5.7 -0.6C-6 -4.4 -4 -7.4 0 -7.4Z", sk, pal.line, 0.34);
+  for (const sg of [-1, 1]) g += `<g transform="scale(${sg} 1)"><path d="M5.3 -1.6C6.2 -2.4 7.2 -1.8 7.3 -.2C7.4 1.4 6.6 2.8 5.6 3.4Z" fill="${pal.mid}" stroke="${pal.line}" stroke-width=".25"/><path d="M5.9 -.8C6.5 -.8 6.7 .2 6.4 1.4C6.1 2 5.9 2.3 5.7 2.4" fill="none" stroke="${pal.dark}" stroke-width=".35" opacity=".6"/></g>`;
+  g += PS("M0 -7.8C3.7 -7.8 5.7 -5.6 5.7 -2.6C5.7 -.2 5.1 1.8 4.5 3.6C3.9 5.4 2.5 7 .9 7.6L0 7.8L-.9 7.6C-2.5 7 -3.9 5.4 -4.5 3.6C-5.1 1.8 -5.7 -.2 -5.7 -2.6C-5.7 -5.6 -3.7 -7.8 0 -7.8Z", `url(#${id}-s)`, pal.line, 0.3, 'stroke-opacity=".7"');
+  g += `<ellipse cx="-1.8" cy="-5.6" rx="2.6" ry="1.4" fill="${pal.hi}" opacity=".22" transform="rotate(-14 -1.8 -5.6)"/>`;
   g += WISPS(id);
-  // hollow cheeks, brow ridge shadow, cheekbone lights
   for (const sg of [-1, 1]) {
-    g += `<circle cx="${sg * 3.6}" cy="3.4" r="3.2" fill="url(#${id}-k)" opacity=".75"/>`;
-    g += `<path d="M${sg * 5.3} 0.6Q${sg * 4.6} 1.6 ${sg * 3.7} 1.7" fill="none" stroke="${pal.hi}" stroke-width=".45" opacity=".5" stroke-linecap="round"/>`;
-    g += `<path d="M${sg * 5.9} ${f1(-3.4)}Q${sg * 3.2} ${f1(-5.1 + m.brow * 0.1)} ${sg * 0.5} ${f1(-3.5 + m.brow * 0.9)}" fill="none" stroke="${pal.dark}" stroke-width="1.2" opacity=".85" stroke-linecap="round"/>`;
-    g += `<path d="M${sg * 5.6} ${f1(-4.1)}Q${sg * 3.2} ${f1(-5.9 + m.brow * 0.1)} ${sg * 0.8} ${f1(-4.5 + m.brow * 0.9)}" fill="none" stroke="${pal.hi}" stroke-width=".35" opacity=".4" stroke-linecap="round"/>`;
-    g += `<circle cx="${sg * 2.8}" cy="-1.2" r="4.2" fill="url(#${id}-k)"/>`;
+    g += `<circle cx="${sg * 5.1}" cy="-2.6" r="2.4" fill="url(#${id}-k)" opacity=".7"/><circle cx="${sg * 3.7}" cy="3.4" r="3.1" fill="url(#${id}-k)" opacity=".8"/>`;
+    g += `<path d="M${sg * 5.2} .2Q${sg * 4.6} 1.3 ${sg * 3.8} 1.5" fill="none" stroke="${pal.hi}" stroke-width=".4" opacity=".4" stroke-linecap="round"/>`;
+    g += `<path d="M${sg * 5.5} -3.5Q${sg * 3.4} ${f1(-5.1 + m.brow * 0.1)} ${sg * 0.7} ${f1(-3.9 + m.brow * 0.8)}" fill="none" stroke="${pal.dark}" stroke-width="1.5" opacity=".38" stroke-linecap="round"/><path d="M${sg * 5.3} -4.2Q${sg * 3.4} ${f1(-5.8 + m.brow * 0.1)} ${sg * 1} ${f1(-4.6 + m.brow * 0.8)}" fill="none" stroke="${pal.hi}" stroke-width=".35" opacity=".3" stroke-linecap="round"/>`;
+    g += `<circle cx="${sg * 2.9}" cy="-1.1" r="3.2" fill="url(#${id}-k)" opacity=".75"/>`;
   }
-  g += `<path d="M-2.4 -5.7Q0 -6.6 2.4 -5.7M-3 -6.5Q0 -7.4 3 -6.5" fill="none" stroke="${pal.dark}" stroke-width=".3" opacity=".5"/>`;
-  // eyes
-  for (const sg of [-1, 1]) g += E(sg * 2.8, -1.2, 2.3, 2.75, `url(#${id}-e)`);
+  // eyes: almond, heavy lids, dark rings, wet lower rims
+  for (const sg of [-1, 1]) {
+    const cx = sg * 2.9, cy = -1.3;
+    g += `<g transform="translate(${cx} ${cy})"><path d="${EYE}" fill="url(#${id}-e)"/></g>`;
+  }
   g += `<g clip-path="url(#${id}-c)">`;
   for (const sg of [-1, 1]) {
-    const px = sg * 2.8 + look[0] * 0.95, py = -1.2 + look[1] * 1.0;
-    if (detail) g += `<circle cx="${f1(px)}" cy="${f1(py)}" r="1.5" fill="url(#${id}-i)"/><circle cx="${f1(px)}" cy="${f1(py)}" r="1.5" fill="none" stroke="#2a4a48" stroke-width=".22" opacity=".8"/><path d="M${sg * 5} -1.4Q${sg * 4} -1.1 ${sg * 3.6} -0.8M${sg * 4.6} -2.6Q${sg * 4 } -2 ${sg * 3.5} -1.8M${sg * 4.8} 0.4Q${sg * 4.1} 0.2 ${sg * 3.6} -0.2M${sg * 1} -0.6Q${sg * 1.6} -0.7 ${sg * 1.9} -0.9" stroke="#b25a52" stroke-width=".13" opacity=".55" fill="none"/>`;
-    g += E(px, py, (mood === "sme" || mood === "awe" ? 1.0 : 0.6) * pupil, m.eye * (pupil < 1 ? 0.85 : 1), "#0b1012") + C(px - 0.25, py - 0.35, 0.28, "#fff", 'opacity=".9"');
-    const top = -4, ox = sg * 5.3, ix = sg * 0.4;
-    g += `<path d="M${ox} ${top - 0.4}L${ix} ${top - 0.4}L${ix} ${f1(top + m.li * 1.6)}L${ox} ${f1(top + m.lo * 1.6)}Z" fill="${pal.mid}"/><path d="M${ix} ${f1(top + m.li * 1.6)}L${ox} ${f1(top + m.lo * 1.6)}" stroke="${pal.line}" stroke-width=".4"/>`;
+    const cx = sg * 2.9, cy = -1.3, px = cx + look[0] * 0.8, py = cy + look[1] * 0.7 + 0.1;
+    const yo = f1(cy - 1.7 + 0.45 + m.lo * 0.7), yi = f1(cy - 1.7 + 0.45 + m.li * 0.7), ym = f1((+yo + +yi) / 2 - 0.4);
+    const ox = cx - sg * 2.3, ix = cx + sg * 2.3;
+    g += `<circle cx="${f1(px)}" cy="${f1(py)}" r="1.25" fill="url(#${id}-i)"/><circle cx="${f1(px)}" cy="${f1(py)}" r="1.25" fill="none" stroke="#2a4a48" stroke-width=".18" opacity=".7"/>`;
+    g += E(px, py, 0.52 * pupil * (m.pu > 0.8 ? 1.1 : 1), 0.52 * pupil * (m.pu > 0.8 ? 1.1 : 1.05), "#0a1012") + `<ellipse cx="${f1(px - 0.45)}" cy="${f1(py - 0.5)}" rx=".42" ry=".26" fill="#fff" opacity=".9" transform="rotate(-25 ${f1(px - 0.45)} ${f1(py - 0.5)})"/><circle cx="${f1(px + 0.4)}" cy="${f1(py + 0.45)}" r=".13" fill="#fff" opacity=".7"/>`;
+    if (detail) g += `<path d="M${f1(cx + sg * 1.9)} ${cy + 0.2}Q${f1(cx + sg * 1.5)} ${cy + 0.1} ${f1(cx + sg * 1.3)} ${cy - 0.2}M${f1(cx + sg * 1.6)} ${cy - 0.9}Q${f1(cx + sg * 1.3)} ${cy - 0.7} ${f1(cx + sg * 1.2)} ${cy - 0.5}M${f1(cx - sg * 1.7)} ${cy + 0.7}Q${f1(cx - sg * 1.3)} ${cy + 0.6} ${f1(cx - sg * 1)} ${cy + 0.5}" stroke="#b25a52" stroke-width=".1" opacity=".55" fill="none"/>`;
+    g += `<path d="M${f1(cx - 2.2)} ${f1(cy + 0.9)}Q${cx} ${f1(cy + 2.4)} ${f1(cx + 2.2)} ${f1(cy + 0.9)}" fill="none" stroke="#fff" stroke-width=".35" opacity=".3"/>`;
+    g += `<path d="M${f1(ox)} ${f1(cy - 2.4)}L${f1(ix)} ${f1(cy - 2.4)}L${f1(ix)} ${yi}Q${cx} ${ym} ${f1(ox)} ${yo}Z" fill="${pal.mid}"/><path d="M${f1(ix)} ${yi}Q${cx} ${ym} ${f1(ox)} ${yo}" fill="none" stroke="${pal.line}" stroke-width=".42"/><path d="M${f1(ix)} ${f1(+yi + 0.3)}Q${cx} ${f1(+ym + 0.35)} ${f1(ox)} ${f1(+yo + 0.3)}" fill="none" stroke="#000" stroke-width=".7" opacity=".18"/>`;
   }
   g += `</g>`;
-  if (detail) {
-    g += `<path d="M-4 -5.4Q0 -6.4 4 -5.4M-3.4 -6.4Q0 -7.2 3.4 -6.4M-2 -4.6Q0 -5 2 -4.6" fill="none" stroke="${pal.line}" stroke-width=".28" opacity=".4"/>`;
-    for (const sg of [-1, 1]) {
-      g += `<path d="M${sg * 5.6} -1.2Q${sg * 5.2} .6 ${sg * 4.6} 1.6M${sg * 0.9} 1.4Q${sg * 2.6} 3.6 ${sg * 2.9} 5.6M${sg * 5.2} -3Q${sg * 5.9} -2.2 ${sg * 5.5} -1.4" fill="none" stroke="${pal.line}" stroke-width=".3" opacity=".45"/>`;
-      g += `<path d="M${sg * 1.4} 1.2Q${sg * 3} 3.4 ${sg * 3.2} 5.4" fill="none" stroke="${pal.hi}" stroke-width=".25" opacity=".3" transform="translate(${sg * 0.3} 0.2)"/>`;
-      g += `<path d="M${sg * 1} 1.5Q${sg * 2.8} 2.2 ${sg * 4.6} 1.6" fill="none" stroke="${pal.dark}" stroke-width=".5" opacity=".3"/>`;
-      g += `<path d="M${sg * 5.5} -5.3Q${sg * 5.9} -3.6 ${sg * 5.5} -2" fill="none" stroke="#5a7a8a" stroke-width=".28" opacity=".5"/>`;
-    }
-    g += spec(Math.round(id.length * 5), 30, -4, -1, 4, 7, pal.line, 0.35, 0.05);
+  for (const sg of [-1, 1]) {
+    const cx = sg * 2.9, cy = -1.3;
+    g += `<path d="M${f1(cx - 2.6)} ${f1(cy + 1)}Q${cx} ${f1(cy + 3.5)} ${f1(cx + 2.6)} ${f1(cy + 1)}" fill="none" stroke="${pal.dark}" stroke-width=".95" opacity=".4" stroke-linecap="round"/><path d="M${f1(cx - 2)} ${f1(cy + 2.3)}Q${cx} ${f1(cy + 4)} ${f1(cx + 2)} ${f1(cy + 2.3)}" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".22"/>`;
+    g += `<path d="M${f1(cx - sg * 2.7)} ${f1(cy - 2.5)}Q${cx} ${f1(cy - 3.9)} ${f1(cx + sg * 2.5)} ${f1(cy - 2.6)}" fill="none" stroke="${pal.line}" stroke-width=".3" opacity=".42"/>`;
   }
-  if (tear) g += `<path d="M-3.9 1.5Q-4.4 3 -4 4.4Q-3.5 4.8 -3.3 4Q-3.3 2.6 -3.9 1.5Z" fill="#cfeaf2" opacity=".85"/><circle cx="-3.9" cy="3.5" r=".22" fill="#fff"/>`;
-  // nose + mouth
-  g += `<path d="M-.55 -1.2Q-.9 1.3 -1.4 2.4Q0 3.2 1.4 2.4Q.9 1.3 .55 -1.2" fill="${pal.mid}" opacity=".55"/><path d="M-.55 -1.2Q-.9 1.3 -1.4 2.4M.55 -1.2Q.9 1.3 1.4 2.4" fill="none" stroke="${pal.line}" stroke-width=".25" opacity=".6"/><circle cx="-.7" cy="2.45" r=".3" fill="#000" opacity=".7"/><circle cx=".7" cy="2.45" r=".3" fill="#000" opacity=".7"/><path d="M-.3 -.8Q-.4 .8 -.8 1.9" stroke="${pal.hi}" stroke-width=".3" fill="none" opacity=".6"/>`;
+  // flat small nose, nasolabial folds, thin mouth
+  g += `<path d="M-.5 -.5Q-.7 1 -1 1.7M.5 -.5Q.7 1 1 1.7" fill="none" stroke="${pal.line}" stroke-width=".26" opacity=".38"/><ellipse cx="0" cy="1.9" rx=".9" ry=".5" fill="${pal.hi}" opacity=".3"/><path d="M-1.5 2.2Q-1.7 1.6 -1 1.6M1.5 2.2Q1.7 1.6 1 1.6M-1.2 2.5Q0 3 1.2 2.5" fill="none" stroke="${pal.line}" stroke-width=".28" opacity=".55"/><ellipse cx="-.6" cy="2.4" rx=".32" ry=".22" fill="#000" opacity=".6"/><ellipse cx=".6" cy="2.4" rx=".32" ry=".22" fill="#000" opacity=".6"/>`;
+  g += `<path d="M-1.4 2.2Q-3 3.8 -2.7 5.4M1.4 2.2Q3 3.8 2.7 5.4" fill="none" stroke="${pal.line}" stroke-width=".3" opacity=".32"/>`;
   if (mouth) {
-    if (mood === "sme") g += `<path d="M-2.2 4.6Q0 6 2.2 4.6" fill="none" stroke="${pal.line}" stroke-width=".45" stroke-linecap="round"/><path d="M-2.2 4.6Q-2.6 4.3 -2.7 3.9M2.2 4.6Q2.6 4.3 2.7 3.9" stroke="${pal.line}" stroke-width=".3" fill="none"/>`;
-    else if (mood === "awe") g += `<ellipse cx="0" cy="5.1" rx="1.2" ry="1" fill="#1a0c0c"/>`;
-    else g += `<path d="M-3 4.2Q0 5 3 4.2Q2 6.6 0 6.7Q-2 6.6-3 4.2Z" fill="#1a0c0c" stroke="${pal.line}" stroke-width=".3"/><path d="M-2.4 4.4L-2 5.5L-1.4 4.6L-.7 5.6L0 4.7L.7 5.6L1.4 4.6L2 5.5L2.4 4.4Z" fill="#e8e4cf"/>`;
-    g += `<path d="M-1.2 7.1Q0 7.7 1.2 7.1" stroke="${pal.hi}" stroke-width=".3" opacity=".5" fill="none"/>`;
+    if (m.mouth === "snarl") g += `<path d="M-2.5 4.7Q0 5.7 2.5 4.7Q0 5.1 -2.5 4.7Z" fill="#150a0a" stroke="${pal.line}" stroke-width=".25"/><path d="M-1.8 4.95L-1.5 5.5L-1.2 5.05L-.8 5.6L-.4 5.1L0 5.6L.4 5.1L.8 5.6L1.2 5.05L1.5 5.5L1.8 4.95Z" fill="#d6cfa4"/><path d="M-2.5 4.7Q-2.8 5 -2.7 5.4M2.5 4.7Q2.8 5 2.7 5.4" fill="none" stroke="${pal.line}" stroke-width=".3"/>`;
+    else if (m.mouth === "open") g += `<ellipse cx="0" cy="5.1" rx="1.1" ry="1" fill="#150a0a"/>`;
+    else g += `<path d="M-2.3 4.8Q0 ${m.mouth === "sad" ? 4.7 : 5.1} 2.3 4.8M-2.3 4.8Q-2.6 5.1 -2.6 5.5M2.3 4.8Q2.6 5.1 2.6 5.5" fill="none" stroke="${pal.line}" stroke-width=".4" stroke-linecap="round"/>`;
+    g += `<path d="M-1 6.2Q0 6.7 1 6.2" stroke="${pal.dark}" stroke-width=".4" opacity=".4" fill="none"/><path d="M-.8 7.1Q0 7.5 .8 7.1" stroke="${pal.hi}" stroke-width=".3" opacity=".35" fill="none"/>`;
   }
-  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${rot}) scale(${f1(s * sx)} ${f1(s)})">${ink(g, s)}</g>`;
-}
-// profile, facing right (flip = -1 for left); detail adds iris, wrinkles, sinews
-function profile(id, x, y, s, o = {}) {
-  const { pal, lt = [0.6, -0.6], rot = 0, mood = "gol", look = [0.4, 0.2], halo = 1, eye = "#e6f6d0", flip = 1, open = 0, detail = 0, neck = 0, pupil = 1 } = o;
-  const m = MOODS[mood];
-  let g = headDefs(id, pal, lt, eye) + `<defs><clipPath id="${id}-c"><ellipse cx="4.4" cy="-1.6" rx="1.65" ry="2.45"/></clipPath></defs>`;
-  if (halo) g += `<circle cx="4.6" cy="-1.6" r="${f1(7 * halo)}" fill="url(#${id}-h)"/>`;
-  if (neck) g += `<path d="M-4.8 2.6C-4.4 6 -4.9 10 -4.6 15L2.6 15C1.8 11 1.2 8 1 5.6Z" fill="${pal.dark}" stroke="${pal.line}" stroke-width=".3"/><path d="M-2.2 6C-2.4 9 -2.6 12 -2.4 15L2.2 15C1.6 11.4 1 8.6 .6 6Z" fill="${pal.mid}" opacity=".85"/><path d="M-1 6.4Q-.4 10 -.8 14M.6 6.6Q1 10 .8 13" fill="none" stroke="${pal.line}" stroke-width=".35" opacity=".5"/><path d="M-1 9.6Q.4 8.6 1.2 9.8" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".4"/>`;
-  const hr = rng(id.length * 11 + 5);
-  for (let i = 0; i < 8; i++) {
-    const x0 = -4.8 + hr() * 5.8, yy = -7.2 + hr() * 1.5;
-    g += `<path d="M${f1(x0)} ${f1(yy)}Q${f1(x0 - 7 - hr() * 3)} ${f1(-5 + hr() * 3)} ${f1(x0 - 6 - hr() * 4)} ${f1(3 + hr() * 8)}" fill="none" stroke="#14181a" stroke-width="${f1(0.22 + hr() * 0.2)}" opacity=".75" stroke-linecap="round"/>`;
-  }
-  g += `<path d="M-.4 -2C-2.8 -3 -5.8 -4.2 -7.6 -7C-4.6 -6.6 -2 -5 .2 -1Z" fill="${pal.mid}" stroke="${pal.line}" stroke-width=".3"/><path d="M-.6 -2C-2.6 -2.8 -4.6 -3.8 -6.2 -5.4C-4 -5 -2.2 -3.8 -.4 -1.2Z" fill="${pal.dark}" opacity=".6"/>`;
-  g += PS("M-5.6 .5C-6.2 -4 -3.4 -7.2 .8 -7.2C3.8 -7.2 5.4 -5.8 5.8 -3.8L6.4 -2.6C6 -1.8 6 -1 6.4 -.2L8.6 2.4C8.8 3.1 8.2 3.5 6.8 3.4L6.1 3.9C6.5 4.2 6.4 4.6 5.8 4.8L5.4 5.2C5.9 5.5 5.7 6.1 5 6.2C5.2 6.8 4.6 7.6 3.6 7.9C2 7.6 0 6.6 -1.2 5.2C-3 4 -5.2 3 -5.6 .5Z", `url(#${id}-s)`, pal.line, 0.34);
-  g += `<circle cx="1.2" cy="3.2" r="4.4" fill="url(#${id}-k)" opacity=".8"/>`;
-  for (let i = 0; i < 7; i++) g += `<path d="M${f1(3.4 - i * 0.2)} ${f1(-6.4 + i * 0.1)}Q${f1(-1 - i * 0.6)} ${f1(-7 + i * 0.1)} ${f1(-4.6 - i * 0.1)} ${f1(-3.4 + i * 0.5)}" fill="none" stroke="#14181a" stroke-width=".2" opacity=".55"/>`;
-  g += `<path d="M-1.2 5.4C-.4 2.6 1.4 1.2 3.4 .8" fill="none" stroke="${pal.dark}" stroke-width="1.6" opacity=".38" stroke-linecap="round"/><path d="M-2.6 -4C-4.4 -3 -5.2 -1 -5 .6" fill="none" stroke="${pal.dark}" stroke-width=".8" opacity=".25"/>`;
-  g += `<path d="M6.5 -3.2Q3.6 -5.4 .6 -3.6" fill="none" stroke="${pal.dark}" stroke-width="1.5" opacity=".85" stroke-linecap="round"/><path d="M6.2 -4.2Q3.6 -6.2 1 -4.8" fill="none" stroke="${pal.hi}" stroke-width=".4" opacity=".5"/>`;
-  g += E(4.4, -1.6, 2.2, 3, pal.dark, 'opacity=".7"') + E(4.4, -1.6, 1.65, 2.45, `url(#${id}-e)`);
-  const px = 4.7 + look[0] * 0.6, py = -1.6 + look[1];
-  g += `<g clip-path="url(#${id}-c)">`;
-  if (detail) g += `<circle cx="${f1(px)}" cy="${f1(py)}" r="1.5" fill="url(#${id}-i)"/><circle cx="${f1(px)}" cy="${f1(py)}" r="1.5" fill="none" stroke="#2a4a48" stroke-width=".2" opacity=".8"/><path d="M3 -3.4Q3.4 -2.8 3.6 -2.4M3 .2Q3.4 -.2 3.8 -.6" stroke="#b25a52" stroke-width=".13" opacity=".55" fill="none"/>`;
-  g += `${E(px, py, (mood === "sme" || mood === "awe" ? 0.95 : 0.55) * pupil, m.eye * 1.05, "#0b1012")}${C(px - 0.25, py - 0.4, 0.28, "#fff", 'opacity=".9"')}<path d="M2.4 -4.3L7 -4.3L7 ${f1(-4.3 + m.li * 1.3)}L2.4 ${f1(-4.3 + m.lo * 1.1)}Z" fill="${pal.mid}"/><path d="M2.4 ${f1(-4.3 + m.lo * 1.1)}L7 ${f1(-4.3 + m.li * 1.3)}" stroke="${pal.line}" stroke-width=".4"/></g>`;
-  g += `<path d="M3 1.2Q4.6 2 6.2 1.4" fill="none" stroke="${pal.dark}" stroke-width=".5" opacity=".45"/>`;
-  g += `<path d="M6.4 -.2L8.4 2.1" fill="none" stroke="${pal.hi}" stroke-width=".4" opacity=".6"/><path d="M6 3.3Q6.4 2.8 6.9 3.2" stroke="${pal.line}" stroke-width=".3" fill="none"/><circle cx="7.2" cy="3" r=".26" fill="#000" opacity=".7"/>`;
-  // lips and teeth
-  g += `<path d="M5.5 5.1Q4.4 5.5 3.2 5.3Q2.4 5.2 1.8 4.6" fill="none" stroke="${pal.line}" stroke-width=".5" stroke-linecap="round"/>`;
-  if (open) g += `<path d="M5.7 4.9Q4 5.5 2.8 4.7Q3.4 7 5.2 6.4Z" fill="#1a0c0c"/><path d="M5.4 4.9L5.2 5.9L4.6 5L4.1 5.9L3.6 5L3.1 5.5" fill="#e8e4cf"/><path d="M4.4 6Q3.8 5.5 3.4 6.2" fill="#a8586a"/>`;
-  else g += `<path d="M5.3 5.1L5.2 6L4.7 5.2M4 5.2L3.8 5.9L3.4 5.3" stroke="#e8e4cf" stroke-width=".4" fill="none"/>`;
-  g += `<path d="M5.5 5.6Q4.6 6.8 3.6 6.8" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".45"/><path d="M6.1 3.9Q6.5 4.3 5.9 4.8" fill="none" stroke="${pal.hi}" stroke-width=".3" opacity=".4"/>`;
   if (detail) {
-    g += `<path d="M1.6 -5.8Q4 -6.8 5.4 -5.4M1.2 -6.8Q3.4 -7.6 5 -6.6M4.8 -.6Q5.2 .8 4.2 1.6" fill="none" stroke="${pal.line}" stroke-width=".28" opacity=".38"/><path d="M5.2 2.6Q3.4 4 3.2 5.8M2.4 .8Q1.4 2.6 1.8 4.8" fill="none" stroke="${pal.line}" stroke-width=".3" opacity=".35"/><path d="M-3.4 -5.2Q-3 -3 -3.6 -1" fill="none" stroke="#5a7a8a" stroke-width=".3" opacity=".5"/>`;
-    g += spec(Math.round(id.length * 3), 26, -2, -1, 5, 7, pal.line, 0.35, 0.05);
+    g += `<path d="M-3.6 -5.6Q0 -6.8 3.6 -5.6M-3 -6.6Q0 -7.6 3 -6.6M-2 -4.7Q0 -5.2 2 -4.7" fill="none" stroke="${pal.line}" stroke-width=".26" opacity=".3"/>`;
+    for (const sg of [-1, 1]) g += `<path d="M${sg * 5.5} -5.2Q${sg * 5.9} -3.6 ${sg * 5.5} -2" fill="none" stroke="#5a7a8a" stroke-width=".28" opacity=".5"/><path d="M${sg * 4.7} -1.4Q${sg * 4.4} .8 ${sg * 4} 2.2" fill="none" stroke="${pal.line}" stroke-width=".22" opacity=".3"/>`;
+    g += spec(Math.round(id.length * 5), 24, -4, -1, 4, 7, pal.line, 0.32, 0.05);
   }
-  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${rot}) scale(${f1(s * flip)} ${f1(s)})">${ink(g, s)}</g>`;
+  if (tear) g += `<path d="M-3.9 1.6Q-4.4 3 -4 4.4Q-3.5 4.8 -3.3 4Q-3.3 2.6 -3.9 1.6Z" fill="#cfeaf2" opacity=".85"/><circle cx="-3.9" cy="3.5" r=".22" fill="#fff"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)}) scale(${f1(s * sx)} ${f1(s)})">${ink(g, s)}</g>`;
 }
+// profile, facing right (flip = -1 for left)
+const EYEP = "M-1.5 .1Q-.8 -1.7 .1 -1.7Q1 -1.7 1.5 .1Q.8 1.7 .1 1.7Q-.8 1.7 -1.5 .1Z";
+function profile(id, x, y, s, o = {}) {
+  const { pal, lt = [0.6, -0.6], rot = 0, mood = "gol", look = [0.4, 0.2], halo = 1, eye = "#e6efd6", flip = 1, open = 0, detail = 0, pupil = 1 } = o;
+  const m = MOODS[mood];
+  const ex = 4.3, ey = -1.4;
+  let g = headDefs(id, pal, lt, eye) + `<defs><clipPath id="${id}-c"><path transform="translate(${ex} ${ey})" d="${EYEP}"/></clipPath></defs>`;
+  if (halo) g += `<circle cx="${ex + 0.2}" cy="${ey}" r="${f1(6.5 * halo)}" fill="url(#${id}-h)"/>`;
+  const hr = rng(id.length * 11 + 5);
+  for (let i = 0; i < 5; i++) {
+    const x0 = -4.6 + hr() * 3.4;
+    g += `<path d="M${f1(x0)} ${f1(-5.6 + hr() * 2)}Q${f1(x0 - 4.5 - hr() * 2)} ${f1(-1 + hr() * 3)} ${f1(x0 - 4 - hr() * 3)} ${f1(5 + hr() * 8)}" fill="none" stroke="#161a18" stroke-width="${f1(0.18 + hr() * 0.16)}" opacity=".7" stroke-linecap="round"/>`;
+  }
+  g += PS("M-5.6 .5C-6.4 -4.4 -3.6 -8 .8 -8C3.8 -8 5.4 -6 5.6 -3.8L5.9 -2.6C5.7 -1.8 5.9 -1.2 6.2 -.6L7 1.6C7.2 2.2 6.8 2.5 6 2.5L5.7 3.1C6 3.4 5.9 3.9 5.6 4.1L5.4 4.5C5.7 4.8 5.5 5.2 5.2 5.3C5.3 6 4.8 6.9 4 7.2C2.6 6.9 .4 6 -1 4.8C-3 3.8 -5.2 2.8 -5.6 .5Z", `url(#${id}-s)`, pal.line, 0.3, 'stroke-opacity=".7"');
+  g += `<ellipse cx="-.6" cy="-5.8" rx="2.8" ry="1.4" fill="${pal.hi}" opacity=".2" transform="rotate(-12 -.6 -5.8)"/><circle cx="1.2" cy="3.3" r="3.6" fill="url(#${id}-k)" opacity=".85"/><circle cx="-4.4" cy="-.4" r="2.6" fill="url(#${id}-k)" opacity=".4"/><circle cx="3" cy="-3.6" r="2" fill="url(#${id}-k)" opacity=".5"/>`;
+  g += `<path d="M-.2 -2C.6 -2.5 1.6 -2 1.7 -.8C1.8 .4 1.3 1.6 .5 2.1C-.1 1.8 -.4 .6 -.4 -.6C-.4 -1.4 -.3 -1.8 -.2 -2Z" fill="${pal.mid}" stroke="${pal.line}" stroke-width=".2" stroke-opacity=".5"/><path d="M.3 -1.3C.9 -1.3 1.2 -.6 1.1 .3" fill="none" stroke="${pal.dark}" stroke-width=".28" opacity=".5"/>`;
+  g += `<path d="M6 -3.3Q3.6 -5.4 .8 -3.8" fill="none" stroke="${pal.dark}" stroke-width="1.6" opacity=".4" stroke-linecap="round"/><path d="M5.8 -4.2Q3.6 -6 1 -4.8" fill="none" stroke="${pal.hi}" stroke-width=".35" opacity=".4"/>`;
+  g += `<g transform="translate(${ex} ${ey})"><path d="${EYEP}" fill="url(#${id}-e)"/></g>`;
+  const px = ex + 0.35 + look[0] * 0.4, py = ey + look[1] * 0.6 + 0.1;
+  const yo = f1(ey - 1.7 + 0.45 + m.lo * 0.7), yi = f1(ey - 1.7 + 0.45 + m.li * 0.7);
+  g += `<g clip-path="url(#${id}-c)"><circle cx="${f1(px)}" cy="${f1(py)}" r="1.15" fill="url(#${id}-i)"/>${E(px, py, 0.46 * pupil, 0.52 * pupil, "#0a1012")}<ellipse cx="${f1(px - 0.4)}" cy="${f1(py - 0.5)}" rx=".38" ry=".25" fill="#fff" opacity=".9"/><path d="M${ex - 2} ${ey - 2.4}L${ex + 2} ${ey - 2.4}L${ex + 2} ${yi}Q${ex} ${f1((+yo + +yi) / 2 - 0.4)} ${ex - 2} ${yo}Z" fill="${pal.mid}"/><path d="M${ex + 2} ${yi}Q${ex} ${f1((+yo + +yi) / 2 - 0.4)} ${ex - 2} ${yo}" fill="none" stroke="${pal.line}" stroke-width=".4"/></g>`;
+  g += `<path d="M${ex - 1.8} ${ey + 1}Q${ex} ${ey + 3.3} ${ex + 1.8} ${ey + 1}" fill="none" stroke="${pal.dark}" stroke-width=".9" opacity=".4" stroke-linecap="round"/><path d="M${ex - 1.6} ${ey - 2.4}Q${ex} ${ey - 3.6} ${ex + 1.8} ${ey - 2.4}" fill="none" stroke="${pal.line}" stroke-width=".28" opacity=".4"/>`;
+  g += `<path d="M6.2 -.6L7 1.6" fill="none" stroke="${pal.hi}" stroke-width=".4" opacity=".55"/><path d="M5.7 2.6Q6.1 2.1 6.6 2.5" stroke="${pal.line}" stroke-width=".28" fill="none"/><ellipse cx="6.6" cy="2.2" rx=".24" ry=".2" fill="#000" opacity=".6"/>`;
+  g += `<path d="M5.5 4.4Q4.2 4.8 3 4.5Q2.4 4.4 1.8 3.9" fill="none" stroke="${pal.line}" stroke-width=".42" stroke-linecap="round"/>`;
+  if (open) g += `<path d="M5.5 4.4Q4.2 5.8 2.9 4.7Z" fill="#150a0a"/><path d="M5.3 4.45L5.1 5.2L4.6 4.5L4.2 5.2L3.8 4.55L3.4 5" fill="#d6cfa4"/>`;
+  g += `<path d="M5.3 5.5Q4.4 6.5 3.4 6.4" fill="none" stroke="${pal.hi}" stroke-width=".28" opacity=".4"/>`;
+  if (detail) g += `<path d="M1.4 -5.8Q3.8 -6.8 5.2 -5.4M1 -6.8Q3.4 -7.7 4.8 -6.6M4.6 -.8Q5 .6 4.1 1.6" fill="none" stroke="${pal.line}" stroke-width=".26" opacity=".3"/><path d="M4.8 3Q3.4 4 3.1 5.6M2.2 .8Q1.2 2.6 1.6 4.6" fill="none" stroke="${pal.line}" stroke-width=".28" opacity=".3"/>` + spec(Math.round(id.length * 3), 22, -2, -1, 5, 7, pal.line, 0.32, 0.05);
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)}) scale(${f1(s * flip)} ${f1(s)})">${ink(g, s)}</g>`;
+}
+
+// ---- the figure: one skeleton (neck base, pelvis, joints from bone lengths and angles) drawn torso -> neck -> head -> limbs, all overlapping.
+// o: pal, lt, x/y = pelvis, sc, view "side"|"front", ta = torso angle (pelvis -> neck, degrees; -90 = upright), na = neck angle, ht = extra head tilt,
+//    head = face options (id, mood, look, profile (+1/-1 = facing), ...), arms/legs = [{a1, a2, ah|af, hand/foot opts, hide}] far limb first.
+const LEN = { T: 26, N: 4.2, UA: 15, FA: 14, TH: 18, SH: 18 };
+function gollum(o) {
+  const { id, pal, lt, x, y, sc = 1, view = "side", ta = -90, na = -90, ht = 0, head = {}, arms = [], legs = [], cl = 1, flip = 1, w = 1, part = "all" } = o;
+  const P0 = [x, y], nd = dir(ta), pd = [-nd[1], nd[0]];
+  const N = add(P0, nd, LEN.T * sc);
+  const far = { ...pal, dark: pal.dark, mid: mix2(pal.mid, pal.dark, 0.35) };
+  const sh = (i) => (view === "front" ? add(add(N, nd, -2.6 * sc), pd, (i ? 1 : -1) * 5.4 * sc) : add(N, nd, -3 * sc));
+  const hp = (i) => (view === "front" ? add(P0, pd, (i ? 1 : -1) * 3.3 * sc) : P0);
+  const arm = (a, i) => {
+    if (a.hide) return "";
+    const S = sh(a.side ?? i), E = add(S, dir(a.a1), LEN.UA * sc), W2 = add(E, dir(a.a2), LEN.FA * sc);
+    const pl = a.far ? far : pal, k = sc * w * (a.k || 1), pre = `${id}-a${i}`;
+    const hnd = a.ah !== undefined && part !== "nohands" ? hand(W2, a.ah, { pal: pl, lt, s: sc * (a.hs || 1), ...(a.hand || {}) }) : "";
+    if (part === "hands") return hnd;
+    let g = tubeG(`${pre}a`, [S, mix(S, E, 0.45), mix(S, E, 0.85), E], [3.6 * k, 3.5 * k, 2.7 * k, 2.4 * k], pl, lt, { cap: 1 });
+    g += tubeG(`${pre}b`, [E, mix(E, W2, 0.4), mix(E, W2, 0.78), W2], [2.5 * k, 2.8 * k, 1.95 * k, 1.5 * k], pl, lt, { sin: 1, cap: 1 });
+    return g + hnd;
+  };
+  const leg = (l, i) => {
+    if (l.hide) return "";
+    const H = hp(l.side ?? i), K = add(H, dir(l.a1), LEN.TH * sc), A = add(K, dir(l.a2), LEN.SH * sc);
+    const pl = l.far ? far : pal, k = sc * w * (l.k || 1), pre = `${id}-l${i}`;
+    let g = tubeG(`${pre}a`, [H, mix(H, K, 0.4), mix(H, K, 0.85), K], [5.4 * k, 5 * k, 3.5 * k, 3.2 * k], pl, lt, { cap: 1 });
+    g += tubeG(`${pre}b`, [K, mix(K, A, 0.3), mix(K, A, 0.7), A], [3.3 * k, 3.9 * k, 2.4 * k, 1.9 * k], pl, lt, { sin: 1, cap: 1 });
+    if (l.af !== undefined) g += foot(A, l.af, { pal: pl, lt, s: sc * (l.fs || 1), ...(l.foot || {}) });
+    return g;
+  };
+  const tor = view === "front" ? chest(`${id}-t`, N[0], N[1], ta + 90, 12.5 * sc * w, LEN.T * sc, pal, lt) : chestSide(`${id}-t`, N[0], N[1], ta + 90, 9.5 * sc * w, LEN.T * sc, pal, lt, flip);
+  const top = add(N, dir(na), LEN.N * sc), hc = add(top, dir(na), 5.6 * sc * 0.84 * (head.sc || 1) + 0.5), hs = 0.84 * 1.15 * sc * (head.sc || 1);
+  const hrot = na + 90 + ht;
+  const hd = head.profile ? profile(`${id}-h`, hc[0], hc[1], hs, { pal, lt, rot: hrot, flip: head.profile, ...head }) : face(`${id}-h`, hc[0], hc[1], hs, { pal, lt, rot: hrot, ...head });
+  const nk = neck(`${id}-nk`, add(N, nd, -1.2 * sc), add(top, dir(na), 1.5 * sc), 3.6 * sc * w, pal, lt);
+  const L0 = legs.map((l, i) => leg(l, i)), A0 = arms.map((a, i) => arm(a, i));
+  const farL = legs.filter((l) => l.far).length, farA = arms.filter((a) => a.far).length;
+  let out = "";
+  if (part === "hands") return A0.join("");
+  if (view === "front") out += L0.join("") + (cl ? cloth(P0[0], P0[1] + 1 * sc, 0, sc * 1.05) : "") + tor + nk + hd + A0.join("");
+  else out += L0.slice(0, farL).join("") + A0.slice(0, farA).join("") + (cl ? cloth(P0[0], P0[1] + 1 * sc, o.clAng || 0, sc) : "") + tor + L0.slice(farL).join("") + nk + hd + A0.slice(farA).join("");
+  return out;
+}
+const mix2 = (c1, c2, t) => {
+  const p = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c1), b = p(c2);
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
+};
 
 // ---- the One Ring: a plain gold band seen at a tilt, fiery script along it, a bright glow
 function ring(id, x, y, r, o = {}) {
@@ -441,7 +520,6 @@ export const SCENES = {
   // 1: head-first down a rock wall, drawn to the glint of the Ring far below
   "gollum-cave-1": () => {
     const u = ids("gollum-cave-1"), pal = { ...SK.cold, rim: "#ffcf78" }, lt = [-0.7, 0.7];
-    const arm = (p, h) => limb({ p, w: [3.3, 1.3], hand: { len: 6, ...h } }, pal, lt);
     let s = defs(lin(u("bg"), [[0, "#050a18"], [0.55, "#10213f"], [1, "#071022"]]), lin(u("beam"), [[0, "#bcd8ff", 0.34], [1, "#6a96d8", 0]], 0.8, 0, 0.2, 1), rad(u("lit"), [[0, "#ffb85a", 0.55], [1, "#ff9a2a", 0]]));
     s += `<rect width="100" height="110" fill="url(#${u("bg")})"/>`;
     s += facets(11, 0, 0, 100, 110, 7, 8, [["#02060f", 0.6], ["#0b1830", 0.4], ["#27456f", 0.28], ["#4d78a8", 0.2]], [0.5, -0.7]);
@@ -450,18 +528,11 @@ export const SCENES = {
     s += `<path d="M62 0H100V10L28 110H0Z" fill="url(#${u("beam")})"/>`;
     s += mist(u("m1"), 30, 40, "#7aa0d0", 0.1);
     s += `<circle cx="26" cy="84" r="34" fill="url(#${u("lit")})"/>`;
-    // the Gollum (drawn small, then scaled up about the chest)
-    let g = limb({ p: [[66, 40], [76, 52], [68, 66]], w: [3.4, 1.4], hand: { ang: 100, len: 5, curl: 0.7, bend: -1 } }, { ...pal, mid: "#3d5058", hi: "#7d9a9a" }, lt);
-    g += arm([[51, 56], [35, 55], [27, 67]], { ang: 115, curl: 0.5, spread: 16, bend: -1, thumb: -1 });
-    g += cloth(66, 38, 10, 0.95);
-    g += blob(73, 33, 3.8, 3.2, 20, pal, lt);
-    g += chestSide(u("cs"), 50, 57, -136, 9, 33, 1, pal, lt);
-    g += limb({ p: [[71, 35], [84, 28], [91, 43]], w: [4.4, 1.7], hand: { ang: 80, len: 5, curl: 0.8, bend: -1 } }, pal, lt);
-    g += arm([[55, 53], [63, 66], [60, 78]], { ang: 100, curl: 0.9, spread: 15, bend: 1, thumb: 1 });
-    g += blob(55, 53, 3.4, 3, 0, pal, lt) + blob(51, 56, 3, 2.8, 0, pal, lt);
-    g += `<path d="M50 56Q48 60 46 62" stroke="${pal.dark}" stroke-width="3.6" fill="none" stroke-linecap="round"/>`;
-    g += face(u("f"), 43, 67, 1.1, { pal, lt, rot: 24, mood: "gol", look: [-0.6, 0.9], eye: "#d8f4ee", halo: 1.3 });
-    s += `<g transform="translate(-10 -16) scale(1.2)">${g}</g>`;
+    // a human crawl down a steep slope, head lifted to look out at us, long arms reaching for the glint
+    s += gollum({ id: u("g"), pal, lt, x: 72, y: 30, sc: 1.3, view: "side", ta: 150, na: -172, ht: 70, flip: 1, clAng: -20,
+      head: { mood: "gol", look: [-0.3, 0.7], eye: "#d8f4ee", halo: 1.3, sx: 0.92 },
+      arms: [{ far: 1, a1: 135, a2: 110, ah: 112, hand: { curl: 0.5, bend: -1 } }, { a1: 118, a2: 96, ah: 100, hand: { curl: 0.6, bend: -1, thumb: -1 } }],
+      legs: [{ far: 1, a1: -15, a2: 95, af: 60 }, { a1: 10, a2: 100, af: 70 }] });
     s += glow(u("warm"), 20, 84, 30, "#ffb050", 0.28);
     s += ring(u("r"), 20, 88, 3.6, { rot: -20, glowR: 4.6, spark: false });
     s += spec(3, 14, 20, 60, 70, 100, "#9ec0ee", 0.5);
@@ -481,22 +552,19 @@ export const SCENES = {
     s += `<path d="M47 52L86 52L66 78Z" fill="#ffd890" opacity=".07"/>`;
     s += ring(u("r"), 70, 55, 3.4, { rot: -12, glowR: 6, spark: false });
     s += mist(u("m2"), 58, 32, "#6a92c8", 0.22);
-    // Gollum behind the pillar: shoulder, neck, head (3/4 turned toward the Ring)
-    let g = chest(u("ch"), 38.5, 62, 15, 34, pal, lt);
-    g += `<path d="M43 62Q44 56 45.5 53" stroke="${pal.line}" stroke-width="4.6" fill="none" stroke-linecap="round"/><path d="M43 62Q44 56 45.5 53" stroke="${pal.dark}" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M44.4 61Q45.4 56 46.5 54" stroke="${pal.mid}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
-    g += face(u("f"), 46.5, 45, 1.3, { pal, lt, rot: -9, mood: "sly", look: [1, 0.2], sx: 0.9, eye: "#e4f8ee", halo: 1.5 });
-    g += limb({ p: [[45, 66], [49, 63], [47, 56]], w: [3.4, 1.4] }, pal, lt);
-    s += g;
+    // Gollum behind the pillar: head and shoulder round the edge, 3/4 turned toward the Ring
+    const gl2 = { id: u("g"), pal, lt, x: 38, y: 102, sc: 1.35, view: "front", ta: -86, na: -100, ht: -8, cl: 0,
+      head: { mood: "sly", look: [1, 0.2], sx: 0.9, eye: "#e4f8ee", halo: 1.5 },
+      arms: [{ hide: 1 }, { a1: 80, a2: -170, ah: -172, hand: { curl: 0.9, bend: -1, thumb: -1 } }], legs: [{ hide: 1 }, { hide: 1 }] };
+    s += gollum({ ...gl2, part: "nohands" });
     // the pillar in front
     s += `<path d="M0 0H30C34 18 27 38 32 56C36 76 30 94 40 110H0Z" fill="url(#${u("pil")})"/>`;
     s += facets(21, 0, 0, 40, 110, 4, 11, [["#000", 0.5], ["#10203c", 0.3], ["#2e4f80", 0.2]], [0.8, -0.2]).replace(/<path /g, `<path clip-path="url(#${u("pc")})" `);
     s += defs(`<clipPath id="${u("pc")}"><path d="M0 0H30C34 18 27 38 32 56C36 76 30 94 40 110H0Z"/></clipPath>`);
     s += `<path d="M30 0C34 18 27 38 32 56C36 76 30 94 40 110" fill="none" stroke="#ffbe6a" stroke-width=".9" opacity=".55"/><path d="M29 0C33 18 26 38 31 56C35 76 29 94 39 110" fill="none" stroke="#7aa4e0" stroke-width=".5" opacity=".4"/>`;
     for (let i = 0; i < 7; i++) s += `<path d="M${4 + i * 3.5} ${6 + i * 9}Q${10 + i * 3} ${30 + i * 6} ${8 + i * 3.5} ${70 + i * 5}" fill="none" stroke="#6b94d0" stroke-width=".3" opacity=".22"/>`;
-    // hands curled round the edge of the pillar
-    s += hand([47, 56], 195, { pal, lt, s: 1.25, curl: 1.1, bend: -1, spread: 10, thumb: -1, full: true, len: 6.2 });
-    s += limb({ p: [[47, 92], [44, 86], [40, 85]], w: [3.2, 1.6] }, pal, lt);
-    s += hand([40, 85], 190, { pal, lt, s: 1.1, curl: 0.9, bend: -1, spread: 10, thumb: -1, len: 6 });
+    // fingers curled round the edge of the pillar
+    s += gollum({ ...gl2, part: "hands" });
     s += spec(8, 16, 30, 30, 100, 90, "#9ec6ff", 0.5);
     s += P("M0 104C30 98 52 106 100 100V110H0Z", "#02040a");
     return finish(s, { vig: 0.95 });
@@ -514,19 +582,10 @@ export const SCENES = {
     s += mist(u("m1"), 44, 26, "#9cc0f0", 0.22);
     s += `<rect y="62" width="100" height="48" fill="url(#${u("w")})"/>`;
     // pilot: the figure is drawn twice (upright, and mirrored into the water)
-    const fig = () => {
-      let g = limb({ p: [[19, 55], [28, 50], [22, 60]], w: [3.6, 1.5], hand: { ang: 0, len: 4, curl: 0.4, thumb: 0 } }, { ...pal, mid: "#3d5058" }, lt);
-      g += limb({ p: [[32, 46], [31, 56], [33, 61]], w: [2.8, 1.2], hand: { ang: 80, len: 5, curl: 0.5 } }, { ...pal, mid: "#3d5058" }, lt);
-      g += cloth(19, 55, -10, 0.9);
-      g += blob(20, 54, 3.8, 3.4, 20, pal, lt);
-      g += chestSide(u("cs"), 37, 43, 57, 8, 21, 1, pal, lt);
-      g += limb({ p: [[19, 55], [33, 49], [31, 60]], w: [4.6, 1.7], hand: { ang: 15, len: 5.4, curl: 0.3, thumb: 0 } }, pal, lt);
-      g += limb({ p: [[36, 46], [42, 53], [48, 57]], w: [3.4, 1.3], hand: { ang: -8, len: 6, curl: 0.9, spread: 8, thumb: 1 } }, pal, lt);
-      g += blob(36, 46, 3.2, 3, 0, pal, lt);
-      g += `<path d="M37 44Q40 43 41 41" stroke="${pal.dark}" stroke-width="3.4" fill="none" stroke-linecap="round"/>`;
-      g += face(u("f"), 43, 40, 1.15, { pal, lt, rot: 28, mood: "sme", look: [0.7, 1], sx: 0.9, eye: "#d8f4ee", halo: 1.2 });
-      return g;
-    };
+    const fig = () => gollum({ id: u("g"), pal, lt, x: 14, y: 54, sc: 1.25, view: "side", ta: -28, na: -30, ht: -40, flip: -1, clAng: 10,
+      head: { profile: 1, mood: "sme", look: [1, 1], eye: "#d8f4ee", halo: 1.2 },
+      arms: [{ far: 1, a1: 75, a2: 95, ah: 95, hand: { curl: 0.4 } }, { a1: 38, a2: 55, ah: 50, hand: { curl: 0.8, bend: 1 } }],
+      legs: [{ far: 1, a1: -35, a2: 100, af: 8 }, { a1: -25, a2: 98, af: 4 }] });
     s += `<defs><g id="${u("fg")}">${fig()}</g></defs>`;
     // rock bank
     const bank = "M0 56C10 58 24 57 32 60C36 66 30 76 26 110H0Z";
@@ -563,21 +622,14 @@ export const SCENES = {
     s += `<path d="M10 72C30 70 70 71 92 70L100 78L100 110H0V80Z" fill="url(#${u("led")})"/>`;
     s += `<path d="M10 72C30 70 70 71 92 70" fill="none" stroke="#9cc0f0" stroke-width=".6" opacity=".6"/>`;
     s += cracks(33, 8, 6, 74, 96, 100, "#000", 0.7);
-    // Gollum squatting, front view: far legs, torso, head, arms, ring
-    const dk = { ...pal, mid: "#3f545b" };
-    let g = limb({ p: [[53, 66], [72, 56], [64, 71]], w: [4.6, 1.8], hand: { ang: 0, len: 5, curl: 0.3, thumb: 0, n: 4, spread: 16 } }, pal, lt);
-    g += limb({ p: [[47, 66], [28, 56], [36, 71]], w: [4.6, 1.8], hand: { ang: 180, len: 5, curl: 0.3, thumb: 0, n: 4, spread: 16 } }, pal, lt);
-    g += cloth(50, 65, 0, 1.1);
-    g += `<path d="M50 44V37" stroke="${pal.line}" stroke-width="4.2" stroke-linecap="round"/><path d="M50 44V37" stroke="${pal.dark}" stroke-width="3.7" stroke-linecap="round"/><path d="M49 43V38" stroke="${pal.mid}" stroke-width="1.6" stroke-linecap="round"/>`;
-    g += chest(u("ch"), 50, 42, 11, 24, pal, lt);
-    g += limb({ p: [[44.5, 44.5], [36, 55], [44, 66]], w: [3.6, 1.3] }, pal, lt);
-    g += limb({ p: [[55.5, 44.5], [64, 55], [56, 66]], w: [3.6, 1.3] }, pal, lt);
-    g += face(u("f"), 50, 31.5, 1.25, { pal, lt: [0, 0.6], rot: 3, mood: "gol", look: [0, 1], eye: "#e2f6ec", halo: 1.5 });
-    s += g;
+    // Gollum squatting like a frog, front view, hands cupped round the Ring
+    const gl4 = { id: u("g"), pal, lt, x: 50, y: 70, sc: 1.1, view: "front", ta: -90, na: -92, ht: 0, head: { mood: "gol", look: [0, 1], eye: "#e2f6ec", halo: 1.5 },
+      arms: [{ a1: 105, a2: 62, ah: 5, hand: { curl: 0.9, bend: 1 } }, { a1: 75, a2: 118, ah: 175, hand: { curl: 0.9, bend: -1, thumb: -1 } }],
+      legs: [{ a1: 200, a2: 78, af: 180 }, { a1: 340, a2: 102, af: 0 }] };
+    s += gollum({ ...gl4, part: "nohands" });
     s += glow(u("g3"), 50, 68, 22, "#ffbe60", 0.42);
-    s += hand([44, 66], -10, { pal: { ...pal, hi: "#ffe4a0" }, lt, s: 1.1, curl: 1.0, bend: -1, thumb: 1, spread: 14, len: 5.2 });
     s += ring(u("r"), 50, 69.5, 3.3, { rot: 0, t: 0.55, glowR: 5, spark: false });
-    s += hand([56, 66], 190, { pal: { ...pal, hi: "#ffe4a0" }, lt, s: 1.1, curl: 1.0, bend: 1, thumb: -1, spread: 14, len: 5.2 });
+    s += gollum({ ...gl4, part: "hands", pal: { ...pal, hi: "#ffe4a0" } });
     s += spec(5, 16, 20, 5, 85, 70, "#a8ccff", 0.5);
     return finish(s, { vig: 0.9 });
   },
@@ -596,12 +648,10 @@ export const SCENES = {
     s += P("M0 60C20 58 40 61 100 59V63H0Z", "#143c40", 'opacity=".7"');
     // the log
     const log = "M16 66C22 62 68 62 82 65C88 67 88 72 82 73.5C68 76 24 75 16 71.5C12 69.5 12 67.5 16 66Z";
-    let g = limb({ p: [[34, 64], [27, 69], [21, 72]], w: [3.6, 1.4], hand: { ang: 190, len: 4.6, curl: 0.5, thumb: 0 } }, { ...pal, mid: "#4a6256" }, lt);
-    g += limb({ p: [[54, 62], [57, 69], [58, 76]], w: [3.4, 1.3], hand: { ang: 95, len: 5.4, curl: 0.4, spread: 15 } }, { ...pal, mid: "#4a6256" }, lt);
-    g += cloth(34, 63, 75, 0.9) + chestSide(u("cs"), 56, 60, 83, 8, 24, 1, pal, lt);
-    g += `<path d="M57 60Q60 58 61 56" stroke="${pal.line}" stroke-width="3.8" fill="none" stroke-linecap="round"/><path d="M57 60Q60 58 61 56" stroke="${pal.dark}" stroke-width="3.3" fill="none" stroke-linecap="round"/>`;
-    g += face(u("f"), 63, 52, 1.2, { pal, lt, rot: -14, mood: "sly", look: [1, 0.2], sx: 0.86, eye: "#f4f8c8", halo: 1.2 });
-    g += limb({ p: [[53, 62], [49, 69], [53, 76]], w: [3.6, 1.3], hand: { ang: 100, len: 5.4, curl: 0.5, spread: 16, thumb: -1 } }, pal, lt);
+    const g = gollum({ id: u("g"), pal, lt, x: 38, y: 60, sc: 0.85, view: "side", ta: -4, na: -48, ht: -42, flip: -1, clAng: 80,
+      head: { profile: 1, mood: "sly", look: [1, 0.2], eye: "#f4f8c8", halo: 1.2 },
+      arms: [{ far: 1, a1: 92, a2: 80, ah: 95, hand: { curl: 0.4 } }, { a1: 70, a2: 85, ah: 90, hand: { curl: 0.5 } }],
+      legs: [{ far: 1, a1: 166, a2: 112, af: 150 }, { a1: 174, a2: 100, af: 140 }] });
     s += `<g transform="translate(-9 -14) scale(1.18)"><defs><g id="${u("fg")}">${g}</g></defs>`;
     s += refl(P(log, "#2a1c10"), 69, 0.4) + `<g opacity=".5" transform="translate(0 2) ">${refl(`<use href="#${u("fg")}"/>`, 70, 0.28)}</g>`;
     s += P(log, `url(#${u("log")})`, 'stroke="#1a1008" stroke-width=".4"');
@@ -632,7 +682,7 @@ export const SCENES = {
     const head = (op) => face(u("f"), 46, 59, 2.35, { pal, lt, rot: -3, mood: "gol", look: [1, -0.1], eye: "#f6fad0", halo: 1.2, mouth: false }).replace(/<ellipse cx="[^"]*" cy="[^"]*" rx="[^"]*" ry="[^"]*" transform/g, (m) => m);
     s += `<g clip-path="url(#${u("dn")})" opacity=".42"><g transform="translate(0 ${WL * 2 + 3}) scale(1 -1)">${head()}</g><rect y="${WL}" width="100" height="50" fill="#0b3a3c" opacity=".55"/></g>`;
     s += `<g clip-path="url(#${u("up")})">${head()}</g>`;
-    s += `<g clip-path="url(#${u("up")})">${ring(u("rr"), 55.4, 56.2, 0.8, { script: false, spark: false, gl: 0, glowR: 1 })}</g>`;
+    s += `<g clip-path="url(#${u("up")})">${ring(u("rr"), 54.8, 56, 0.8, { script: false, spark: false, gl: 0, glowR: 1 })}</g>`;
     s += `<path d="M20 ${WL}Q30 ${WL + 1.4} 46 ${WL + 0.6}T74 ${WL}" fill="none" stroke="#e8fff0" stroke-width=".5" opacity=".7"/>` + ripples(46, WL + 1.2, 5, 11, "#e8fff0", 0.8, 0.14) + ripples(46, WL + 2, 2, 20, "#9fd8c8", 0.5, 0.1);
     s += `<path d="M30 ${WL + 0.5}Q46 ${WL - 0.8} 62 ${WL + 0.5}" fill="none" stroke="#fff3c0" stroke-width=".4" opacity=".6"/>`;
     s += reeds(31, 32, 0, 22, 112, 22, 64, ["#082a2a", "#0f3a38"], 6, 0.2) + reeds(33, 28, 80, 100, 112, 20, 58, ["#082a2a", "#12423c"], -6, 0.2);
@@ -654,13 +704,10 @@ export const SCENES = {
     s += facets(41, 56, 44, 44, 66, 7, 11, [["#000", 0.3], ["#4a3622", 0.25], ["#9a7240", 0.18]], [-0.7, -0.4]).replace(/<path /g, `<path clip-path="url(#${u("bc")})" `) + defs(`<clipPath id="${u("bc")}"><path d="${bank}"/></clipPath>`);
     for (let i = 0; i < 6; i++) s += `<path d="M${64 + i * 5} 46Q${62 + i * 4} ${56 + i * 2} ${58 + i * 5} ${70 + i * 3}" fill="none" stroke="#1a120a" stroke-width="${f1(0.5 + (i % 3) * 0.3)}" opacity=".7"/>`;
     s += ring(u("r"), 83, 38, 3.4, { rot: -14, glowR: 6, spark: false });
-    // Gollum in the water, hands in the roots
-    let g = limb({ p: [[44, 66], [52, 58], [63, 52]], w: [3.4, 1.3], hand: { ang: -40, len: 5.2, curl: 1.0, bend: -1, spread: 14, thumb: -1, full: true } }, { ...pal, mid: "#566e60" }, lt);
-    g += chest(u("ch"), 50, 62, 12, 30, pal, lt);
-    g += limb({ p: [[55, 64], [63, 60], [66, 48]], w: [3.6, 1.3], hand: { ang: -75, len: 5.6, curl: 1.1, bend: -1, spread: 13, thumb: 1, full: true } }, pal, lt);
-    g += `<path d="M50 63V55" stroke="${pal.line}" stroke-width="4.2" stroke-linecap="round"/><path d="M50 63V55" stroke="${pal.dark}" stroke-width="3.7" stroke-linecap="round"/>`;
-    g += face(u("f"), 51, 48, 1.4, { pal, lt, rot: 9, mood: "sly", look: [1, -0.5], sx: 0.92, eye: "#f4f4c8", halo: 1.4 });
-    s += g;
+    // Gollum in the water, hands in the roots, head turned up toward the Ring
+    s += gollum({ id: u("g"), pal, lt, x: 50, y: 100, sc: 1.5, view: "front", ta: -88, na: -82, ht: 8, cl: 0,
+      head: { mood: "sly", look: [1, -0.5], sx: 0.92, eye: "#f4f4c8", halo: 1.4 },
+      arms: [{ a1: 112, a2: 80, ah: 85, hand: { curl: 0.5 } }, { a1: -10, a2: -120, ah: -85, hand: { curl: 1, bend: -1, thumb: 1 } }], legs: [{ hide: 1 }, { hide: 1 }] });
     s += waterOver(u("w1"), 80, "#3a566c", "#0a1c2c", 0.85, 0, 100, 110) + ripples(50, 81, 4, 8, "#ffe0b0", 0.7, 0.14);
     s += reeds(51, 25, 0, 40, 112, 18, 62, ["#10122a", "#1c2040"], 5, 0.22) + reeds(53, 18, 62, 100, 112, 8, 40, ["#12122c", "#1e2240"], -5, 0.2);
     s += spec(7, 20, 0, 20, 100, 100, "#ffd8a0", 0.5);
@@ -678,13 +725,10 @@ export const SCENES = {
     s += ring(u("r"), 82, 55, 2.6, { rot: -14, glowR: 6, spark: false }) + `<path d="M82 58V90" stroke="#ffd47a" stroke-width="1.2" opacity=".3"/>`;
     // flat rock, left, Gollum crouching on it and striking at the water
     const rock = "M0 67C14 65 34 65 44 69C48 76 44 92 50 110H0Z";
-    let g = limb({ p: [[22, 61], [28, 55], [23, 66]], w: [3.6, 1.5], hand: { ang: 0, len: 4.4, curl: 0.4, thumb: 0 } }, { ...pal, mid: "#4a6258" }, lt);
-    g += limb({ p: [[33, 52], [36, 62], [40, 68]], w: [3, 1.3], hand: { ang: 80, len: 5.2, curl: 0.6 } }, { ...pal, mid: "#4a6258" }, lt);
-    g += cloth(22, 61, -12, 0.9) + chestSide(u("cs"), 36, 49, 60, 8, 22, 1, pal, lt);
-    g += limb({ p: [[22, 61], [36, 55], [33, 66]], w: [4.6, 1.7], hand: { ang: 10, len: 5.4, curl: 0.3, thumb: 0 } }, pal, lt);
-    g += `<path d="M36 50Q40 48 42 45" stroke="${pal.line}" stroke-width="3.8" fill="none" stroke-linecap="round"/><path d="M36 50Q40 48 42 45" stroke="${pal.dark}" stroke-width="3.3" fill="none" stroke-linecap="round"/>`;
-    g += face(u("f"), 44, 44, 1.2, { pal, lt, rot: 20, mood: "gol", look: [0.6, 1], sx: 0.88, eye: "#e8f6d8", halo: 1.2 });
-    g += limb({ p: [[40, 50], [49, 57], [56, 66]], w: [3.4, 1.3], hand: { ang: 70, len: 5.8, curl: 0.7, spread: 16, thumb: 1 } }, pal, lt);
+    const g = gollum({ id: u("g"), pal, lt, x: 16, y: 56, sc: 1.1, view: "side", ta: -32, na: -34, ht: -34, flip: -1, clAng: 10,
+      head: { profile: 1, mood: "gol", look: [0.6, 1], eye: "#e8f6d8", halo: 1.2 },
+      arms: [{ far: 1, a1: 80, a2: 95, ah: 95, hand: { curl: 0.4 } }, { a1: 40, a2: 70, ah: 72, hand: { curl: 0.7, spread: 14, bend: 1 } }],
+      legs: [{ far: 1, a1: -38, a2: 100, af: 5 }, { a1: -28, a2: 98, af: 2 }] });
     s += P(rock, `url(#${u("rock")})`) + `<path d="M0 67C14 65 34 65 44 69" fill="none" stroke="#ffcf88" stroke-width=".6" opacity=".5"/>`;
     s += facets(3, 0, 66, 50, 44, 5, 5, [["#000", 0.5], ["#2a363c", 0.3], ["#6a7c80", 0.2]], [0.7, -0.5]).replace(/<path /g, `<path clip-path="url(#${u("rk")})" `) + defs(`<clipPath id="${u("rk")}"><path d="${rock}"/></clipPath>`);
     s += g;
@@ -709,13 +753,10 @@ export const SCENES = {
     s += `<path d="M0 86C20 83 50 85 100 82V110H0Z" fill="url(#${u("sand")})"/><path d="M0 86C20 83 50 85 100 82" fill="none" stroke="#ffe8a8" stroke-width=".8" opacity=".6"/>`;
     s += facets(18, 0, 82, 100, 28, 12, 3, [["#000", 0.4], ["#3a3624", 0.3], ["#8a7a4a", 0.2]], [-0.7, -0.3]).replace(/<path /g, `<path clip-path="url(#${u("sc")})" `) + defs(`<clipPath id="${u("sc")}"><path d="M0 86C20 83 50 85 100 82V110H0Z"/></clipPath>`);
     // Gollum on all fours, facing left, backlit
-    let g = limb({ p: [[66, 77], [73, 78], [69, 88]], w: [3.8, 1.5], hand: { ang: 170, len: 5, curl: 0.5, thumb: 0, bend: 1 } }, { ...pal, mid: "#2e403c" }, lt);
-    g += limb({ p: [[47, 78], [43, 85], [37, 90]], w: [3.4, 1.3], hand: { ang: 160, len: 5.6, curl: 0.5, thumb: 1, bend: 1 } }, { ...pal, mid: "#2e403c" }, lt);
-    g += cloth(67, 76, 60, 0.9) + chestSide(u("cs"), 46, 76, -90, 9, 26, -1, pal, lt);
-    g += limb({ p: [[67, 77], [77, 81], [72, 92]], w: [4.4, 1.7], hand: { ang: 175, len: 5.4, curl: 0.4, thumb: 0, bend: 1 } }, pal, lt);
-    g += limb({ p: [[47, 78], [52, 86], [47, 92]], w: [3.6, 1.3], hand: { ang: 150, len: 5.8, curl: 0.6, thumb: 1, bend: 1 } }, pal, lt);
-    g += `<path d="M46 76Q42 77 39 79" stroke="${pal.line}" stroke-width="3.8" fill="none" stroke-linecap="round"/><path d="M46 76Q42 77 39 79" stroke="${pal.dark}" stroke-width="3.3" fill="none" stroke-linecap="round"/>`;
-    g += face(u("f"), 35, 81, 1.2, { pal, lt, rot: -24, mood: "gol", look: [-1, 0.1], sx: 0.9, eye: "#fff6c0", halo: 1.4 });
+    const g = gollum({ id: u("g"), pal, lt, x: 70, y: 72, sc: 1, view: "side", ta: 188, na: -146, ht: 56, flip: 1, clAng: -10,
+      head: { profile: -1, mood: "gol", look: [-1, 0.1], eye: "#fff6c0", halo: 1.4 },
+      arms: [{ far: 1, a1: 98, a2: 84, ah: 150, hand: { curl: 0.5, bend: 1 } }, { a1: 84, a2: 96, ah: 160, hand: { curl: 0.5, bend: 1 } }],
+      legs: [{ far: 1, a1: 62, a2: 150, af: 175 }, { a1: 70, a2: 160, af: 178 }] });
     s += `<g transform="translate(-17 -30) scale(1.3)">${g}</g>`;
     s += mist(u("m3"), 78, 18, "#fff0c8", 0.28);
     s += reeds(41, 19, 0, 18, 112, 14, 46, ["#16201a", "#243024"], 5, 0.2) + reeds(43, 21, 84, 100, 112, 14, 48, ["#16201a", "#263224"], -5, 0.2);
@@ -741,8 +782,8 @@ export const SCENES = {
     s += face(u("f"), 50, 21, 2.5, { pal: { ...pal, hi: "#c8c090" }, lt: [0, 0.8], rot: 0, mood: "awe", look: [0, 1], eye: "#fff6c8", halo: 1.4, detail: 1, pupil: 0.6 });
     s += `<circle cx="50" cy="58" r="50" fill="url(#${u("wm")})"/>`;
     s += ring(u("r"), 50, 58, 11.5, { rot: -8, t: 0.64, glowR: 2.4, gl: 1 });
-    s += hand([14, 104], -68, { pal, lt: [0.5, -0.7], s: 7, curl: 0.5, bend: 1, spread: 11, thumb: -1, full: true, len: 5 });
-    s += hand([86, 104], -112, { pal, lt: [-0.5, -0.7], s: 7, curl: 0.5, bend: -1, spread: 11, thumb: 1, full: true, len: 5 });
+    s += hand([6, 106], -66, { pal, lt: [0.5, -0.7], s: 6, curl: 0.55, bend: 1, spread: 11, thumb: -1, full: true, len: 5 });
+    s += hand([94, 106], -114, { pal, lt: [-0.5, -0.7], s: 6, curl: 0.55, bend: -1, spread: 11, thumb: 1, full: true, len: 5 });
     s += spec(8, 22, 10, 30, 90, 100, "#ffe8a8", 0.7);
     return finish(s, { vig: 1 });
   },
@@ -756,8 +797,8 @@ export const SCENES = {
     // eyes in the dark
     s += [[22, 31], [32, 29]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3.6" ry="3.4" fill="#d8f4e6"/><ellipse cx="${x + 1}" cy="${y + 0.2}" rx=".7" ry="1.6" fill="#050808"/><path d="M${x - 4} ${y - 3}L${x + 4} ${y - 1.6}" stroke="#050808" stroke-width="1.6" opacity=".85"/>`).join("");
     s += `<circle cx="78" cy="36" r="56" fill="url(#${u("wm")})"/>`;
-    s += limb({ p: [[-8, 112], [10, 100], [28, 82], [42, 66]], w: [16, 11, 7.6, 5.2] }, pal, lt);
-    s += hand([42, 66], -34, { pal, lt, s: 5, curl: 0.3, bend: 1, spread: 17, thumb: -1, full: true, len: 5.2 });
+    s += tubeG(u("arm"), [[-8, 112], [10, 100], [28, 84], [42, 66]], [15, 12.4, 10.6, 9.6], pal, lt, { sin: 1 });
+    s += hand([42, 66], -34, { pal, lt, s: 5.5, curl: 0.3, bend: 1, spread: 17, thumb: -1, full: true, len: 5.2 });
     s += ring(u("r"), 78, 36, 7.5, { rot: -16, glowR: 3.8 });
     s += spec(9, 24, 20, 10, 100, 100, "#ffe0a0", 0.6);
     return finish(s, { vig: 1 });
@@ -781,6 +822,7 @@ export const SCENES = {
     const u = ids("gollum-close-5"), pal = { ...SK.warm, dark: "#161a18", mid: "#6e7c66", hi: "#ffe8a8", rim: "#ffd070", eyeEdge: "#a8c8a0" }, lt = [0.9, 0.05];
     let s = defs(rad(u("bg"), [[0, "#6a4414"], [0.45, "#1c1408"], [1, "#03040a"]], 0.85, 0.4, 0.95), rad(u("wm"), [[0, "#fff0b0", 0.7], [0.4, "#ffb040", 0.25], [1, "#ff8a20", 0]]));
     s += `<rect width="100" height="110" fill="url(#${u("bg")})"/>` + rays(88, 40, 16, "#ffd890", 0.08, 120, 0.4);
+    s += tubeG(u("nk"), [[35, 64], [33, 84], [26, 112]], [14, 17, 30], { ...pal, rim: null }, lt, { sin: 1 }) + `<path d="M31 70Q33 88 31 108M40 68Q41 86 41 104" stroke="${pal.line}" stroke-width=".4" opacity=".35" fill="none"/>`;
     s += profile(u("f"), 38, 44, 4.8, { pal, lt, rot: 2, mood: "sme", look: [1, 0.1], eye: "#fff6c8", halo: 1.1, detail: 1, neck: 1, open: 1, pupil: 0.85 });
     s += ring(u("rr"), 63.6, 36.8, 0.85, { script: false, spark: false, gl: 0, glowR: 1 });
     s += `<circle cx="86" cy="40" r="60" fill="url(#${u("wm")})"/>`;

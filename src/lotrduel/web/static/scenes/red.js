@@ -59,12 +59,14 @@ function foot(x, y, h, o = {}) {
   g += P(`M-3.6 -15.2C-2 -16.4 2 -16.4 3.6 -15.2L3.4 -13.6C1.6 -14.6 -1.6 -14.6 -3.4 -13.6Z`, metal);
   g += `<path d="M-3.8 -10.6L4.4 -10.6" stroke="#2a1d12" stroke-width="0.8"/><path d="M-3.4 -15.2C-3.9 -13.4 -3.7 -11.6 -3.6 -10" stroke="${rim}" stroke-width="0.4" fill="none"/>`;
   // head
-  g += P(`M-0.6 -16.6h2v1.4h-2z`, skin) + C(0.4, -18, 1.75, skin) + P(`M1.4 -18.2L2.4 -17.2L1.4 -16.9Z`, "#000", 'opacity=".2"');
-  g += P(`M-1.6 -17.6h0.1`, "none") + C(1.4, -18.4, 0.22, "#241a14");
+  g += P(`M-1.2 -15C-1 -16.4 -0.8 -17.2 -0.6 -17.8L1.6 -17.8C1.8 -17.2 2 -16.4 2.2 -15Z`, skin) + P(`M0.6 -15.2L1.6 -17.6L2.2 -15Z`, "#000", 'opacity=".2"');
+  g += PS(`M-4.2 -14.6C-3.8 -16.2 -1.8 -16.8 0.5 -16.8C2.8 -16.8 4.4 -16.2 4.8 -14.6L4 -13.6L-3.4 -13.6Z`, metal, "#00000066", 0.25) + P(`M-3.8 -15.2C-2.6 -16 -0.6 -16.4 0.4 -16.4`, "none", `stroke="${rim}" stroke-width=".35"`);
+  g += C(0.5, -19.1, 1.9, skin) + P(`M1.6 -19.3L2.6 -18.2L1.6 -17.9Z`, "#000", 'opacity=".2"') + C(1.5, -19.5, 0.22, "#241a14");
   if (beard) g += P(`M-1 -17.6C-0.8 -15.6 1.4 -15 2 -17C1 -16.4 -0.2 -16.8 -1 -17.6Z`, beard);
-  g += P(`M-2.1 -18.4C-2.2 -21 1 -21.6 2.3 -19.6L2.3 -18.6L1.2 -18.8L1.2 -17.2L0.7 -17.2L0.7 -18.8L-2.1 -18.6Z`, metal);
+  g += `<g transform="translate(0.1 -0.9)">` + P(`M-2.1 -18.4C-2.2 -21 1 -21.6 2.3 -19.6L2.3 -18.6L1.2 -18.8L1.2 -17.2L0.7 -17.2L0.7 -18.8L-2.1 -18.6Z`, metal);
   g += P(`M-2 -19C-1.4 -20.8 0.6 -21.2 1.8 -20.4C0.6 -20.4 -0.8 -19.8 -2 -19Z`, "#fff", 'opacity=".7"');
   if (plume) g += P(`M-1.4 -21C-2.8 -23.8 0.4 -24.6 2 -22.2C0.8 -22.8 -0.4 -22.2 -1.4 -21Z`, plume);
+  g += `</g>`;
   // arms / shield
   if (weapon === "sword") {
     g += `<path d="M1.8 -14.2L5.2 -15.6L7.4 -18.2" stroke="${cloth}" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M7.4 -18.2L10 -28" stroke="#e8edf5" stroke-width="0.9" stroke-linecap="round"/>`;
@@ -94,18 +96,20 @@ function limb(p, ws, col, hoof = "#2c2624") {
   const hx = c[0] + (dx / l) * 1.6, hy = c[1] + (dy / l) * 1.6;
   return `<path d="${seg(a, b, ws[0], ws[1])}${seg(b, c, ws[1], ws[2])}" fill="${col}" stroke="#00000044" stroke-width="0.2" stroke-linejoin="round"/><circle cx="${b[0]}" cy="${b[1]}" r="${fx(ws[1] / 2)}" fill="${col}"/><path d="${seg(c, [hx, hy], ws[2] + 0.4, ws[2] + 1.1)}" fill="${hoof}"/>`;
 }
-const POSES = [
-  [[[6, 13], [3, 20.5], [-5, 24]], [[9, 14], [5.6, 22], [10.4, 27]], [[30, 15], [38, 19.4], [44, 17]], [[28, 15], [31, 22], [26, 25.4]]], // gallop
-  [[[6, 13], [8, 21], [5, 27]], [[9, 14], [12.4, 22], [15.6, 27]], [[30, 15], [34.5, 21], [37.6, 26.4]], [[28, 15], [26.6, 22], [28, 27]]], // gather
-  [[[6, 13], [1.6, 19.6], [-1.4, 26.4]], [[9, 14], [8, 21.6], [10, 27.4]], [[30, 15], [35.6, 19.4], [40.8, 22.4]], [[28, 15], [28.4, 22], [30.6, 27.6]]], // canter
-];
 const mix = (a, b, t) => {
   const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   const A = h(a), B = h(b);
   return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
 };
 const vgrad = (id, base, lo = 0.35, hi = 0.4) => lin(id, [[0, mix(base, "#ffffff", lo)], [0.5, base], [1, mix(base, "#000000", hi)]]);
-// a horse with a volume gradient: gid must be page-unique
+// horse leg poses: [far hind, near hind, far fore, near fore], each [hip, knee/hock, hoof]
+const POSES = [
+  [[[8, 14], [7, 22], [11.5, 26.5]], [[6, 13], [-0.5, 19], [-8, 22.5]], [[28, 14], [31, 21], [26, 24.4]], [[29, 14], [36, 18], [43.4, 19.6]]], // flying gallop
+  [[[8, 14], [10, 22], [7, 27]], [[6, 13], [2, 21], [4, 27.4]], [[28, 14], [34, 19], [39, 24]], [[29, 14], [30, 22], [32.4, 27.4]]], // gathered
+  [[[8, 14], [4, 21], [0, 26.6]], [[6, 13], [8, 21], [12, 26.4]], [[28, 14], [34, 18], [40, 21.6]], [[29, 14], [31, 22], [34.6, 26.8]]], // canter
+];
+// the horse outline (facing right): arched neck, refined head, deep chest, strong quarters
+const HBODY = "M3 7C7 4.6 15 6.6 20 5.8C24 5 26 2 29 -2C31 -5 34 -8 36.4 -9.2L37 -12L38.4 -9C42 -7.6 45 -4 47 0C47.8 1.6 47 3.2 45.6 3C43.6 2.6 41.4 1 39.4 -1C38 1.4 36.4 3.4 35.4 5.6C34.4 8 33.6 10.6 33 13C32.6 16.6 30 18.6 26 19C20 19.6 14 19 9.4 17C6.4 15.6 3.6 13.4 1.4 10.6C0.6 9.2 1.4 7.6 3 7Z";
 function horseG(gid, x, y, s, base, o = {}) {
   return defs(vgrad(gid, base)) + horse(x, y, s, { ...o, coat: `url(#${gid})`, leg: mix(base, "#000000", 0.12), shade: o.shade || mix(base, "#000000", 0.5) });
 }
@@ -113,121 +117,122 @@ function horseG(gid, x, y, s, base, o = {}) {
 function horse(x, y, s, o = {}) {
   const { coat = "#ece8e0", shade = "#9a98ae", mane = "#d6d2c4", leg = null, dir = 1, pose = 0, rim = "#fff2c8", rider = "", cloth = null, tail = null, hoof = "#2c2624", tack = "#5a3a22" } = o;
   const P4 = POSES[pose] || POSES[0];
-  const lc = leg || coat;
+  const lc = leg || coat, tc = tail || mane;
   let g = "";
-  g += limb(P4[0], [3.2, 2, 1.3], shade, hoof) + limb(P4[2], [3.2, 2, 1.3], shade, hoof);
-  // tail
-  const tc = tail || mane;
-  g += `<path d="M3 9.6C-1 9.4 -6 12 -11 18C-8 17 -5.6 16.8 -3.4 17.2C-6 19.6 -8 22.6 -8.6 26C-4 22.6 -1.2 19 1.6 15C3 13 3.6 11 3 9.6Z" fill="${tc}" stroke="#00000044" stroke-width="0.25"/><path d="M2 10.4C-2 11.8 -6 14.6 -9 18.6M1 12C-2 14.6 -5 18 -7 22.6" stroke="#00000033" stroke-width="0.3" fill="none"/><path d="M2.4 10C-1 10.6 -4.4 12.4 -7.6 15.6" stroke="#fff" stroke-width="0.3" opacity=".35" fill="none"/>`;
-  const body = `M2 9C3 6.4 8 7.4 13 8.8C18 9.6 22 8.4 26 6.8C29 5.2 31 2 33 -0.6C34.6 -2.4 36 -3.6 37.4 -4.6L38 -7.2L39.4 -4.4C42 -3.4 45 0.4 47.2 4.8C47.8 6.4 46.4 7.9 44.8 7.6C43 7.2 41 6 39.4 4.6C38 7 36.4 10 34.4 13C33 16.4 31 19.4 28 20.2C24 20.8 20 19.6 15 19.2C11 18.8 8.6 17.4 6.6 15.4C3.4 14.2 1 11.6 2 9Z`;
-  g += PS(body, coat, "#00000077", 0.3);
-  // belly / underside shadow, haunch and shoulder muscle, back highlight
-  g += P(`M2 9C1.2 11.6 3.4 14 6.6 15.2C8.6 17 11 18.2 15 18.4C20 18.6 24 19.8 28 19.2C31 18.4 33 16 34.4 13C28 15.4 20 14 12 13.4C8 13 4 11.8 2 9Z`, shade, 'opacity=".8"');
-  g += P(`M3 9.4C4 6.8 7 7 10 8.2C8 11 7 13.4 6.6 15C4 13.8 2.4 11.6 3 9.4Z`, "#000", 'opacity=".12"');
-  g += `<path d="M9 8.6C6.6 11 6.4 13.4 7 15M27 7C28.4 9.6 29.2 12.6 29.6 15.6M24 8C25 11 25.4 13 25.2 15.4M12.4 9.2C14 12 15 14.6 15.2 17" stroke="#000" stroke-width="0.35" opacity=".2" fill="none"/>`;
-  g += P(`M4 8.6C9 6.8 15 7.4 21 8.2L21 9.6C15 9 9 8.8 4 9.8Z`, "#fff", 'opacity=".3"');
-  g += `<path d="M3.4 8.2C9 6.4 15 8 22 7.8C25 7 27.6 5 29.2 2.4C30.6 0.2 32 -1.8 33.4 -3.4M38.4 -4.4C41.4 -3.4 44.4 0.2 46.6 4.4" fill="none" stroke="${rim}" stroke-width="0.5" opacity=".85"/>`;
-  g += P(`M39.4 -4.4C42 -3.4 45 0.4 47.2 4.8C47.6 5.6 47.2 6.4 46.6 6.9C44 3 41 -0.2 38 -1.4Z`, "#fff", 'opacity=".25"');
-  // cheek shadow, mouth, nostril, eye
-  g += P(`M39.4 4.6C41 6 43 7.2 44.8 7.6C44 8.4 42.4 8.6 41 7.6C40 6.6 39.6 5.6 39.4 4.6Z`, "#000", 'opacity=".18"');
-  g += `<path d="M46.8 4.9C47 5.8 46.4 6.9 45.4 7M44 6.2C43 6.6 41.6 6.4 40.6 5.6" stroke="#2a1a1a" stroke-width="0.35" fill="none" stroke-linecap="round"/>`;
-  g += `<path d="M44.6 3.4q0.8 0.2 1.1 1" stroke="#2a1a1a" stroke-width="0.45" fill="none" stroke-linecap="round"/>`;
-  g += `<path d="M40.2 -0.2q1.2 -0.9 2.4 -0.1" stroke="#150f14" stroke-width="0.6" fill="none" stroke-linecap="round"/>` + C(41.4, 0.3, 0.45, "#c8a070", 'opacity=".55"');
-  g += P(`M38 -7.2L39.2 -4.6L37.6 -4.5Z`, shade) + P(`M38.1 -6.2L38.8 -4.8L38 -4.7Z`, "#e8a8a0", 'opacity=".5"');
-  // bridle
-  g += `<path d="M38 -2.8C39.6 -1 41 1 41.6 3.4M43.4 3L44.4 6.2M38 -1.6L36.4 5M44.4 6.4L40 4.6" stroke="${tack}" stroke-width="0.4" fill="none" opacity=".9"/>`;
-  // mane (strands blowing back)
-  g += `<path d="M37.2 -4.2C34 -3.6 31 -1.6 28.6 2C27 4 25.6 5.6 24 6.4C27 6.6 30 5 32 3.2C34 4 35.6 2.6 36.4 -0.4C36.6 -1.4 37 -2.8 37.2 -4.2Z" fill="${mane}" stroke="#00000044" stroke-width="0.25"/><path d="M36 -3.4C32.4 -2.6 29.6 0.2 27.8 3.6M34 -1.4C31.6 0 29.8 2 28.4 4.4" stroke="#00000033" stroke-width="0.3" fill="none"/><path d="M37 -4C33.6 -3.4 30.8 -1.6 28.6 1.6" stroke="#fff" stroke-width="0.35" opacity=".45" fill="none"/><path d="M38.4 -3.6C40 -2.4 40.6 -0.8 40.6 0.4C39.6 -0.8 38.6 -1.6 37.6 -2Z" fill="${mane}"/>`;
-  g += `<path d="M33.4 12.4C31.8 14 30.8 15.6 29.6 18" stroke="#000" stroke-width="0.3" opacity=".18" fill="none"/>`;
+  g += limb(P4[0], [4, 2.4, 1.6], shade, hoof) + limb(P4[2], [3.8, 2.3, 1.6], shade, hoof);
+  // flowing tail (three strands)
+  g += ribbon(bez([3, 7.6], [-3, 6.6], [-7, 11], [-11, 18], 10), 2.6, 0.4, tc) + ribbon(bez([2.4, 8.4], [-2, 9.6], [-5, 14], [-7, 21], 10), 2.2, 0.4, mix(tc, "#000000", 0.1)) + ribbon(bez([3, 7], [-1, 5], [-5, 6], [-9, 9], 10), 1.6, 0.3, mix(tc, "#ffffff", 0.3), "none", 0);
+  g += PS(HBODY, coat, "#00000077", 0.3);
+  // volumes: belly and under-neck shadow, shoulder, haunch, back and crest light
+  g += P("M1.4 10.6C3.6 13.4 6.4 15.6 9.4 17C14 19 20 19.6 26 19C30 18.6 32.6 16.6 33 13C27 15.6 18 14.6 12 14C8 13.4 3.6 12.8 1.4 10.6Z", shade, 'opacity=".75"');
+  g += P("M35.4 5.6C34.4 8 33.6 10.6 33 13C32 11 31 8 31.4 5C33 5.6 34.4 5.8 35.4 5.6Z", shade, 'opacity=".6"');
+  g += P("M3 7C5 6.6 8 7.4 10.4 9C9 12 8.8 14.6 9.4 17C6.4 15.6 3.6 13.4 1.4 10.6C0.6 9.2 1.4 7.6 3 7Z", "#000", 'opacity=".13"');
+  g += `<path d="M22 6.4C26 8 28.6 12 29.6 16.6M10.4 9C13 12 14 15 14 18M25 6C24 10 24.6 14 26 17.6" stroke="#000" stroke-width="0.35" opacity=".22" fill="none"/>`;
+  g += `<path d="M3.4 6.8C8 4.8 15 6.4 20 5.6C24 4.8 26 2 29 -2C31 -5 34 -8 36.4 -9.2M38.6 -8.4C42 -7.4 45 -4 47 0" fill="none" stroke="${rim}" stroke-width="0.55" opacity=".9"/>`;
+  g += P("M39 -3C41 -5 44 -4 46 -0.6C43 -2 40.6 -1.8 38.6 -0.6Z", "#fff", 'opacity=".28"');
+  // head: eye, cheek, nostril, mouth, ear, bridle
+  g += P("M39.4 -1C41.4 1 43.6 2.6 45.6 3C45 4 43.4 4.2 42 3.4C40.4 2.4 39.6 0.8 39.4 -1Z", "#000", 'opacity=".2"');
+  g += `<path d="M38.6 -4.6C39.6 -3 40.2 -1.4 40 0.4M46.6 0.8C46.8 1.8 46.4 2.6 45.8 2.8M45 1.6C44 2 42.8 1.8 42 1.2" stroke="#2a1a1a" stroke-width="0.35" fill="none" stroke-linecap="round"/>`;
+  g += `<path d="M45.2 -1.4q0.8 0.1 1.1 0.9" stroke="#2a1a1a" stroke-width="0.5" fill="none" stroke-linecap="round"/>`;
+  g += `<path d="M39 -6.8q1.4 -1 2.8 -0.1" stroke="#150f14" stroke-width="0.65" fill="none" stroke-linecap="round"/>` + C(40.4, -6, 0.5, "#c8a070", 'opacity=".55"');
+  g += P("M37 -12L38.4 -9L36.4 -9.2Z", shade) + P("M37.1 -10.8L37.9 -9.3L37 -9.3Z", "#e8a8a0", 'opacity=".5"');
+  g += `<path d="M37 -8L38.4 -3M43.6 -1.6L42.6 1.6M38 -6L35.4 -1.4M45.6 2.2L41 0.4" stroke="${tack}" stroke-width="0.4" fill="none" opacity=".95"/>`;
+  // mane: strands streaming back from the crest, and a forelock
+  [[36, -8.8, 9, 2.6, 0], [33.4, -6.2, 10, 2.8, 1], [30.6, -3.2, 10, 2.8, 0], [27.8, 0, 9, 2.6, 1], [25.4, 3, 8, 2.2, 0]].forEach(([px, py, ln, w, d]) => {
+    g += ribbon(bez([px, py], [px - ln * 0.3, py - 2.2], [px - ln * 0.7, py + 0.8], [px - ln, py + 4], 8), w, 0.3, d ? mix(mane, "#000000", 0.12) : mane);
+  });
+  g += ribbon(bez([37.6, -9.4], [39.4, -9.4], [40.6, -8.6], [40.8, -6.4], 6), 1.6, 0.3, mane);
+  g += `<path d="M35 -8.2C30 -6.8 25.6 -3 22 2" stroke="#fff" stroke-width="0.3" opacity=".45" fill="none"/>`;
   if (cloth) {
-    g += PS(`M11 7C15 6.2 20 6.8 24 7.4L25.4 15.6C21 16.6 15.4 16.4 10 15.8Z`, cloth, "#00000066", 0.3);
-    g += P(`M10 15.8L9 19L12.4 16.4L14.2 20L15.6 16.6L17.8 19.6L19 16.6L21.4 19L22.6 16.2L25.4 15.6Z`, cloth);
-    g += P(`M11 7C15 6.2 20 6.8 24 7.4L24.4 9.4C20 9 15.4 9 10.8 9.6Z`, "#fff", 'opacity=".22"');
+    g += PS("M11 6.4C15 5.6 20 6 24 6.6L25.4 15.6C21 16.6 15.4 16.4 10 15.8Z", cloth, "#00000066", 0.3);
+    g += P("M10 15.8L10.4 17.8L12.4 16.4L14 18.4L15.6 16.6L17.4 18.4L19 16.6L21 18.2L22.6 16.2L25.4 15.6Z", cloth);
+    g += P("M11 6.4C15 5.6 20 6 24 6.6L24.4 8.6C20 8.2 15.4 8.2 10.8 8.8Z", "#fff", 'opacity=".22"');
   }
-  g += limb(P4[1], [3.8, 2.2, 1.4], lc, hoof) + limb(P4[3], [3.6, 2.1, 1.4], lc, hoof);
+  g += limb(P4[1], [5, 2.5, 1.7], lc, hoof) + limb(P4[3], [4.2, 2.4, 1.7], lc, hoof);
+  g += `<path d="M26 8C28 10 29.4 12.6 29.6 15.4" stroke="${rim}" stroke-width="0.4" opacity=".5" fill="none"/>`;
   g += rider;
   return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${dir * s} ${s})">${g}</g>`;
 }
-// A rider in horse space (seat at ~ (14,8)). head: "helm" | "bare" | "hood"; weapon: "lance" | "staff" | "sword" | "none"
+// A rider in horse space, seated on the back at ~ (14, 5): hips -> torso -> shoulders -> neck -> head, arm from the shoulder joint.
+// head: "helm" | "bare" | "hood"; weapon: "lance" | "staff" | "sword" | "none"
 function rider(o = {}) {
-  return `<g transform="translate(14 8) scale(0.84) translate(-14 -8)">${riderRaw(o)}</g>`;
+  return `<g transform="translate(14 5) scale(0.9) translate(-14 -5)">${riderRaw(o)}</g>`;
 }
 function riderRaw(o = {}) {
   const { armor = "#c9d2e0", armorD = "#6c7a96", cloak = "#2c4a9a", cloakD = null, helm = "#d9e0ec", crest = "", head = "helm", hair = "#e8e8ee", skin = "#d9ab8c", weapon = "lance", to = [56, 2], rim = "#fff2c8", pennon = "", lanceCol = "#6b5a46", shield = null, beard = true, boots = "#3a2a22" } = o;
-  const cd = cloakD || "#00000055";
+  const cd = cloakD || "#00000066";
   let g = "";
-  // cloak streaming back
-  g += `<path d="M15.6 -4C9 -4.4 3 -1.4 -4 7.4C1.6 5.8 6.4 6.2 10.4 7.4C9 9 8 10.4 7 12.2C11.4 10.4 15 9 18 8Z" fill="${cloak}" stroke="${cd}" stroke-width="0.3"/><path d="M14 -2C9 -1 4.4 2 0 6.6M13 1C9.4 2.6 6.4 5 4 8.4" stroke="#000" stroke-width="0.3" opacity=".25" fill="none"/><path d="M15 -3.6C9.4 -3.8 4.4 -1.4 -1.6 5" stroke="#fff" stroke-width="0.3" opacity=".3" fill="none"/>`;
-  // far arm (behind) and leg
-  // thigh + shin + boot
-  g += PS(`M12.6 4.4C16 3.2 21 5.2 23.4 9.4L21.4 12.4C18 11.2 14.6 10.6 12 9.6Z`, armorD, "#000", 0.25);
-  g += PS(`M22.8 9.4L22 17.4L18.4 19.8L17 18.4L20 16.6L19.4 11.6Z`, armorD, "#000", 0.25) + P(`M17 18.4L18.4 19.8L22 17.6L21 16.8Z`, boots);
-  // torso
-  g += PS(`M10.8 8C10 3 12.2 -2.6 15.8 -5.8C18.4 -7 21.4 -5.8 22.4 -2.6C23 0.8 21.8 4.4 20.4 8Z`, armor, "#00000070", 0.3);
-  g += P(`M18.6 -6.4C21 -5.8 22.2 -4.4 22.4 -2.6C23 0.8 21.8 4.4 20.4 8L18.4 8C19.6 3.6 19.8 -2.4 18.6 -6.4Z`, armorD, 'opacity=".55"');
-  g += `<path d="M11.2 5C10.8 1 12.2 -3 15 -5.6" stroke="${rim}" stroke-width="0.45" fill="none"/><path d="M12 5.6L21 5.8" stroke="#00000066" stroke-width="0.6"/><path d="M12.6 0.6C15 1.4 18.6 1.2 21.6 -0.4M13.6 -2.6C16 -2 19 -2.2 21.4 -3.4" stroke="#000" stroke-width="0.25" opacity=".25" fill="none"/>`;
-  // neck + head
-  g += `<g transform="translate(0.4 1.7)">`;
-  g += P(`M17.6 -6.4L18 -9.4L21 -9.2L21.2 -6Z`, skin) + P(`M19.2 -6.2L21.2 -6L21 -8.6Z`, "#000", 'opacity=".18"');
-  g += C(19.6, -11.2, 2.6, skin) + P(`M19.4 -9.6C20.8 -9 22 -9.4 22.2 -10.4C21.6 -9 20.4 -8.6 19.4 -9.6Z`, "#000", 'opacity=".2"');
-  g += P(`M20.8 -12.2c0.6 -0.3 1 -0.1 1.3 0.2`, "none", 'stroke="#2a1a1a" stroke-width="0.35"') + `<path d="M22 -11.4l0.8 0.9-0.6 0.4" stroke="#00000044" stroke-width="0.25" fill="none"/>`;
+  // cloak streaming back from the shoulders over the horse's quarters
+  g += `<path d="M16.4 -8C10 -8.6 3 -4 -2 4C2 3.4 5 4.4 7.4 5.4C6 7 5 8.6 4 10.6C8 9 11 8 13 7.4C15 4.6 16 -2 17.8 -6Z" fill="${cloak}" stroke="${cd}" stroke-width="0.3" stroke-linejoin="round"/>`;
+  g += `<path d="M14.6 -6C9 -4.6 3.6 -0.6 -1 5M15 -2C10 0 6 3.4 3 8M15.6 2C12.4 3.6 9.4 6 7 9" stroke="#000" stroke-width="0.3" opacity=".3" fill="none"/><path d="M16 -7.6C9 -8.2 2 -3.4 -4 4" stroke="#fff" stroke-width="0.35" opacity=".35" fill="none"/>`;
+  // far arm (holds the rein) behind the torso
+  g += `<path d="M18 -6.4L22.6 -1L26.4 1.4" stroke="${armorD}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+  // far leg
+  g += PS("M13 5L21 9.4L22.6 11.8L20.2 12.8L12.6 8.6Z", armorD, "#000", 0.25);
+  // torso (leans forward), tabard at the waist
+  g += PS("M11.6 5.6C11.4 0 13.6 -5 16.2 -8.4C17.5 -9.4 20.2 -9.6 21.6 -8.4C23.4 -6.4 23.6 -2 21.6 1.8C21 3.4 20.4 4.4 19.8 5.6Z", armor, "#00000070", 0.3);
+  g += P("M19 -9.4C21.4 -9.2 23 -7.4 23.2 -5.4C23.6 -2 22.4 1.6 20.4 5.6L18.4 5.6C19.6 1.6 19.8 -4 19 -9.4Z", armorD, 'opacity=".55"');
+  g += `<path d="M11.8 3C11.6 -1 13.4 -5 16 -8.2" stroke="${rim}" stroke-width="0.5" fill="none"/><path d="M12 4.6L20 4.8" stroke="#00000077" stroke-width="0.7"/><path d="M13 -1C15.4 -0.2 18.8 -0.4 21.8 -2M14.4 -4.6C16.6 -4 19.4 -4.2 21.8 -5.4" stroke="#000" stroke-width="0.25" opacity=".3" fill="none"/>`;
+  // near leg: thigh to knee, shin, boot with stirrup
+  g += PS("M13.6 3.6C16.6 2.2 21.6 4.4 24 8.4L22.4 12L18.2 10.6C16 10 14.4 8 13.6 3.6Z", armorD, "#000", 0.25);
+  g += PS("M22.8 9.2L24 11.6L21 19.2L18 19.2L19.4 11.4Z", armor, "#000", 0.25) + P("M17.6 19L21.4 19.4L23.4 18.2L22.6 20.6L17.4 20.8Z", boots) + `<path d="M20.4 12.4V20" stroke="#6a5a42" stroke-width="0.4"/>`;
+  // neck (drawn before the head), shoulder joint, head
+  g += P("M17.4 -7.6C17.2 -10.2 18.2 -12 18.8 -13L21.8 -12.4C22.2 -10.6 22 -9 21.8 -7.6Z", skin) + P("M19.6 -7.8C20.8 -9 21.6 -10.4 21.8 -12.4L22 -9L21.8 -7.6Z", "#000", 'opacity=".18"');
+  g += E(19.2, -8.2, 3.4, 2.4, armor, 'stroke="#00000066" stroke-width=".3" transform="rotate(-16 19.2 -8.2)"') + `<path d="M16.4 -9.4C17.6 -10.4 19.4 -10.6 20.8 -9.8" stroke="${rim}" stroke-width="0.4" fill="none"/>`;
+  g += `<g transform="translate(0.4 0.6)">` + C(20.6, -14.6, 2.7, skin) + P("M21.4 -13.6C22.8 -13.2 23.4 -14 23.4 -14.6C23.2 -13.2 22.4 -12.4 21.2 -12.4Z", "#000", 'opacity=".18"') + `<path d="M21.6 -15.6c0.6 -0.3 1.1 -0.1 1.4 0.3M22.6 -14.4l0.9 1-0.7 0.5" stroke="#2a1a1a" stroke-width="0.35" fill="none"/>`;
   if (head === "helm") {
-    g += PS(`M16.6 -11.6C16.2 -15.8 19.4 -17.6 22 -15.6C22.8 -14.4 22.8 -13 22.4 -12.2L21 -12.4L21 -10.4L19.8 -8.6L18 -9.4L17.2 -10.6Z`, helm, "#00000080", 0.3);
-    g += P(`M16.8 -13C17.4 -15.4 19.4 -16.6 21.2 -15.8C19.4 -15.8 18 -15 16.8 -13Z`, "#fff", 'opacity=".7"') + `<path d="M21.2 -12.4L22.4 -12.4" stroke="#00000099" stroke-width="0.5"/><path d="M21 -14.4L21 -10.6" stroke="#00000066" stroke-width="0.4"/>`;
+    g += PS("M17.8 -14.6C17.4 -19 20.6 -20.6 23.2 -18.4C24 -17.2 24 -15.8 23.6 -15L22.2 -15.2L22.2 -12.8L21 -11.8L19 -12.4Z", helm, "#00000080", 0.3);
+    g += P("M18 -16C18.6 -18.4 20.6 -19.6 22.4 -18.8C20.6 -18.8 19.2 -18 18 -16Z", "#fff", 'opacity=".7"') + `<path d="M22.2 -15.2L23.6 -15.2M22.2 -17.2L22.2 -12.8" stroke="#00000099" stroke-width="0.45"/>`;
     g += crest;
   } else if (head === "bare") {
-    g += P(`M17 -11.6C16.4 -15.8 19.6 -17.6 22.2 -15.6C22.8 -14.4 22.4 -13 21.8 -12.6C20.2 -14.2 18.4 -14.2 17 -11.6Z`, hair);
-    g += P(`M17.4 -13.6C15 -12.4 13.2 -9.4 12.4 -4.8C13.6 -6.6 15 -8 16.6 -9.4L17.6 -10.4Z`, hair) + P(`M12.4 -4.8C10.6 -3 9.6 -1 9.2 1C11.4 -0.4 13.6 -1.8 14.8 -3.6Z`, hair, 'opacity=".9"');
-    g += `<path d="M13 -7.4C13.8 -9.4 15 -11.4 16.6 -12.6M11.4 -3C12.4 -5.6 13.6 -7.6 15.2 -9" stroke="#9aa0b8" stroke-width="0.25" fill="none" opacity=".7"/>`;
-    if (beard) g += P(`M18.8 -8.4C20.4 -7.8 22 -8.6 22.4 -10C22.2 -8.4 21.4 -5.6 19.6 -4.4C18.6 -5.6 18.4 -7.2 18.8 -8.4Z`, hair) + `<path d="M19.6 -8C20 -6.8 20.2 -5.6 19.8 -4.8" stroke="#9aa0b8" stroke-width="0.25" fill="none"/>`;
+    g += P("M18 -14.6C17.2 -19 20.6 -20.6 23.2 -18.4C23.8 -17.2 23.6 -16 23 -15.4C21.4 -17 19.4 -16.8 18 -14.6Z", hair);
+    g += ribbon(bez([18.4, -16.4], [14, -17.4], [10.6, -15], [7, -12.4], 10), 2.2, 0.4, hair, "#9aa0b8", 0.15) + ribbon(bez([18.4, -14.6], [14.6, -14.8], [11.6, -12.6], [8.6, -9.4], 10), 1.8, 0.4, hair, "#9aa0b8", 0.15) + ribbon(bez([18.8, -13.4], [15.4, -12.8], [13, -10.6], [11, -8], 10), 1.4, 0.3, hair, "#9aa0b8", 0.15);
+    if (beard) g += P("M19.6 -11.6C21.4 -10.4 23 -11.4 23.4 -13.2C23.2 -11.2 22.4 -8.4 20.4 -7.2C19.4 -8.4 19 -10.2 19.6 -11.6Z", hair) + `<path d="M20.6 -10.8C21 -9.4 21 -8.4 20.6 -7.6" stroke="#9aa0b8" stroke-width="0.25" fill="none"/>`;
   }
   g += `</g>`;
-  // shield (on the near arm side)
-  if (shield) g += `<g transform="translate(15.6 -0.6)">${C(0, 0, 5.2, shield[0], 'stroke="#000" stroke-opacity=".6" stroke-width="0.4"')}${C(0, 0, 4.2, "none", `stroke="${shield[1]}" stroke-width="0.5"`)}${C(0, 0, 1.2, shield[1])}${C(-1.2, -1.4, 1.6, "#fff", 'opacity=".2"')}</g>`;
-  // arm + weapon
-  const arm = (pts, w) => `<path d="${pts}" stroke="${armorD}" stroke-width="${w + 0.8}" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="${pts}" stroke="${armor}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+  if (shield) g += `<g transform="translate(15.4 -0.4)">${C(0, 0, 5.2, shield[0], 'stroke="#000" stroke-opacity=".6" stroke-width="0.4"')}${C(0, 0, 4.2, "none", `stroke="${shield[1]}" stroke-width="0.5"`)}${C(0, 0, 1.2, shield[1])}${C(-1.2, -1.4, 1.6, "#fff", 'opacity=".2"')}</g>`;
+  // near arm from the shoulder joint, and the weapon
+  const arm = (pts) => `<path d="${pts}" stroke="${armorD}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="${pts}" stroke="${armor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   if (weapon === "lance" || weapon === "staff") {
-    const hand = weapon === "lance" ? [26.6, 0.6] : [27.4, -12];
-    g += arm(`M18.6 -4.6L22.6 1.2L${hand[0]} ${hand[1]}`, 2.2);
+    const hand = weapon === "lance" ? [27.4, -2.6] : [27.6, -15];
+    g += arm(weapon === "lance" ? "M20 -8.4L23.6 -2.4L27.4 -2.6" : "M20 -8.4L25.6 -9L27.6 -15");
     const dx = to[0] - hand[0], dy = to[1] - hand[1], l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l;
-    const bx = hand[0] - ux * l * 0.38, by = hand[1] - uy * l * 0.38;
-    g += `<path d="M${fx(bx)} ${fx(by)}L${to[0]} ${to[1]}" stroke="${lanceCol}" stroke-width="${weapon === "lance" ? 0.85 : 1.1}" stroke-linecap="round"/><path d="M${fx(bx - 0.2)} ${fx(by - 0.3)}L${to[0] - 0.2} ${to[1] - 0.3}" stroke="#fff" stroke-width="0.22" opacity=".4"/>`;
-    g += C(hand[0], hand[1], 1.2, skin);
+    const bx = hand[0] - ux * l * 0.36, by = hand[1] - uy * l * 0.36;
+    g += `<path d="M${fx(bx)} ${fx(by)}L${to[0]} ${to[1]}" stroke="${lanceCol}" stroke-width="${weapon === "lance" ? 0.9 : 1.1}" stroke-linecap="round"/><path d="M${fx(bx - 0.2)} ${fx(by - 0.3)}L${to[0] - 0.2} ${to[1] - 0.3}" stroke="#fff" stroke-width="0.22" opacity=".4"/>`;
+    g += C(hand[0], hand[1], 1.3, skin);
     if (weapon === "lance") {
       g += P(`M${to[0]} ${to[1]}L${fx(to[0] - ux * 4.4 - uy * 0.9)} ${fx(to[1] - uy * 4.4 + ux * 0.9)}L${fx(to[0] - ux * 4.4 + uy * 0.9)} ${fx(to[1] - uy * 4.4 - ux * 0.9)}Z`, "#eef2f8");
       if (pennon) g += `<g transform="translate(${fx(to[0] - ux * 5.4)} ${fx(to[1] - uy * 5.4)}) rotate(${fx((Math.atan2(uy, ux) * 180) / Math.PI)})">${pennon}</g>`;
     }
   } else if (weapon === "sword") {
-    g += arm(`M18.6 -4.6L23.6 -6.6L27 -12`, 2.2) + C(27.2, -12.2, 1.2, skin);
-    g += `<path d="M27.2 -12.2L33.6 -26" stroke="#f2f6fb" stroke-width="1.1" stroke-linecap="round"/><path d="M27.6 -12.6L33.6 -25.6" stroke="#9aa6bc" stroke-width="0.3"/><path d="M25.4 -13.4l3.6 2" stroke="#caa04a" stroke-width="0.9"/>`;
-  } else g += arm(`M18.6 -4.6L22.6 1.2L24.6 5`, 2.2);
+    g += arm("M20 -8.4L25 -8L28 -13") + C(28, -13.2, 1.3, skin);
+    g += `<path d="M28 -13.2L34.4 -27" stroke="#f2f6fb" stroke-width="1.1" stroke-linecap="round"/><path d="M26.2 -14.4l3.6 2" stroke="#caa04a" stroke-width="0.9"/>`;
+  }
   return g;
 }
-
-
-
 // A very small mounted rider (far ranks): horse silhouette, rider, lance, ~450 bytes. Faces right; dir -1 mirrors.
 function cav(x, y, s, col, o = {}) {
   const { cloak = "#2a4fb0", dir = 1, armor = "#cfd6e2", rim = "#fff2c8", lance = 24 } = o;
   const dk = mix(col, "#000000", 0.4);
-  return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${dir * s} ${s})"><path d="M-9 17L-4 22M-2 20L-5 27M18 18L24 20M16 20L18 27" stroke="${dk}" stroke-width="2" stroke-linecap="round"/><path d="M2 9C3 6 14 8 24 6C30 2 34 -3 38 -5L39 -8L40 -4C44 -2 47 3 47 6C45 7 42 6 39 4C37 10 33 19 26 19C18 20 8 18 4 14C1 12 1 11 2 9Z" fill="${col}"/><path d="M3 9C9 7 20 8 28 5" stroke="${rim}" stroke-width="1" fill="none" opacity=".8"/><path d="M2 9C-4 10 -8 14 -11 20C-4 17 0 17 3 14Z" fill="${dk}"/><path d="M13 7L15 -5L21 -6L22 6Z" fill="${armor}"/><path d="M13 7L15 -5" stroke="${rim}" stroke-width=".8"/><circle cx="19" cy="-10" r="3" fill="${armor}"/><path d="M12 -3C5 -3 1 2 -3 9C3 6 8 6 13 6Z" fill="${cloak}"/><path d="M20 -2L${lance} -16" stroke="#8a7a62" stroke-width="1"/></g>`;
+  return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${dir * s} ${s})"><path d="M-9 17L-4 22M-2 20L-5 27M18 18L24 20M16 20L18 27" stroke="${dk}" stroke-width="2.4" stroke-linecap="round"/><path d="${HBODY}" fill="${col}"/><path d="M3 7C9 4 20 6 28 1" stroke="${rim}" stroke-width="1" fill="none" opacity=".8"/><path d="M2 9C-4 10 -8 14 -11 20C-4 17 0 17 3 14Z" fill="${dk}"/><path d="M13 5L16 -6L22 -7L23 4Z" fill="${armor}"/><path d="M13 5L16 -6" stroke="${rim}" stroke-width=".8"/><path d="M18 -7h4v3h-4z" fill="${armor}"/><circle cx="20.4" cy="-10.4" r="3" fill="${armor}"/><path d="M12 -4C5 -4 1 1 -3 8C3 5 8 5 13 5Z" fill="${cloak}"/><path d="M21 -2L${lance} -16" stroke="#8a7a62" stroke-width="1"/></g>`;
 }
-
-// A small mounted figure (cheap): horse silhouette with a lit back, a rider with a cloak and a lance. For the second rank.
+// A small mounted figure (cheap): horse with lit back, a rider with neck, cloak and a lance. For the second rank.
 function riderLite(x, y, s, o = {}) {
-  const { coat = "#6a4a30", mane = null, cloak = "#2c4a9a", armor = "#b8a070", helm = "#c9b88a", dir = 1, rim = "#ffe9b0", lance = [58, 0], pose = 0, crest = "", pennon = "", head = "#d9ab8c", col2 = null } = o;
+  const { coat = "#6a4a30", mane = null, cloak = "#2c4a9a", armor = "#b8a070", helm = "#c9b88a", dir = 1, rim = "#ffe9b0", lance = [58, 0], pose = 0, crest = "", pennon = "", head = "#d9ab8c" } = o;
   const P4 = POSES[pose] || POSES[0];
   const dark = mix(coat, "#000000", 0.45), mc = mane || dark;
-  const lg = (p) => `<path d="M${p[0][0]} ${p[0][1]}L${p[1][0]} ${p[1][1]}L${p[2][0]} ${p[2][1]}" stroke="${dark}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`;
-  let g = lg(P4[0]) + lg(P4[2]);
-  g += `<path d="M3 9.6C-1 9.4 -6 12 -11 18C-6 16.4 -2 16.4 1.6 15C3 13 3.6 11 3 9.6Z" fill="${mc}"/>`;
-  g += `<path d="M2 9C3 6.4 8 7.4 13 8.8C18 9.6 22 8.4 26 6.8C29 5.2 31 2 33 -0.6C34.6 -2.4 36 -3.6 37.4 -4.6L38 -7.2L39.4 -4.4C42 -3.4 45 0.4 47.2 4.8C47.8 6.4 46.4 7.9 44.8 7.6C43 7.2 41 6 39.4 4.6C38 7 36.4 10 34.4 13C33 16.4 31 19.4 28 20.2C24 20.8 20 19.6 15 19.2C11 18.8 8.6 17.4 6.6 15.4C3.4 14.2 1 11.6 2 9Z" fill="${coat}"/>`;
-  g += `<path d="M2 9C1 11.6 3.4 14.2 6.6 15.4C8.6 17.4 11 18.8 15 19.2C20 19.6 24 20.8 28 20.2C31 19.4 33 16.4 34.4 13C26 15 14 14 2 9Z" fill="#000" opacity=".28"/>`;
-  g += `<path d="M3.4 8.2C9 6.4 15 8 22 7.8C25 7 27.6 5 29.2 2.4C30.6 0.2 32 -1.8 33.4 -3.4" fill="none" stroke="${rim}" stroke-width="0.7" opacity=".85"/>`;
-  g += `<path d="M37.2 -4.2C33 -3.4 29 -1 26 3.4C30 3.4 33.4 1.8 36 -0.6Z" fill="${mc}"/>`;
-  g += lg(P4[1]).replace(dark, mix(coat, "#000000", 0.2)) + lg(P4[3]).replace(dark, mix(coat, "#000000", 0.2));
-  // rider
-  g += `<g transform="translate(14 8) scale(0.84) translate(-14 -8)"><path d="M15.6 -4C9 -4.4 3 -1.4 -4 7.4C1.6 5.8 6.4 6.2 10.4 7.4L18 8Z" fill="${cloak}"/><path d="M12.6 4.4C16 3.2 21 5.2 23.4 9.4L22 17.4L18.4 19.8L17 18.4L20 16.6L19.4 11.6L12 9.6Z" fill="${mix(armor, "#000000", 0.4)}"/><path d="M10.8 8C10 3 12.2 -2.6 15.8 -5.8C18.4 -7 21.4 -5.8 22.4 -2.6C23 0.8 21.8 4.4 20.4 8Z" fill="${armor}"/><path d="M18.6 -6.4C21 -5.8 22.2 -4.4 22.4 -2.6C23 0.8 21.8 4.4 20.4 8L18.4 8C19.6 3.6 19.8 -2.4 18.6 -6.4Z" fill="#000" opacity=".3"/><path d="M11.2 5C10.8 1 12.2 -3 15 -5.6" stroke="${rim}" stroke-width="0.6" fill="none"/><g transform="translate(0.4 1.7)"><circle cx="19.6" cy="-11.2" r="2.5" fill="${head}"/><path d="M16.6 -11.6C16.2 -15.8 19.4 -17.6 22 -15.6C22.8 -14.4 22.8 -13 22.4 -12.2L21 -12.4L21 -10.4L19.8 -8.6L18 -9.4Z" fill="${helm}"/>${crest}</g><path d="M18.6 -4.6L22.6 1.2L26.6 0.6" stroke="${armor}" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M${fx(26.6 - (lance[0] - 26.6) * 0.38)} ${fx(0.6 - (lance[1] - 0.6) * 0.38)}L${lance[0]} ${lance[1]}" stroke="#6b5a46" stroke-width="0.9" stroke-linecap="round"/><path d="M${lance[0]} ${lance[1]}l-4.4 0.4l0.6 -1.6z" fill="#eef2f8"/>${pennon ? `<g transform="translate(${lance[0] - 5} ${lance[1]})">${pennon}</g>` : ""}</g>`;
+  const lg = (p, c) => `<path d="M${p[0][0]} ${p[0][1]}L${p[1][0]} ${p[1][1]}L${p[2][0]} ${p[2][1]}" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`;
+  let g = lg(P4[0], dark) + lg(P4[2], dark);
+  g += ribbon(bez([3, 7.6], [-3, 6.6], [-7, 11], [-11, 18], 8), 2.6, 0.4, mc);
+  g += `<path d="${HBODY}" fill="${coat}"/><path d="M1.4 10.6C3.6 13.4 6.4 15.6 9.4 17C14 19 20 19.6 26 19C30 18.6 32.6 16.6 33 13C18 16 8 14 1.4 10.6Z" fill="#000" opacity=".28"/>`;
+  g += `<path d="M3.4 6.8C8 4.8 15 6.4 20 5.6C24 4.8 26 2 29 -2C31 -5 34 -8 36.4 -9.2M38.4 -8.4C42 -7.4 45 -4 47 0" fill="none" stroke="${rim}" stroke-width="1.1" opacity=".95"/><path d="M11.8 3C11.6 -1 13.4 -5 16 -8.2M19.4 -16C21 -18 23 -18 24 -16.4" stroke="${rim}" stroke-width="0.9" fill="none"/>`;
+  g += ribbon(bez([36, -8.6], [32, -7.4], [29, -4.6], [25, -1.4], 8), 2, 0.4, mc) + ribbon(bez([31, -3.6], [28, -2.4], [25, 0.6], [22, 2.4], 8), 1.8, 0.4, mc);
+  g += lg(P4[1], mix(coat, "#000000", 0.2)) + lg(P4[3], mix(coat, "#000000", 0.2));
+  g += `<path d="M16.4 -8C9 -9 1 -3 -6 6C-1 5 3 6.4 6.4 7.4L13 8C15 5 16 -2 17.8 -6Z" fill="${cloak}"/>`;
+  g += `<path d="M13 5L21 9.4L22.4 12L18.2 10.6L12 7Z" fill="${mix(armor, "#000000", 0.4)}"/><path d="M22.8 9.2L24 11.6L21 19.2L18 19.2L19.4 11.4Z" fill="${armor}"/>`;
+  g += `<path d="M11.6 5.6C11.4 0 13.6 -5 16.2 -8.4C17.5 -9.4 20.2 -9.6 21.6 -8.4C23.4 -6.4 23.6 -2 21.6 1.8L19.8 5.6Z" fill="${armor}"/><path d="M19 -9.4C21.4 -9.2 23 -7.4 23.2 -5.4C23.6 -2 22.4 1.6 20.4 5.6L18.4 5.6C19.6 1.6 19.8 -4 19 -9.4Z" fill="#000" opacity=".3"/><path d="M11.8 3C11.6 -1 13.4 -5 16 -8.2" stroke="${rim}" stroke-width="0.6" fill="none"/>`;
+  g += `<path d="M17.4 -7.6C17.2 -10.2 18.2 -12 18.8 -13L21.8 -12.4L21.8 -7.6Z" fill="${head}"/><g transform="translate(0.4 0.6)"><circle cx="20.6" cy="-14.6" r="2.7" fill="${head}"/><path d="M17.8 -14.6C17.4 -19 20.6 -20.6 23.2 -18.4C24 -17.2 24 -15.8 23.6 -15L22.2 -15.2L22.2 -12.8L21 -11.8L19 -12.4Z" fill="${helm}"/>${crest}</g>`;
+  g += `<path d="M20 -8.4L23.6 -2.4L27.4 -2.6" stroke="${armor}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M${fx(27.4 - (lance[0] - 27.4) * 0.36)} ${fx(-2.6 - (lance[1] + 2.6) * 0.36)}L${lance[0]} ${lance[1]}" stroke="#6b5a46" stroke-width="0.9" stroke-linecap="round"/><path d="M${lance[0]} ${lance[1]}l-4.4 0.4l0.6 -1.6z" fill="#eef2f8"/>${pennon ? `<g transform="translate(${lance[0] - 5} ${lance[1]})">${pennon}</g>` : ""}`;
   return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${dir * s} ${s})">${g}</g>`;
 }
 
@@ -260,7 +265,7 @@ SCENES["first-light"] = () => {
   s += E(32, 84, 34, 5, "#f2c88a", 'opacity=".35" filter="url(#k-blur5)"');
   const GREEN = "#2f6a3a";
   const rid = (x, y, sc, coat, cl, o = {}) =>
-    riderLite(x, y, sc, { coat, cloak: cl, pose: o.pose || 0, lance: o.to || [58, 0], crest: P(`M18 -15.6C14.6 -18 11 -16 9 -12C12 -14.4 15 -14.4 17.6 -13.6Z`, "#e8d8a0") });
+    riderLite(x, y, sc, { coat, cloak: cl, rim: "#fff0c0", pose: o.pose || 0, lance: o.to || [58, 0], crest: P(`M18 -15.6C14.6 -18 11 -16 9 -12C12 -14.4 15 -14.4 17.6 -13.6Z`, "#e8d8a0") });
   s += rid(6, 66, 0.4, "#6a4a30", GREEN, { pose: 2 });
   s += rid(13, 71, 0.5, "#8a6a40", "#9a3a2a", { pose: 1 });
   s += pennant(33, 33, 15, 6.6, GREEN, "#143a20", 1) + `<path d="M33 35L30.4 71" stroke="#4a3a28" stroke-width="0.6"/>` + P(`M38.4 36.4c2 -1.4 4 -1 5 0.4c-0.4 1 -1 1.4 -1.8 1.6c-0.2 0.8 -0.6 1.2 -1.2 1.4c0 -0.6 -0.2 -1.1 -0.7 -1.6c-0.7 0.4 -1.2 0.2 -1.8 -0.6z`, "#f4ecd0", 'opacity=".9"');
@@ -401,33 +406,47 @@ SCENES["spearmen"] = () => {
   return finish(s, { vig: 0.55 });
 };
 
-// an archer in profile facing right, hips at (x, y), `h` = full standing height; draws the upper body down to the knees
+// an archer in profile facing right, hips at (x, y), `h` = full standing height. Hips -> torso -> shoulder joint -> neck -> head; both arms from the shoulder.
 function archer(x, y, h, o = {}) {
-  const { cloth = "#2a2f48", clothD = "#14182a", cape = "#3a2a2a", skin = "#c89a7c", rim = "#ffb060", ang = 42, helm = "#6a7284", draw = 1, hood = false, flip = 1 } = o;
+  const { cloth = "#2a3a5a", clothD = "#14182a", cape = "#4a2a32", skin = "#d0a080", rim = "#ffb060", ang = 42, helm = "#6a7284", draw = 1, hood = false, flip = 1, leather = "#5a3a22" } = o;
   const k = h / 20, th = (ang * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
-  const H = [1.2 + 8.6 * c, -15.4 - 8.6 * sn]; // bow hand
-  const n = [sn, c]; // along the bow
+  const SH = [0.8, -15.6]; // shoulder joint
+  const H = [SH[0] + 8.4 * c, SH[1] - 8.4 * sn - 0.6]; // bow hand
+  const n = [sn, c];
   const T1 = [H[0] + n[0] * 8 - c * 1.6, H[1] + n[1] * 8 + sn * 1.6], T2 = [H[0] - n[0] * 8 - c * 1.6, H[1] - n[1] * 8 + sn * 1.6];
-  const D = [-0.2 - 0.8 * c * draw, -17 + 0.3 * sn]; // the drawing hand at the cheek
+  const D = [1.6 - 0.6 * c * draw, -18 + 0.2 * sn]; // string hand at the cheek
+  const arm = (pts, w, col) => `<path d="${pts}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   let g = "";
-  // legs hint + cloak behind
-  g += PS(`M-2.6 -9.6L-3.8 -0.4L-0.8 -0.4L0.2 -9.6Z`, clothD, "#000", 0.2) + PS(`M0 -9.6L2.8 -0.4L5.4 -0.4L2.6 -9.6Z`, cloth, "#000", 0.2);
-  g += `<path d="M-1.8 -15.8C-6.4 -14 -8.4 -8 -9.4 -2C-6.4 -4.4 -3.6 -5.4 -1 -5.2Z" fill="${cape}" stroke="#00000066" stroke-width="0.25"/>`;
-  // torso
-  g += PS(`M-2.8 -9.4C-3.4 -12 -3 -14.6 -1.8 -16.4C0 -17.4 2.4 -16.8 3 -15.4C3.4 -13.2 3.2 -11 2.8 -9Z`, cloth, "#000", 0.25);
-  g += P(`M1 -16.8C2.4 -16.4 3 -15.4 3 -15.2C3.4 -13.2 3.2 -11 2.8 -9L1.2 -9C1.8 -11.6 1.8 -14.4 1 -16.8Z`, "#000", 'opacity=".35"');
-  g += `<path d="M-2.8 -9.6L2.8 -9.6" stroke="#000" stroke-width="0.7" opacity=".7"/><path d="M3 -15.2C3.4 -13 3.2 -11 2.8 -9.2" stroke="${rim}" stroke-width="0.5" fill="none"/>`;
-  // head
-  g += C(0.5, -18.6, 1.8, skin) + P(`M-1.3 -19C-1.4 -21.2 1.8 -21.6 2.2 -19.6L1.4 -19.4L0.6 -20.2L-0.6 -19.6Z`, hood ? cape : helm) + `<path d="M-1.3 -19.4C-1 -21 0.6 -21.5 1.8 -20.8" stroke="${rim}" stroke-width="0.35" fill="none"/>` + C(1.5, -18.8, 0.2, "#201410") + P(`M2.1 -18.4l0.7 0.6-0.7 0.3z`, "#000", 'opacity=".25"');
-  // far (bow) arm
-  g += `<path d="M0.4 -15.2L${fx(H[0] * 0.55)} ${fx(-15.5 + (H[1] + 15.4) * 0.5)}L${fx(H[0])} ${fx(H[1])}" stroke="${cloth}" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M0.6 -15.6L${fx(H[0])} ${fx(H[1])}" stroke="${rim}" stroke-width="0.3" opacity=".6" fill="none"/>`;
+  // cloak and quiver behind
+  g += `<path d="M-2 -16.4C-7 -15 -9.6 -9 -10.6 -2C-7.4 -4.6 -4 -5.6 -1.4 -5.4Z" fill="${cape}" stroke="#00000066" stroke-width="0.25"/><path d="M-3 -14C-6 -11 -7.6 -7 -8.6 -3.6" stroke="#000" stroke-width=".3" opacity=".3" fill="none"/>`;
+  g += `<g transform="rotate(-22 -3.4 -13)"><path d="M-5.2 -19.6l-0.6 6.4h3.2l-0.2 -6.4Z" fill="${leather}" stroke="#000" stroke-width=".25"/><path d="M-5.4 -20.4l0.3 1M-4.4 -20.6l0 1.2M-3.4 -20.4l-0.3 1" stroke="#e8d8b0" stroke-width=".6" stroke-linecap="round"/><path d="M-5.6 -16.6h3.6" stroke="#2a1a10" stroke-width=".4"/></g>`;
+  // legs
+  g += PS("M-2.6 -9.6L-3.8 -0.4L-0.8 -0.4L0.2 -9.6Z", clothD, "#000", 0.2) + PS("M0 -9.6L2.8 -0.4L5.4 -0.4L2.6 -9.6Z", cloth, "#000", 0.2);
+  // bow arm (far) first
+  g += arm(`M${SH[0]} ${SH[1]}L${fx(SH[0] + (H[0] - SH[0]) * 0.55)} ${fx(SH[1] + (H[1] - SH[1]) * 0.55)}L${fx(H[0])} ${fx(H[1])}`, 1.9, mix(cloth, "#000000", 0.3));
+  // torso with a belt and a lit front edge
+  g += PS("M-3.4 -9.2C-4.2 -12 -4 -14.6 -2.8 -16.8C-1 -17.8 2 -17.6 3.2 -16C4 -14 3.6 -11 2.8 -9.2Z", cloth, "#000", 0.25);
+  g += P("M1 -17.4C2.6 -17.2 3.4 -16.2 3.2 -16C4 -14 3.6 -11 2.8 -9.2L1 -9.2C1.8 -11.6 1.8 -14.6 1 -17.4Z", "#000", 'opacity=".3"');
+  g += `<path d="M-3.4 -9.8L2.8 -9.8" stroke="${leather}" stroke-width="0.9"/><path d="M3.2 -16C4 -14 3.6 -11 2.8 -9.4" stroke="${rim}" stroke-width="0.5" fill="none"/><path d="M-3 -16L2.4 -10.6" stroke="${leather}" stroke-width="0.5" opacity=".8"/>`;
+  g += C(SH[0] - 0.2, SH[1], 2, cloth, 'stroke="#00000066" stroke-width=".25"') + `<path d="M-1 -16.8C0 -17.6 1.4 -17.6 2.2 -16.8" stroke="${rim}" stroke-width="0.4" fill="none"/>`;
+  // neck (before the head), head, hood or helm
+  g += P("M-0.6 -16.2C-0.8 -17.4 -0.6 -18.6 -0.2 -19.2L2 -18.8C2.2 -18 2.2 -17.2 2.4 -16.2Z", skin) + P("M1.2 -16.4C1.8 -17.2 2 -18 2 -18.8L2.4 -16.2Z", "#000", 'opacity=".2"');
+  g += C(1.2, -20.6, 2.2, skin);
+  g += `<path d="M2.8 -20.6l0.9 0.9-0.8 0.5" stroke="#00000055" stroke-width="0.3" fill="none"/><path d="M2 -21.3c0.5 -0.3 1 -0.2 1.3 0.2" stroke="#201410" stroke-width="0.35" fill="none"/><path d="M0.6 -19.2C1.4 -18.4 2.6 -18.6 3 -19.4" stroke="#00000044" stroke-width="0.3" fill="none"/>`;
+  g += hood
+    ? PS("M-1.4 -20.4C-1.8 -24 1.6 -24.6 3 -22.4C2 -22.4 1 -21.8 0.6 -20.6L-0.4 -18.8C-1.6 -18.6 -2 -19.6 -1.4 -20.4Z", cape, "#000", 0.25)
+    : PS("M-1 -21C-1.4 -24 2 -24.6 3.2 -22.4L3 -21.6L1.4 -21.6L0.6 -22.2L-0.4 -21.4Z", helm, "#000", 0.25) + `<path d="M-1 -22.6C0 -24 1.8 -24.2 2.8 -23" stroke="${rim}" stroke-width="0.4" fill="none"/>`;
+  g += `<path d="M-1 -19.4C-2 -18.4 -2.6 -17 -2.6 -15.6" stroke="${cape}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
   // bow, string, arrow
   const mid = [H[0] + c * 1.4, H[1] - sn * 1.4];
-  g += `<path d="M${fx(T1[0])} ${fx(T1[1])}Q${fx(mid[0] + c * 2.4)} ${fx(mid[1] - sn * 2.4)} ${fx(T2[0])} ${fx(T2[1])}" stroke="#2a1a10" stroke-width="0.9" fill="none" stroke-linecap="round"/><path d="M${fx(T1[0])} ${fx(T1[1])}Q${fx(mid[0] + c * 2.4)} ${fx(mid[1] - sn * 2.4)} ${fx(T2[0])} ${fx(T2[1])}" stroke="${rim}" stroke-width="0.25" opacity=".8" fill="none"/>`;
-  g += `<path d="M${fx(T1[0])} ${fx(T1[1])}L${fx(D[0])} ${fx(D[1])}L${fx(T2[0])} ${fx(T2[1])}" stroke="#e8d8b0" stroke-width="0.2" fill="none" opacity=".9"/>`;
-  g += `<path d="M${fx(D[0])} ${fx(D[1])}L${fx(H[0] + c * 4)} ${fx(H[1] - sn * 4)}" stroke="#d8c8a0" stroke-width="0.4"/><path d="M${fx(H[0] + c * 4)} ${fx(H[1] - sn * 4)}l${fx(c * 1.8 + sn * 0.6)} ${fx(-sn * 1.8 + c * 0.6)}l${fx(-sn * 1.2)} ${fx(-c * 1.2)}z" fill="#e8edf5"/>`;
-  // drawing arm (near)
-  g += `<path d="M1.4 -14.8L${fx(-2.4 + 0.4 * c)} ${fx(-14 - 1 * sn)}L${fx(D[0])} ${fx(D[1] + 0.6)}" stroke="${cloth}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M1.4 -15.2L${fx(-2.4 + 0.4 * c)} ${fx(-14.4 - 1 * sn)}" stroke="${rim}" stroke-width="0.3" opacity=".6" fill="none"/>`;
+  const bowD = `M${fx(T1[0])} ${fx(T1[1])}Q${fx(mid[0] + c * 2.4)} ${fx(mid[1] - sn * 2.4)} ${fx(T2[0])} ${fx(T2[1])}`;
+  g += `<path d="${bowD}" stroke="#2a1a10" stroke-width="1" fill="none" stroke-linecap="round"/><path d="${bowD}" stroke="${rim}" stroke-width="0.25" opacity=".8" fill="none"/>`;
+  g += `<path d="M${fx(T1[0])} ${fx(T1[1])}L${fx(D[0])} ${fx(D[1])}L${fx(T2[0])} ${fx(T2[1])}" stroke="#e8d8b0" stroke-width="0.22" fill="none"/>`;
+  g += `<path d="M${fx(D[0])} ${fx(D[1])}L${fx(H[0] + c * 4)} ${fx(H[1] - sn * 4)}" stroke="#d8c8a0" stroke-width="0.45"/><path d="M${fx(H[0] + c * 4)} ${fx(H[1] - sn * 4)}l${fx(c * 1.8 + sn * 0.6)} ${fx(-sn * 1.8 + c * 0.6)}l${fx(-sn * 1.2)} ${fx(-c * 1.2)}z" fill="#e8edf5"/>`;
+  g += C(H[0], H[1], 1.1, skin);
+  // near arm: shoulder -> elbow (behind) -> hand at the cheek
+  g += arm(`M${SH[0]} ${SH[1]}L${fx(-3 + 0.4 * c)} ${fx(-17.4 + 0.4 * sn)}L${fx(D[0])} ${fx(D[1] + 0.6)}`, 2.2, cloth) + C(D[0], D[1] + 0.6, 1, skin);
+  g += `<path d="M${SH[0]} ${SH[1] - 0.6}L${fx(-3 + 0.4 * c)} ${fx(-17.8 + 0.4 * sn)}" stroke="${rim}" stroke-width="0.3" opacity=".7"/>`;
   return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${flip * k} ${k})">${g}</g>`;
 }
 // a flying arrow with a tail, centred on (x, y), angle in degrees (0 = right, -90 = up)
@@ -613,7 +632,7 @@ function wing(S, Wr, tips, root, fill, bone, vein, sc = 0.28) {
     d += `Q${fx(mx)} ${fx(my)} ${b[0]} ${b[1]}`;
   }
   d += `L${S[0]} ${S[1]}Z`;
-  let o = `<path d="${d}" fill="${fill}" stroke="#00000099" stroke-width="0.3" stroke-linejoin="round"/>`;
+  let o = `<path d="${d}" fill="${fill}" stroke="#00000099" stroke-width="0.3" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#c8b8ff" stroke-width="0.4" stroke-linejoin="round" opacity=".55"/>`;
   o += `<path d="${tips.map((t) => `M${Wr[0]} ${Wr[1]}L${t[0]} ${t[1]}`).join("")}" stroke="${bone}" stroke-width="0.7" stroke-linecap="round" fill="none"/>`;
   o += `<path d="${tips.map((t) => `M${fx(Wr[0] + (t[0] - Wr[0]) * 0.3)} ${fx(Wr[1] + (t[1] - Wr[1]) * 0.3)}L${fx(S[0] + (t[0] - S[0]) * 0.55)} ${fx(S[1] + (t[1] - S[1]) * 0.55)}`).join("")}" stroke="${vein}" stroke-width="0.3" fill="none" opacity=".6"/>`;
   o += `<path d="M${S[0]} ${S[1]}L${Wr[0]} ${Wr[1]}" stroke="${bone}" stroke-width="1.7" stroke-linecap="round"/>` + C(Wr[0], Wr[1], 1.3, bone);
@@ -649,14 +668,14 @@ SCENES["nazgul-bird"] = () => {
   const u = ids("nazgul-bird");
   let s = defs(
     lin(u("sky"), [[0, "#0e1022"], [0.4, "#2a3050"], [0.7, "#5a3a4a"], [1, "#c05a30"]]),
-    lin(u("wm"), [[0, "#2a2438"], [0.6, "#3a2634"], [1, "#6a2e26"]]),
-    lin(u("wf"), [[0, "#14101c"], [1, "#3a1e22"]]),
-    lin(u("sk"), [[0, "#383248"], [0.5, "#241c2c"], [1, "#4a2428"]]),
+    lin(u("wm"), [[0, "#5a4a72"], [0.6, "#3e2a44"], [1, "#7a3a2a"]]),
+    lin(u("wf"), [[0, "#2a2238"], [1, "#4a2a30"]]),
+    lin(u("sk"), [[0, "#5a4e70"], [0.5, "#2c2236"], [1, "#4a2428"]]),
     rad(u("fire"), [[0, "#ffd08a", 0.9], [0.35, "#ff7a2a", 0.5], [1, "#ff5a1a", 0]]),
-    rad(u("fl"), [[0, "#e8f0ff", 0.9], [0.4, "#9ab0ff", 0.3], [1, "#9ab0ff", 0]])
+    rad(u("fl"), [[0, "#e8f0ff", 0.9], [0.4, "#a8b8ff", 0.4], [1, "#9ab0ff", 0]])
   );
   s += `<rect width="100" height="110" fill="url(#${u("sky")})"/>`;
-  s += E(78, 14, 40, 26, `url(#${u("fl")})`);
+  s += E(66, 34, 56, 34, `url(#${u("fl")})`) + E(78, 14, 40, 26, `url(#${u("fl")})`);
   s += clouds(3, 18, 6, "#1a1c34", 0.7, 1.6) + clouds(5, 32, 6, "#3a3a5a", 0.6, 1.6) + clouds(6, 48, 6, "#6a3a40", 0.5, 1.5);
   s += E(50, 80, 70, 30, `url(#${u("fire")})`);
   s += bolt(88, 2, 3, 30) + bolt(8, 40, 5, 26, "#cfd8ff");
@@ -676,8 +695,8 @@ SCENES["nazgul-bird"] = () => {
   s += ribbon(tail, 7, 1.2, `url(#${u("sk")})`, "#00000088", 0.3) + P(`M92 50.6L97 47L96 53.4Z`, "#2a2030", 'stroke="#00000088" stroke-width=".3"');
   s += ribbon(bez([62, 48], [66, 54], [62, 58], [64, 64], 8), 4.5, 1.4, `url(#${u("sk")})`, "#00000088", 0.3) + `<path d="M64 64l-3 3M64 64l0.4 4M64 64l3 2" stroke="#c8b8a0" stroke-width="0.6" stroke-linecap="round"/>`;
   // torso
-  s += PS(`M43 38C48 32 60 33 68 40C73 45 70 51 62 53C54 55 45 50 43 38Z`, `url(#${u("sk")})`, "#000", 0.4);
-  s += `<path d="M44 37C49 32 60 33 68 40" stroke="#9ab0ff" stroke-width="0.6" fill="none" opacity=".7"/><path d="M45 44C48 50 56 55 64 52" stroke="#ff8a3a" stroke-width="0.7" fill="none" opacity=".8"/>`;
+  s += PS(`M45 39C49 34 59 35 66 41C70 45 67 50 61 51.4C54 53 47 49 45 39Z`, `url(#${u("sk")})`, "#000", 0.4);
+  s += `<path d="M45.6 37.6C50 34 59 35 66 41" stroke="#cfd8ff" stroke-width="0.9" fill="none" opacity=".9"/><path d="M45 44C48 50 56 55 64 52" stroke="#ff8a3a" stroke-width="0.7" fill="none" opacity=".8"/>`;
   s += `<path d="M48 36C52 40 52 46 49 50M55 36C58 40 58 46 56 52" stroke="#000" stroke-width="0.4" opacity=".4" fill="none"/>`;
   // forelimb
   s += ribbon(bez([47, 44], [44, 50], [46, 56], [42, 60], 8), 3.6, 1.2, `url(#${u("sk")})`, "#00000088", 0.3) + `<path d="M42 60l-3.4 1.4M42 60l-1.2 3.4M42 60l2 3" stroke="#c8b8a0" stroke-width="0.5" stroke-linecap="round"/>`;
@@ -689,21 +708,22 @@ SCENES["nazgul-bird"] = () => {
   // head: skull, beak, open jaw with teeth, horns
   s += PS(`M35 26.6C31 24.4 24 26.6 17 33L13.4 36.4L19 37L20 38.6L27 36.4L31.6 37C35.6 37 37 31.6 35 26.6Z`, `url(#${u("sk")})`, "#000", 0.4);
   s += PS(`M19 37.4L13.6 40.4L23 41.4L27 37Z`, "#1a1218", "#000", 0.3) + `<path d="M15 38.4l0.8 1.4M17.4 38.6l0.8 1.6M20 38.6l0.6 1.8M22.6 38.4l0.4 1.6" stroke="#e8e0d0" stroke-width="0.5" stroke-linecap="round"/><path d="M15.2 37l0.6 -1.2M17.8 36.4l0.5 -1.2M20.4 36l0.4 -1" stroke="#e8e0d0" stroke-width="0.45"/>`;
-  s += PS(`M34 26.6C37 22 41 20.4 44 20.6C41 22 38.4 24 37 27.4Z`, "#2a2030", "#000", 0.3) + PS(`M32 25.4C33 21.6 35.6 19.4 38 18.6C36.4 20.6 35.6 22.8 35.4 25.6Z`, "#2a2030", "#000", 0.3);
+  s += PS(`M33.4 26C34 23 36.4 20.8 39 20.4C37.4 22.2 36.4 24 36 26.6Z`, "#2a2030", "#000", 0.3);
   s += `<path d="M30 30q2 -1.6 4 0" stroke="#000" stroke-width="0.7" fill="none"/>` + C(31.6, 30.4, 0.9, "#d8ff9a") + C(31.6, 30.4, 2.2, "#d8ff9a", 'opacity=".2"') + `<path d="M17 34L31 31.4" stroke="#9ab0ff" stroke-width="0.45" opacity=".7"/>`;
   s += `<path d="M18 36C21 36.6 24 36.4 27 35.4" stroke="#000" stroke-width="0.35" opacity=".5" fill="none"/>`;
   // near wing
   s += wing([54, 38], [68, 12], [[94, 22], [95, 38], [86, 50], [74, 55]], [66, 46], `url(#${u("wm")})`, "#2c2434", "#9a6a7a", 0.3);
   s += ``;
   s += glow(u("wl"), 82, 40, 16, "#ff7a2a", 0.25);
-  // the Nazgul: black robes streaming back, crown, raised sword
-  s += `<path d="M47 33C52 36 58 36 66 31C62 38 58 42 54 44C60 44 66 41 70 37C64 46 56 48 48 44Z" fill="#0a080e" stroke="#000" stroke-width=".3"/>`;
-  s += PS(`M42 30C41 34 41 40 45 44L52 44C51 38 50 33 47 30Z`, "#0e0c14", "#000", 0.3);
-  s += `<path d="M43 31C42 35 42.4 40 45 43" stroke="#9ab0ff" stroke-width="0.4" fill="none" opacity=".7"/><path d="M47 32C49 36 50 40 51 43M45 36C46 39 47 41 48 43" stroke="#2a2a3a" stroke-width="0.3" fill="none"/>`;
-  s += PS(`M41.4 26C41.4 22.4 45.4 21.4 47.4 24.4C48.4 26 48 29 47 30.6L42 30.6Z`, "#0a080e", "#000", 0.3) + P(`M43 27.8C44.6 27.2 46 27.6 46.8 28.4C45.8 29.4 44 29.6 43 28.8Z`, "#7ac8ff", 'opacity=".9"') + C(44.4, 28.4, 1.6, "#7ac8ff", 'opacity=".25"');
-  s += P(`M41.6 24.6L40.6 20.6L42.6 23L43.4 19.4L44.6 22.6L46.4 19.6L46.4 23.2L48.2 21.4L47.8 24.6Z`, "#1a1620", 'stroke="#000" stroke-width=".25"') + `<path d="M40.6 20.6L42.6 23L43.4 19.4L44.6 22.6L46.4 19.6" stroke="#9ab0ff" stroke-width="0.25" fill="none" opacity=".8"/>`;
-  s += `<path d="M44 33L41 28L38 24" stroke="#0e0c14" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M38.4 25.4L33.4 11.6" stroke="#eef2f8" stroke-width="1" stroke-linecap="round"/><path d="M38.8 24.6L34 12" stroke="#7a88a8" stroke-width="0.3"/><path d="M36.4 25.6l4 -1.6" stroke="#6a5a4a" stroke-width="0.9"/>`;
-  s += glow(u("sw"), 33.8, 12, 8, "#cfe0ff", 0.4);
+  s += `<g transform="translate(13 5)">`;
+  // the Nazgul: one clean dark silhouette (cloak, hood, crown) and a raised sword clear of the beast's head
+  s += `<path d="M46 32C53 35 60 34 69 29C65 37 60 42 55 45C61 45 66 43 71 40C65 49 56 50 49 46Z" fill="#0c0a12" stroke="#000" stroke-width=".3"/><path d="M50 36C55 38 61 37 66 34M52 41C57 43 62 42 67 39" stroke="#3a3a52" stroke-width=".35" fill="none"/><path d="M46 32C53 35 60 34 69 29" stroke="#9ab0ff" stroke-width=".4" fill="none" opacity=".7"/>`;
+  s += PS(`M42 31C41 35 42 40 46 44L52 44C51 38 50 34 48 31Z`, "#100e18", "#000", 0.3) + `<path d="M42.4 32C41.6 36 42.4 40 45 43" stroke="#9ab0ff" stroke-width="0.4" fill="none" opacity=".7"/>`;
+  s += PS(`M41.4 27C41.4 23.4 45.4 22.4 47.4 25.4C48.4 27 48 30 47.4 31.4L42 31.4Z`, "#0a080e", "#000", 0.3) + P(`M43 28.8C44.6 28.2 46 28.6 46.8 29.4C45.8 30.4 44 30.6 43 29.8Z`, "#7ac8ff") + C(44.6, 29.4, 1.7, "#7ac8ff", 'opacity=".25"');
+  s += P(`M41.8 25.4L41 21.6L42.8 23.8L43.6 20.4L44.8 23.4L46.4 20.6L46.4 24L48 22.4L47.8 25.4Z`, "#1c1824", 'stroke="#000" stroke-width=".25"') + `<path d="M41 21.6L42.8 23.8L43.6 20.4L44.8 23.4L46.4 20.6" stroke="#9ab0ff" stroke-width="0.3" fill="none" opacity=".8"/>`;
+  s += `<path d="M44 34L40.6 30L38.6 27.4" stroke="#100e18" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M38.6 28L35.6 8" stroke="#eef2f8" stroke-width="1.1" stroke-linecap="round"/><path d="M39 27.6L36 9" stroke="#7a88a8" stroke-width=".3"/><path d="M36.6 27.6l4.2 -1.4" stroke="#6a5a4a" stroke-width=".9"/>`;
+  s += glow(u("sw"), 36, 12, 8, "#cfe0ff", 0.4);
+  s += `</g>`;
   s += `</g>`;
   // foreground: broken standards and spears against the fire
   s += `<path d="M7 112L9 62M92 112L90 56M16 112L22 74M84 112L78 70" stroke="#0a0508" stroke-width="1.2" stroke-linecap="round"/>` + P(`M9 62C14 61 17 66 22 65C19 68 17 70 15 74C12 71 10 69 9 70Z`, "#0a0508") + P(`M90 56C85 55 82 60 77 59C80 62 82 64 84 68C87 65 89 63 90 64Z`, "#0a0508") + `<path d="M9 62C14 61 17 66 22 65" stroke="#ff8a3a" stroke-width="0.4" fill="none" opacity=".6"/>`;
@@ -898,6 +918,7 @@ function grunt(x, y, h, o = {}) {
   g += `<path d="M-10 ${-23 + hy * 0.3}C-11 ${-28 + hy * 0.4} -8.6 ${-32 + hy} -4 ${-35 + hy}" stroke="${rim}" stroke-width="0.6" fill="none" opacity=".9"/>`;
   // head
   const hx = up ? 3 : 5, hyy = up ? -36 : -34;
+  g += `<path d="M-4 ${-30 + hy}C-3 ${-34 + hy} 0 ${-36 + hy} ${hx - 2} ${hyy + 1}L${hx + 6} ${hyy + 2}C${hx + 6} ${-31 + hy} 5 ${-29 + hy} 4 ${-28 + hy}Z" fill="${skin}" stroke="#000" stroke-width=".3"/><path d="M${hx + 1} ${hyy + 2}C${hx + 5} ${-33 + hy} 4 ${-30 + hy} 3 ${-28 + hy}" stroke="#000" stroke-width=".4" opacity=".3" fill="none"/>`;
   g += `<g transform="translate(${hx} ${hyy + 3}) scale(.8) translate(0 -3)">` + PS(`M-4 2C-5 -3 -1 -7 4 -6C8 -5 10 -2 9 1C10 3 9 5 6 5.4L3 8C0 8 -3 6 -4 2Z`, skin, "#000", 0.35)
     + P(`M-1 -1C2 -2 6 -1.6 8.6 0C6 0.6 2 0.4 -1 2Z`, "#000", 'opacity=".5"') + C(5.4, 0.4, 0.9, "#ffd84a") + C(5.4, 0.4, 2.4, "#ffa820", 'opacity=".25"')
     + P(`M3.4 4.8C5 6 7.4 6.4 9 5L8 8.4L4.6 8Z`, "#1a0e0c") + `<path d="M4.4 5.2l0.4 2.2M6.4 5.6l0.2 2.2M8 5.2l-0.2 2" stroke="#e8e0c8" stroke-width="0.6"/><path d="M3.2 4.6L2.6 1.6M8.6 4.4L9.8 2" stroke="#e8e0c8" stroke-width="0.8" stroke-linecap="round"/>`
@@ -966,6 +987,50 @@ SCENES["orcs"] = () => {
   return finish(s, { vig: 0.75 });
 };
 
+
+// The focal Uruk-hai: a heavy armoured brute seen from the front, feet at (x, y), `sc` scales a 64-unit-tall figure.
+function urukHero(x, y, sc, o = {}) {
+  const { rim = "#ff9a50", skin = "#585a4a" } = o;
+  const sd = mix(skin, "#000000", 0.45), IR = "#555a68", IRD = "#2a2d38";
+  let g = "";
+  // shield arm (screen left) and shield, behind the body
+  g += `<g transform="translate(-24 -36)">${C(0, 0, 13, "#14141a", 'stroke="#000" stroke-width=".6"')}${C(0, 0, 11.6, "none", 'stroke="#6a6e7c" stroke-width=".9"')}<g transform="translate(0 1.6)">${whiteHand(15)}</g>${C(0, 0, 2, "#6a6e7c", 'stroke="#000" stroke-width=".3"')}<path d="M-9 -8C-4 -12 4 -12 9 -8" stroke="${rim}" stroke-width=".6" fill="none" opacity=".7"/></g>`;
+  // legs: greaves, knee plates, boots
+  g += ribbon(bez([-6, -26], [-9, -18], [-8, -9], [-10, -1], 8), 12, 9, sd, "#000", 0.5) + ribbon(bez([6, -26], [9, -18], [8, -9], [11, -1], 8), 12, 9, skin, "#000", 0.5);
+  g += PS("M-14 0C-14 -4 -6 -4 -5 0Z", "#14141a", "#000", 0.4) + PS("M5 0C5 -4 14 -4 15 0Z", "#14141a", "#000", 0.4);
+  g += E(-8.6, -14, 4, 3.4, IR, 'stroke="#000" stroke-width=".4"') + E(8.6, -14, 4, 3.4, IR, 'stroke="#000" stroke-width=".4"') + `<path d="M-11 -15.6C-9 -17 -6.6 -16.6 -5.6 -15M6 -15.6C8 -17 10.4 -16.6 11.6 -15" stroke="#9aa0b4" stroke-width=".4" fill="none"/>`;
+  // leather tassets and belt
+  g += PS("M-11 -27L11 -27L12 -17L7 -19L4 -14L0 -19L-4 -14L-7 -19L-12 -17Z", "#1c1618", "#000", 0.4) + R(-11.6, -29, 23.2, 3, "#0e0a0c", 0.6) + C(0, -27.5, 1.6, "#9aa0b4", 'stroke="#000" stroke-width=".3"');
+  // torso and breastplate
+  g += PS("M-10 -27C-15 -34 -19 -42 -18 -48C-14 -52.6 -6 -53.6 0 -53.6C6 -53.6 14 -52.6 18 -48C19 -42 15 -34 10 -27Z", "#1a1c24", "#000", 0.5);
+  g += PS("M-11 -30C-14.6 -36 -16 -42 -15 -47C-10 -50 -5 -50.6 0 -50.6C5 -50.6 10 -50 15 -47C16 -42 14.6 -36 11 -30Z", IR, "#000", 0.5);
+  g += P("M0 -50.6C5 -50.6 10 -50 15 -47C16 -42 14.6 -36 11 -30L0 -30Z", "#000", 'opacity=".3"') + P("M-15 -47C-10 -50 -5 -50.6 0 -50.6C-6 -49 -11 -46 -14 -40C-15 -43 -15.4 -45 -15 -47Z", "#fff", 'opacity=".25"');
+  g += `<path d="M0 -50V-30M-12 -38C-6 -36 6 -36 12 -38M-13 -44C-6 -42 6 -42 13 -44" stroke="#000" stroke-width=".5" opacity=".5" fill="none"/><path d="M-14 -46C-10 -49 -5 -49.6 0 -49.6" stroke="${rim}" stroke-width=".5" fill="none" opacity=".6"/>`;
+  g += `<g transform="translate(0 -37)">${whiteHand(11)}</g>`;
+  for (const [rx, ry] of [[-9, -46], [9, -46], [-11, -33], [11, -33]]) g += C(rx, ry, 0.8, "#aab0c0", 'stroke="#000" stroke-width=".2"');
+  // neck, gorget, then the head
+  g += P("M-4.4 -54L-5 -58.6L5 -58.6L4.4 -54Z", sd) + P("M0 -54L4.4 -54L5 -58.6L0 -58.6Z", "#000", 'opacity=".3"') + PS("M-6.4 -53C-4 -55.6 4 -55.6 6.4 -53L5.4 -51.6C3 -53.4 -3 -53.4 -5.4 -51.6Z", IR, "#000", 0.35);
+  // pauldrons with spikes
+  for (const sg of [-1, 1]) {
+    g += PS(`M${sg * 12} -52C${sg * 16} -57 ${sg * 24} -54 ${sg * 24} -48C${sg * 23} -43 ${sg * 17} -43 ${sg * 14} -46Z`, IR, "#000", 0.5) + `<path d="M${sg * 13} -52.4C${sg * 17} -56 ${sg * 23} -54 ${sg * 23.6} -49" stroke="#d8dde8" stroke-width=".6" fill="none" opacity=".85"/><path d="M${sg * 14} -52.6L${sg * 16.4} -59L${sg * 18} -53.4ZM${sg * 19} -53.6L${sg * 22.4} -59.4L${sg * 22.6} -52.4ZM${sg * 23.4} -51.2L${sg * 28.4} -54.4L${sg * 24.6} -47.6Z" fill="#aab0c0" stroke="#000" stroke-width=".3"/>`;
+  }
+  // head: face, helm with nasal guard and cheek plates, tusks, glowing eyes
+  g += PS("M-6.4 -64C-6.8 -59.6 -4.8 -56 0 -55C4.8 -56 6.8 -59.6 6.4 -64Z", skin, "#000", 0.45);
+  g += P("M0 -55C4.8 -56 6.8 -59.6 6.4 -64L3 -64C3.4 -60 2.4 -57 0 -55Z", "#000", 'opacity=".3"');
+  g += P("M-7 -63.6L-11 -66.6L-7.4 -61Z", skin, 'stroke="#000" stroke-width=".35"') + P("M7 -63.6L11 -66.6L7.4 -61Z", skin, 'stroke="#000" stroke-width=".35"');
+  g += PS("M-7.6 -63C-8.6 -71 -3 -74 0.4 -74C4 -74 9 -71 7.8 -63L5.8 -62.6L5.4 -65.6L-5.4 -65.6L-5.8 -62.6Z", "#22242e", "#000", 0.5);
+  g += P("M-7 -66C-6.6 -71 -3 -73.2 0.4 -73.2C-3 -72 -5.6 -69.6 -6.6 -65.6Z", "#9aa0b4", 'opacity=".7"') + `<g transform="translate(0 -69.4)">${whiteHand(4.4)}</g>`;
+  g += P("M-0.9 -65.6H0.9L1.1 -59.4H-1.1Z", "#555a68", 'stroke="#000" stroke-width=".25"') + PS("M-7 -62.6L-5.4 -57.4L-3.6 -58.6L-4.4 -62.6Z", "#3a3d4a", "#000", 0.3) + PS("M7 -62.6L5.4 -57.4L3.6 -58.6L4.4 -62.6Z", "#3a3d4a", "#000", 0.3);
+  g += `<path d="M-5.2 -63.2L-1.6 -62.4M5.2 -63.2L1.6 -62.4" stroke="#000" stroke-width="1.4" stroke-linecap="round"/>` + C(-3.2, -62.8, 0.9, "#ffd84a") + C(3.2, -62.8, 0.9, "#ffd84a") + C(-3.2, -62.8, 2.6, "#ff9a20", 'opacity=".28"') + C(3.2, -62.8, 2.6, "#ff9a20", 'opacity=".28"');
+  g += P("M-1.2 -61.4L0 -59.4L1.2 -61.4Z", "#000", 'opacity=".45"') + P("M-3.6 -58.2C-1.4 -57 1.4 -57 3.6 -58.2L2.6 -56.4C0.8 -55.6 -0.8 -55.6 -2.6 -56.4Z", "#150a0a") + `<path d="M-2.6 -57.8l0.4 1.4M-0.8 -57.4l0.2 1.6M0.8 -57.4l-0.2 1.6M2.6 -57.8l-0.4 1.4" stroke="#e8e0c8" stroke-width=".55" stroke-linecap="round"/><path d="M-3.6 -57.6L-4.2 -61.2M3.6 -57.6L4.2 -61.2" stroke="#e8e0c8" stroke-width="1" stroke-linecap="round"/>`;
+  g += `<path d="M-5 -60C-4 -58.6 -3 -58 -2 -57.6M3.4 -61.4l1 1.6" stroke="#000" stroke-width=".35" opacity=".5" fill="none"/>`;
+  // sword arm raised from the right shoulder, heavy blade
+  g += ribbon(bez([20, -49], [30, -52], [30, -60], [24, -66], 8), 9, 6.4, skin, "#000", 0.5) + PS("M17 -56C22 -62 30 -62 31 -54C28 -52 22 -52 18 -50Z", IR, "#000", 0.4);
+  g += C(24, -66, 3.6, skin, 'stroke="#000" stroke-width=".4"') + `<path d="M22 -67L31.4 -95L34 -96L26 -65Z" fill="#eef2f8" stroke="#000" stroke-width=".3"/><path d="M25.2 -66L34.6 -96" stroke="#7a88a0" stroke-width="1.2"/><path d="M19 -67.6L29 -62.6" stroke="#6a5a4a" stroke-width="2.6" stroke-linecap="round"/><path d="M23 -68L32 -96" stroke="${rim}" stroke-width=".5" opacity=".7"/>`;
+  g += `<path d="M18.4 -43C20 -42 22 -42 23.6 -43" stroke="#000" stroke-width="0.4" opacity=".4" fill="none"/>`;
+  return `<g transform="translate(${fx(x)} ${fx(y)}) scale(${sc})">${g}</g>`;
+}
+
 // the White Hand of Isengard
 const whiteHand = (sz = 5, col = "#f2f2ee") => `<g fill="${col}" stroke="${col}" stroke-linecap="round" stroke-width="${sz * 0.1}"><path d="M${-sz * 0.3} ${sz * 0.5}L${-sz * 0.34} 0L${sz * 0.34} 0L${sz * 0.3} ${sz * 0.5}Z" stroke="none"/><path d="M${-sz * 0.26} 0V${-sz * 0.5}M${-sz * 0.09} 0V${-sz * 0.62}M${sz * 0.09} 0V${-sz * 0.6}M${sz * 0.26} 0V${-sz * 0.46}M${-sz * 0.3} ${sz * 0.1}L${-sz * 0.52} ${-sz * 0.14}" fill="none"/></g>`;
 
@@ -1009,7 +1074,7 @@ SCENES["uruk-hai"] = () => {
   for (const [bx, by] of [[16, 82], [58, 80]]) s += `<path d="M${bx} ${by + 4}V${by - 22}" stroke="#0c0c0e" stroke-width=".7"/>` + pennant(bx, by - 22, 9, 11, "#0c0c10", "#000", -1, `<g transform="translate(-4.5 5.5)">${whiteHand(6)}</g>`);
   rank(9, 88, 0.42, 6, 104, 0.9, 78);
   rank(5, 99, 0.62, 12, 108, 0.8, 88);
-  s += grunt(28, 113, 54, { dir: -1, kind: "uruk", skin: "#4a4a40", cloth: "#16161c", armor: "#4e5262", weapon: "sword", hand: true, rim: "#ffa050" });
+  s += glow(u("hg"), 44, 78, 30, "#ff9a50", 0.22) + urukHero(42, 114, 0.84);
   s += sparks(4, 24, 0, 30, 100, 100, "#ffb060", 0.3) + embers(5, 24, "#ff9a50", 20, 100);
   return finish(s, { vig: 0.8 });
 };
@@ -1031,22 +1096,24 @@ SCENES["minas-tirith"] = () => {
   s += E(8, 10, 60, 50, `url(#${u("sun")})`) + rays(8, 10, 12, "#fffbe0", 0.09, 150, 0.3);
   s += `<g transform="translate(55 94) scale(.9) translate(-55 -94)">`;
   // Mindolluin behind
-  s += P(`M0 96L0 40L10 34L18 38L26 24L36 18L44 8L50 16L58 6L66 20L74 14L84 26L92 22L100 34L100 96L0 96Z`, `url(#${u("mt")})`);
+  s += P(`M-14 98L-14 40L0 40L10 34L18 38L26 24L36 18L44 8L50 16L58 6L66 20L74 14L84 26L92 22L100 34L114 34L114 98Z`, `url(#${u("mt")})`);
   s += P("M44 8L50 16L46 22L42 18ZM58 6L66 20L60 24L55 14ZM36 18L40 26L33 28ZM74 14L84 26L78 28L72 20Z", "#f4f6ff", 'opacity=".85"');
-  s += P("M44 8L58 6L66 20L74 14L84 26L100 34V96H70L58 40L50 16Z", "#000", 'opacity=".2"') + `<path d="M26 24L36 18L44 8L50 16M58 6L66 20L74 14L84 26" stroke="#fff6dc" stroke-width=".6" fill="none" opacity=".7"/>`;
+  s += P("M44 8L58 6L66 20L74 14L84 26L100 34V98H70L58 40L50 16Z", "#000", 'opacity=".2"') + `<path d="M26 24L36 18L44 8L50 16M58 6L66 20L74 14L84 26" stroke="#fff6dc" stroke-width=".6" fill="none" opacity=".7"/>`;
   s += puff(4, 14, 40, 36, "#fff6e8", "#c8bcd0", 0.7) + puff(6, 88, 34, 30, "#fff6e8", "#c8bcd0", 0.7);
   s += mist(u("m0"), 56, 22, "#f6e8d4", 0.5);
-  // the spur and the seven tiers
-  s += P("M14 100L40 66L50 32L58 32L64 66L92 100Z", "#5a5668") + P("M14 100L40 66L50 32L52 32L42 68L22 100Z", "#8a8aa8", 'opacity=".4"');
-  const cx = 55;
-  s += `<g transform="translate(0 6)">${P(`M${cx - 3.4} 40V6.4L${cx - 1} 5L${cx} 1.8L${cx + 1} 5L${cx + 3.4} 6.4V40Z`, `url(#${u("wall")})`, 'stroke="#6a7090" stroke-width=".25"')}${P(`M${cx} 4V40H${cx + 3.4}V6.4L${cx + 1} 5Z`, "#4a5278", 'opacity=".3"')}<path d="M${cx} 1.8V-3" stroke="#d8d0b8" stroke-width=".5"/>${R(cx - 0.4, 10, 0.8, 2.4, "#3a4468")}${R(cx - 0.4, 15, 0.8, 2.4, "#3a4468")}${R(cx - 0.4, 20, 0.8, 2.4, "#3a4468")}</g>`;
+  // the seven tiers, painted from the top down so that each wall hides the feet of the tier above it
+  const cx = 52;
   const roofs = ["#5a78b0", "#6a84b8", "#7a8aa8"];
   const rr = rng(2);
+  s += defs(lin(u("sh"), [[0, "#2a3058", 0.5], [1, "#2a3058", 0]]));
+  // the white tower of Ecthelion with its silver pennant
+  s += `<g>${P(`M${cx - 3.4} 40V9L${cx - 2} 7.6L${cx - 0.8} 4L${cx} 1.6L${cx + 0.8} 4L${cx + 2} 7.6L${cx + 3.4} 9V40Z`, `url(#${u("wall")})`, 'stroke="#6a7090" stroke-width=".25"')}${P(`M${cx + 0.2} 3V40H${cx + 3.4}V9L${cx + 2} 7.6L${cx + 0.8} 4Z`, "#4a5278", 'opacity=".32"')}${R(cx - 3.9, 8.6, 7.8, 1.3, "#e8e2d4", 0, 'stroke="#6a7090" stroke-width=".2"')}${R(cx - 0.45, 12, 0.9, 3, "#3a4468")}${R(cx - 0.45, 18, 0.9, 3, "#3a4468")}${R(cx - 0.45, 24, 0.9, 3, "#3a4468")}${R(cx - 0.45, 30, 0.9, 3, "#3a4468")}<path d="M${cx} 1.6V-3.6" stroke="#d8d0b8" stroke-width=".4"/></g>`;
+  s += pennant(cx, -3.4, 10, 3.4, "#f4f0e4", "#9aa0b8", 1) + glow(u("tg"), cx, 6, 9, "#fff6c8", 0.4);
+  const wallD = (ex, yt, w, h) => `M${fx(ex - w)} ${fx(yt + 2)}Q${fx(ex)} ${fx(yt - 3)} ${fx(ex + w)} ${fx(yt + 2)}Q${fx(ex + w + 1.6)} ${fx(yt + h * 0.7)} ${fx(ex + w - 3)} ${fx(yt + h + 1)}Q${fx(ex)} ${fx(yt + h + 4.4)} ${fx(ex - w + 3)} ${fx(yt + h + 1)}Q${fx(ex - w - 1.6)} ${fx(yt + h * 0.7)} ${fx(ex - w)} ${fx(yt + 2)}Z`;
   for (let t = 6; t >= 0; t--) {
-    const yt = 90 - t * 10.4, w = 47 - t * 5.8, h = 7.4, ex = cx - t * 0.6;
-    // houses and towers rising behind the wall
+    const yt = 88 - t * 10.6, w = 46 - t * 5.6, h = 7, ex = cx - t * 0.5;
     let hs = "";
-    const n = 11 - t;
+    const n = 9 - Math.floor(t * 0.7);
     for (let i = 0; i < n; i++) {
       const hx = ex - w + 3 + ((i + rr() * 0.6) / n) * (2 * w - 7), hh = 3.4 + rr() * 4.6 + (i % 4 === 0 ? 3 : 0), hw = 2.6 + rr() * 2.8;
       hs += R(hx, yt - hh, hw, hh + 2, i % 2 ? "#f8f2e4" : "#e8e2d4") + R(hx + hw * 0.6, yt - hh, hw * 0.4, hh + 2, "#8a92ac", 0, 'opacity=".5"');
@@ -1054,18 +1121,38 @@ SCENES["minas-tirith"] = () => {
       if (i % 2) hs += R(hx + hw * 0.3, yt - hh * 0.6, 0.5, 1, "#3a4468");
     }
     s += hs;
-    const arc = `M${fx(ex - w)} ${fx(yt + 2)}Q${fx(ex)} ${fx(yt - 3)} ${fx(ex + w)} ${fx(yt + 2)}Q${fx(ex + w + 1.6)} ${fx(yt + h * 0.7)} ${fx(ex + w - 3)} ${fx(yt + h + 1)}Q${fx(ex)} ${fx(yt + h + 4.4)} ${fx(ex - w + 3)} ${fx(yt + h + 1)}Q${fx(ex - w - 1.6)} ${fx(yt + h * 0.7)} ${fx(ex - w)} ${fx(yt + 2)}Z`;
-    s += P(arc, `url(#${u("wall")})`, 'stroke="#6a7090" stroke-width=".25"');
-    s += P(`M${fx(ex)} ${fx(yt - 2.5)}Q${fx(ex + w * 0.5)} ${fx(yt - 2)} ${fx(ex + w)} ${fx(yt + 2)}Q${fx(ex + w + 1.6)} ${fx(yt + h * 0.7)} ${fx(ex + w - 3)} ${fx(yt + h + 1)}Q${fx(ex + w * 0.4)} ${fx(yt + h + 3.6)} ${fx(ex)} ${fx(yt + h + 4.4)}Z`, "#4a5278", 'opacity=".3"');
-    s += `<path d="M${fx(ex - w)} ${fx(yt + 2.2)}Q${fx(ex)} ${fx(yt - 2.8)} ${fx(ex + w)} ${fx(yt + 2.2)}" stroke="#fff" stroke-width=".5" fill="none" opacity=".85"/>`;
+    // the wall above casts a shadow over this tier's houses
+    if (t < 6) {
+      const y1 = 88 - (t + 1) * 10.6, w1 = 46 - (t + 1) * 5.6, e1 = cx - (t + 1) * 0.5;
+      s += `<path d="M${fx(e1 - w1 + 3)} ${fx(y1 + h + 1)}Q${fx(e1)} ${fx(y1 + h + 4.4)} ${fx(e1 + w1 - 3)} ${fx(y1 + h + 1)}L${fx(e1 + w1 - 3)} ${fx(y1 + h + 6.4)}Q${fx(e1)} ${fx(y1 + h + 9.8)} ${fx(e1 - w1 + 3)} ${fx(y1 + h + 6.4)}Z" fill="url(#${u("sh")})"/>`;
+    }
+    s += P(wallD(ex, yt, w, h), `url(#${u("wall")})`, 'stroke="#6a7090" stroke-width=".25"');
+    s += P(`M${fx(ex + 2)} ${fx(yt - 2.6)}Q${fx(ex + w * 0.5)} ${fx(yt - 2)} ${fx(ex + w)} ${fx(yt + 2)}Q${fx(ex + w + 1.6)} ${fx(yt + h * 0.7)} ${fx(ex + w - 3)} ${fx(yt + h + 1)}Q${fx(ex + w * 0.4)} ${fx(yt + h + 3.6)} ${fx(ex + 2)} ${fx(yt + h + 4.4)}Z`, "#4a5278", 'opacity=".3"');
+    s += `<path d="M${fx(ex - w)} ${fx(yt + 2.2)}Q${fx(ex)} ${fx(yt - 2.8)} ${fx(ex + w)} ${fx(yt + 2.2)}" stroke="#fff" stroke-width=".5" fill="none" opacity=".85"/><path d="M${fx(ex - w + 3)} ${fx(yt + h + 1)}Q${fx(ex)} ${fx(yt + h + 4.4)} ${fx(ex + w - 3)} ${fx(yt + h + 1)}" stroke="#2a3058" stroke-width=".7" fill="none" opacity=".5"/>`;
     s += blocks(ex - w + 3, yt + 2.4, 2 * w - 6, h - 1, 4.2, 2.1, "#5a6488", 0.16, t + 5);
-    const gx = ex + 3 - t * 0.7;
-    s += P(`M${fx(gx - 2.2)} ${fx(yt + h + 2.6)}V${fx(yt + 4.6)}Q${fx(gx)} ${fx(yt + 2)} ${fx(gx + 2.2)} ${fx(yt + 4.6)}V${fx(yt + h + 2.6)}Z`, "#2a2a44") + P(`M${fx(gx - 2.2)} ${fx(yt + h + 2.6)}V${fx(yt + 4.6)}Q${fx(gx)} ${fx(yt + 2)} ${fx(gx + 2.2)} ${fx(yt + 4.6)}`, "none", 'stroke="#fff" stroke-width=".3" opacity=".5"');
+    const gx = ex - 6 - t * 0.5;
+    s += P(`M${fx(gx - 2.2)} ${fx(yt + h + 2.6)}V${fx(yt + 4.6)}Q${fx(gx)} ${fx(yt + 2)} ${fx(gx + 2.2)} ${fx(yt + 4.6)}V${fx(yt + h + 2.6)}Z`, "#2a2a44");
+    // round bastions at both ends, with blue conical roofs
+    for (const sg of [-1, 1]) {
+      const bx = ex + sg * (w - 1.2), by = yt + 1;
+      s += R(bx - 2, by - 1, 4, h + 3.4, "#f0e8d8", 0.4, 'stroke="#6a7090" stroke-width=".2"') + R(bx + (sg > 0 ? 0 : -2), by - 1, 2, h + 3.4, "#8a92ac", 0.4, 'opacity=".4"') + P(`M${fx(bx - 2.5)} ${fx(by - 1)}L${fx(bx)} ${fx(by - 5)}L${fx(bx + 2.5)} ${fx(by - 1)}Z`, "#5a78b0", 'stroke="#2a3a70" stroke-width=".2"');
+    }
   }
-  // the keel of rock splitting the city, and the tower of Ecthelion
-  s += glow(u("tg"), cx, 5, 8, "#fff6c8", 0.5);
-  // banners of the city on towers
-  for (const [bx, by] of [[cx - 22, 46], [cx + 18, 54], [cx - 12, 64], [cx + 8, 36]]) s += `<path d="M${bx} ${by}V${by - 7}" stroke="#4a4a60" stroke-width=".35"/>` + pennant(bx, by - 7, 5, 2.6, "#1a1c2a", "#000", 1, "") + `<g transform="translate(${bx + 2} ${by - 5.7}) scale(.2)">${tree(5)}</g>`;
+  // the rock keel: a pale grey-brown ridge that the tiers sit on and that cuts each wall (seen from above, like a ship's bow)
+  s += defs(lin(u("rk"), [[0, "#d8c8b0"], [0.5, "#a89888"], [1, "#6a5c5a"]], 0, 0, 1, 0));
+  s += P(`M${cx - 0.4} 18L${cx - 12} 96L${cx + 10} 96Z`, "#b8a894", 'opacity=".85"') + P(`M${cx + 0.4} 18L${cx + 10} 96L${cx + 1} 96Z`, "#4a3e44", 'opacity=".35"');
+  for (let t = 6; t >= 0; t--) {
+    const yt = 88 - t * 10.6, ex = cx - t * 0.5, hw = 2.2 + (6 - t) * 1.5, top = yt - 1.5, bot = yt + 10.5;
+    s += P(`M${fx(ex - hw * 0.5)} ${fx(top)}L${fx(ex - hw)} ${fx(bot - 2)}L${fx(ex - hw * 0.3)} ${fx(bot)}L${fx(ex + hw * 0.7)} ${fx(bot - 1)}L${fx(ex + hw * 0.9)} ${fx(bot - 3)}L${fx(ex + hw * 0.4)} ${fx(top)}Z`, `url(#${u("rk")})`, 'stroke="#4a3e3c" stroke-width=".25"');
+    s += P(`M${fx(ex + hw * 0.1)} ${fx(top)}L${fx(ex + hw * 0.4)} ${fx(top)}L${fx(ex + hw * 0.9)} ${fx(bot - 3)}L${fx(ex + hw * 0.7)} ${fx(bot - 1)}L${fx(ex + hw * 0.1)} ${fx(bot - 2)}Z`, "#3a2e34", 'opacity=".45"');
+    s += `<path d="M${fx(ex - hw * 0.5)} ${fx(top)}L${fx(ex - hw)} ${fx(bot - 2)}" stroke="#fff6e4" stroke-width=".5" opacity=".7"/>` + E(ex - hw * 0.2, bot - 0.6, hw * 0.7, 0.7, "#7a9a58", 'opacity=".8"') + E(ex + hw * 0.3, top + 2.4, hw * 0.4, 0.5, "#8aa860", 'opacity=".7"');
+  }
+  s += P(`M${cx - 1} 18L${cx - 2.6} 40L${cx - 4.6} 60L${cx - 7.6} 80L${cx - 13} 99L${cx + 12} 99L${cx + 6} 80L${cx + 3.6} 60L${cx + 1.8} 40L${cx + 0.8} 18Z`, "none");
+  s += P(`M${cx - 8} 91L${cx - 13} 99L${cx + 11} 99L${cx + 6} 91Q${cx - 1} 94 ${cx - 8} 91Z`, `url(#${u("rk")})`, 'stroke="#4a3e3c" stroke-width=".25"') + `<path d="M${cx - 8} 91L${cx - 13} 99" stroke="#fff6e4" stroke-width=".5" opacity=".7"/>` + E(cx - 5, 95.4, 2.4, 0.9, "#7a9a58", 'opacity=".8"') + E(cx + 4, 96, 2, 0.8, "#6a8a50", 'opacity=".8"');
+  // banners: the White Tree on black on the upper tiers, small pennants on bastions
+  s += standard(cx - 20.6, 20, 13, 14, "#14161e", tree(8, "#f4eed8"), { len: 15, amp: 1.4, ph: 0.6, trim: "#c8c8d0", edge: "#000", n: 4, dir: 1 });
+  s += standard(cx + 26.6, 40, 10, 11, "#14161e", tree(6.4, "#f4eed8"), { len: 17, amp: 1.2, ph: 2, trim: "#c8c8d0", edge: "#000", n: 4, dir: -1 });
+  for (const [bx, by] of [[cx - 21, 50], [cx + 20, 60], [cx - 14, 72]]) s += `<path d="M${bx} ${by}V${by - 8}" stroke="#4a4a60" stroke-width=".35"/>` + pennant(bx, by - 8, 5, 2.4, "#f4f0e4", "#9aa0b8", 1);
   s += `</g>`;
   // the plain below
   s += mist(u("m1"), 80, 12, "#f6e8d4", 0.5);
@@ -1184,7 +1271,8 @@ function stoneTroll(gid, x, y, h, o = {}) {
     g += PS("M-14 -78C-22 -84 -14 -96 -2 -94C8 -94 16 -88 10 -78C4 -72 -6 -72 -14 -78Z", "#6a7078", "#000", 0.5) + `<path d="M-10 -84l4 3l-1 5M2 -90l-3 5l4 3M6 -82l-4 2" stroke="#000" stroke-width="0.4" opacity=".5" fill="none"/><path d="M-12 -88C-8 -92 0 -93 6 -90" stroke="${rim}" stroke-width="0.8" fill="none" opacity=".8"/>`;
     g += ribbon(bez([10, -48], [20, -54], [18, -66], [8, -74], 8), 10, 8, T, "#000", 0.4) + C(8, -74, 3.8, T, 'stroke="#000" stroke-width=".3"');
   }
-  // head sunk between the shoulders, brow, eyes, jaw
+  // thick neck, then the head sunk between the shoulders
+  g += P("M-7 -54L-6 -49L8 -49L8.6 -54Z", mix(skin, "#000000", 0.2), 'stroke="#000" stroke-width=".3"');
   g += PS("M-8 -52C-9 -60 -3 -64 4 -62C10 -60 11 -54 9 -50L4 -47L-4 -47Z", T, "#000000aa", 0.45);
   g += P("M-9 -56C-5 -59 3 -59 10 -56C5 -57 -3 -56 -8 -53Z", "#14181c", 'opacity=".75"') + C(-1, -55, 0.9, "#ffcf4a") + C(5.4, -55, 0.9, "#ffcf4a") + C(-1, -55, 2.4, "#ff9a20", 'opacity=".3"') + C(5.4, -55, 2.4, "#ff9a20", 'opacity=".3"');
   g += P("M-4 -50C-1 -48 5 -48 8 -50L7 -47L-3 -47Z", "#120c0a") + `<path d="M-3 -50l-0.4 -2.4M8 -50l0.6 -2.6" stroke="#e8e0c8" stroke-width="1.1" stroke-linecap="round"/><path d="M-8 -52C-9 -58 -5 -63 1 -63" stroke="${rim}" stroke-width="0.7" fill="none" opacity=".9"/><path d="M9 -56L13 -58L10 -52Z" fill="${dk}"/>`;
@@ -1256,8 +1344,8 @@ function walker(x, y, h, o = {}) {
   g += `<path d="M${fx(bw * 0.2)} -16.6C${fx(bw * 0.9)} -13 ${fx(bw * 1.2)} -8 ${fx(bw * 0.8)} -1.6L${fx(-bw * 0.2)} -1.6C${fx(bw * 0.4)} -8 ${fx(bw * 0.4)} -13 ${fx(bw * 0.2)} -16.6Z" fill="#000" opacity=".28"/><path d="M${fx(-bw * 0.6)} -15C${fx(-bw * 1.4)} -11 ${fx(-bw * 2.4)} -8 ${fx(-bw * 3.4)} -5.4M${fx(-bw * 0.2)} -12C${fx(-bw * 1)} -8 ${fx(-bw * 1.6)} -5 ${fx(-bw * 2)} -3" stroke="#000" stroke-width="0.3" opacity=".35" fill="none"/>`;
   g += `<path d="M${fx(-bw * 0.4)} -16.4C${fx(-bw * 1.4)} -14.4 ${fx(-bw * 2.6)} -10.6 ${fx(-bw * 4)} -5.6" stroke="${rim}" stroke-width="0.4" fill="none" opacity=".8"/>`;
   // head and head-gear
-  const hy = -18.2, hr = who === "hobbit" ? 1.9 : 1.7;
-  g += C(0.9, hy, hr, sk);
+  const hy = -18.4, hr = who === "hobbit" ? 2.2 : 1.9;
+  g += `<path d="M-0.6 -15.4L-0.3 -17.6L1.7 -17.6L2 -15.4Z" fill="${sk}"/><path d="M0.8 -15.6L1.7 -17.4L2 -15.4Z" fill="#000" opacity=".2"/>` + C(0.9, hy, hr, sk);
   g += P(`M2 ${hy - 0.4}l1 0.6-1 0.6z`, "#000", 'opacity=".25"');
   if (who === "gandalf") {
     g += P(`M-0.4 ${hy + 0.4}C-0.2 ${hy + 4.6} 2.2 ${hy + 4.6} 2.4 ${hy + 0.8}L2.4 ${hy + 0.2}Z`, "#f4f4f8") + P(`M-3 ${hy - 1.6}L5 ${hy - 1.6}L3.4 ${hy - 3}L2 ${hy - 11.6}L0 ${hy - 3}Z`, "#6a7482", 'stroke="#1a1e28" stroke-width=".3"') + `<path d="M-3.6 ${hy - 1.6}H5.6" stroke="#1a1e28" stroke-width="0.9" stroke-linecap="round"/><path d="M0.2 ${hy - 3}L2 ${hy - 11}" stroke="#aab4c4" stroke-width="0.3"/>`;
