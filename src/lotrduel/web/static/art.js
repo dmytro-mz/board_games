@@ -3,7 +3,7 @@
 
 import { h, s } from "/static/shared/dom.js";
 import { RACE_NAMES, SKILL_NAMES, symbols } from "./icons.js";
-import { sceneSymbols } from "./scenes.js";
+import { sceneDefs, sceneSymbol } from "./scenes.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -15,7 +15,7 @@ export function installArt() {
   svg.setAttribute("height", "0");
   svg.setAttribute("aria-hidden", "true");
   svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-  svg.innerHTML = sceneSymbols() + symbols();
+  svg.innerHTML = sceneDefs() + symbols();
   document.body.prepend(svg);
 }
 
@@ -26,7 +26,14 @@ export function ic(name, cls = "", title = "") {
   return el;
 }
 
-export const art = (id, cls = "") => s("svg", { class: `art-svg ${cls}`, viewBox: "0 0 100 100", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" }, s("use", { href: `#a-${id}` }));
+// Cards are painted on 100 x 110, tiles on 100 x 74 (see scenes.js).
+export function art(id, cls = "") {
+  const svg = artSvg(id, cls);
+  const host = document.getElementById("lotr-art");
+  if (host && !document.getElementById(`a-${id}`)) host.insertAdjacentHTML("beforeend", sceneSymbol(id));
+  return svg;
+}
+const artSvg = (id, cls = "") => s("svg", { class: `art-svg ${cls}`, viewBox: id.startsWith("tile-") ? "0 0 100 74" : "0 0 100 110", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" }, s("use", { href: `#a-${id}` }));
 
 const regionIcon = (r) => ic(`r-${r}`, "ic-region");
 const pawn = (n) => h("span", { class: "pawn-n" }, ic("unit", "ic-unit"), h("b", {}, n));

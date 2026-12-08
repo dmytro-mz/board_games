@@ -25,6 +25,7 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
 - See the UI: `uv run python scripts/lotrduel/demo.py --stage lobby|play|over [--turns 12] [--sauron] [--size 390x844]`
 - Click through a whole game in Chrome: `uv run python scripts/lotrduel/ui_check.py [--sauron] [--motion] [--shots]`
 - Draw every card, tile and token: `uv run python scripts/lotrduel/gallery.py --part cards|tiles|icons`
+  (`--ids gimli,gollum- --w 400 --raw` for a few paintings, big)
 
 ## Rules engine
 
@@ -72,8 +73,9 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
 
 - `Room` follows `boardgames.table.Table`, driven by `plan()`: bot steps (`think`), the turn timer hands the turn to
   the autopilot (`_timeout` plays it out with the Ranger). Sides are drawn at the start unless "as seated".
-- Client: `icons.js` (skills, races, 17 chaining symbols, banners, pieces as `<symbol>`s), `scenes.js` (one painted scene per
-  card and tile), `art.js` (card / tile / token builders; sizes follow `--w`), `board.js` (map: static SVG backdrop +
+- Client: `icons.js` (skills, races, 17 chaining symbols, banners, pieces as `<symbol>`s), `scenes.js` + `scenes/` (one painted scene per
+  card and tile, built lazily on first use: `kit.js` shared helpers, `red|green|blue|grey|coin.js` cards by colour,
+  `tiles.js`; cards are 100 x 110, tiles 100 x 74; page-unique ids via `ids()`, no feTurbulence; `legacy.js` is the old flat set, only a fallback), `art.js` (card / tile / token builders; sizes follow `--w`), `board.js` (map: static SVG backdrop +
   HTML plaques, pawns and Fortresses; Quest track; race stacks), `app.js` (lobby, table, prompts, animations),
   `rules.js`, `sound.js` (synthesised).
 - States queue behind the animation of the previous one (`S.busyUntil`); each event of a state is replayed as a flight,

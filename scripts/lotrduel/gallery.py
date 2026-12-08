@@ -1,6 +1,7 @@
 """Draw every component in the browser: the 69 Chapter cards, the 7 Landmark tiles, the 18 Alliance tokens and icons.
 
 uv run python scripts/lotrduel/gallery.py [--out docs/lotrduel/cards.png] [--part cards|tiles|icons] [--scale 1]
+    [--ids gimli,legolas,gollum-] [--w 400] [--raw]   (a few cards, big; --raw = the painting alone)
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from lotrduel.web.room import Room
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 PAGE = """
-async (part) => {
+async ([part, ids, w, raw]) => {
   const base = document.querySelector("script[type=module]").src;
   const art = await import(new URL("art.js", base));
   const cfg = await (await fetch("/g/lotrduel/api/config")).json();
@@ -30,13 +31,19 @@ async (part) => {
   document.documentElement.style.cssText = "height:auto;overflow:auto"; document.body.style.cssText = "height:auto;overflow:auto;background:#15110d;color:#f3e9d0;padding:14px;font-family:sans-serif";
   const mk = (tag, css = "", ...kids) => { const e = document.createElement(tag); e.style.cssText = css; e.append(...kids); return e; };
   const wrap = mk("div", "display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;max-width:1500px");
+  const want = (id) => !ids.length || ids.some((p) => id === p || id.startsWith(p));
   if (part === "cards") {
-    for (const c of cfg.cards) { const box = mk("div", "--w:110px"); box.append(art.cardFace(c)); wrap.append(box); }
+    for (const c of cfg.cards.filter((c) => want(c.id))) {
+      const box = mk("div", `--w:${w || 110}px`);
+      box.append(raw ? art.art(c.id) : art.cardFace(c));
+      if (raw) box.firstChild.style.cssText = `position:static;width:${w || 110}px;height:${(w || 110) * 1.1}px;border-radius:8px`;
+      wrap.append(box);
+    }
   } else if (part === "mini") {
     for (const c of cfg.cards.slice(0, 30)) { const box = mk("div", "--w:130px"); box.append(art.cardFace(c, { mini: true })); wrap.append(box); }
   } else if (part === "tiles") {
-    for (const t of cfg.tiles) { const box = mk("div", "--w:130px"); box.append(art.tileFace(t)); wrap.append(box); }
-    for (const race of Object.keys(cfg.tokens)) for (const t of cfg.tokens[race]) { const box = mk("div", "--w:110px"); box.append(art.tokenFace(t.id, cfg)); wrap.append(box); }
+    for (const t of cfg.tiles.filter((t) => want(t.id))) { const box = mk("div", `--w:${w || 130}px`); box.append(art.tileFace(t)); wrap.append(box); }
+    if (!ids.length) for (const race of Object.keys(cfg.tokens)) for (const t of cfg.tokens[race]) { const box = mk("div", "--w:110px"); box.append(art.tokenFace(t.id, cfg)); wrap.append(box); }
   } else {
     const names = [...document.querySelectorAll("#lotr-art symbol")].map((s) => s.id).filter((i) => i.startsWith("i-"));
     for (const n of names) { const box = mk("div", "width:64px;text-align:center;font-size:9px"); const svg = art.ic(n.slice(2)); svg.style.cssText = "width:48px;height:48px;margin:auto"; box.append(svg, n.slice(2)); wrap.append(box); }
@@ -56,7 +63,7 @@ async def run(args: argparse.Namespace) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(url)
         await page.wait_for_timeout(1200)
-        await page.evaluate(PAGE, args.part)
+        await page.evaluate(PAGE, [args.part, [x for x in args.ids.split(",") if x], args.w, args.raw])
         await page.wait_for_timeout(500)
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         await page.screenshot(path=args.out, full_page=True)
@@ -70,6 +77,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="shots/lotrduel/cards.png")
     ap.add_argument("--part", default="cards", choices=["cards", "mini", "tiles", "icons"])
+    ap.add_argument("--ids", default="", help="comma list of card/tile ids or id prefixes to draw (default: all)")
+    ap.add_argument("--w", type=int, default=0, help="card width in CSS px (cards 110, tiles 130 by default)")
+    ap.add_argument("--raw", action="store_true", help="cards: draw only the painting (no frame), as wide as --w")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--width", type=int, default=1560)
     ap.add_argument("--port", type=int, default=8771)
