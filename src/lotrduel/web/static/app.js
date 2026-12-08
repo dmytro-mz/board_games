@@ -1,7 +1,7 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
 import { ROMAN, RUNES, RACE_NAMES, SKILL_NAMES, art, cardFace, ic, installArt, tileFace, tokenFace } from "./art.js";
-import { SIDE_COLOR, buildMap, buildRaces, buildTrack } from "./board.js";
+import { SIDE_COLOR, buildMap, buildRaces, buildTrack, pieceSvg } from "./board.js";
 import { rulesDialog } from "./rules.js";
 import { getVolume, isMuted, setMuted, setVolume, sfx, unlockAudio } from "./sound.js";
 
@@ -435,7 +435,7 @@ function playItem({ kind, ev, dur }, before, st) {
     }
     case "bonus":
       sfx.bonus();
-      S.parts.track.pulse(ev.pos);
+      S.parts.track.pulse(ev.seat, ev.step);
       break;
     case "token": {
       sfx.token();
@@ -536,7 +536,9 @@ function flyTile(id, from, destEl, dur) {
 }
 
 function pawnGhost(side, x, y, cls) {
-  const el = h("span", { class: `pw ghost s${side} ${cls}`, style: { "--c": SIDE_COLOR[side], left: `${x}px`, top: `${y}px` } }, ic("unit"));
+  const el = pieceSvg(side, `pw ghost s${side} ${cls}`);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
   document.body.append(el);
   return el;
 }
@@ -1029,17 +1031,19 @@ function areaNodes(st, seat, where) {
         h("span", { class: "stat", title: "Fortresses in your supply" }, ic("fort", "ic-fort"), h("b", {}, fortsLeft)),
         h("span", { class: "stat regions", title: "Regions where you are present (7 wins at once)" }, ic(`r-${seat === 0 ? "gondor" : "mordor"}`), h("b", {}, `${regionsHeld}/7`)),
       ),
-      h("div", { class: "skills", title: "Skills: each symbol may pay one cost per turn" },
-        SKILLS.filter((k) => fixed[k]).map((k) => h("span", { class: "sk" }, ic(k), h("i", {}, `×${fixed[k]}`))),
-        alts.map((a) => h("span", { class: "sk alt" }, a.map((k) => ic(k)))),
-        wild ? h("span", { class: "sk alt wild", title: "Once per turn, any Skill" }, ic("ruse"), ic("leadership")) : null,
-        !Object.keys(fixed).length && !alts.length && !wild ? h("span", { class: "none" }, "no Skills yet") : null,
+      h("div", { class: "pbadges" },
+        h("div", { class: "skills", title: "Skills: each symbol may pay one cost per turn" },
+          SKILLS.filter((k) => fixed[k]).map((k) => h("span", { class: "sk" }, ic(k), h("i", {}, `×${fixed[k]}`))),
+          alts.map((a) => h("span", { class: "sk alt" }, a.map((k) => ic(k)))),
+          wild ? h("span", { class: "sk alt wild", title: "Once per turn, any Skill" }, ic("ruse"), ic("leadership")) : null,
+          !Object.keys(fixed).length && !alts.length && !wild ? h("span", { class: "none" }, "no Skills") : null,
+        ),
+        h("div", { class: "races-row", title: "Race symbols on your Green cards (six different win at once)" },
+          RACES.map((r) => h("span", { class: `rs ${races[r] ? "on" : ""}`, title: `${RACE_NAMES[r]}: ${races[r] || 0}` }, ic(r), races[r] > 1 ? h("i", {}, `×${races[r]}`) : null)),
+          eagle ? h("span", { class: "rs on", title: "Eagle: counts as a Race" }, ic("eagle")) : null,
+        ),
+        chains.length ? h("div", { class: "chains", title: "Chaining symbols you own" }, chains.map((c) => ic(`ch-${c}`))) : null,
       ),
-      h("div", { class: "races-row", title: "Race symbols on your Green cards (six different win at once)" },
-        RACES.map((r) => h("span", { class: `rs ${races[r] ? "on" : ""}`, title: `${RACE_NAMES[r]}: ${races[r] || 0}` }, ic(r), races[r] > 1 ? h("i", {}, `×${races[r]}`) : null)),
-        eagle ? h("span", { class: "rs on", title: "Eagle: counts as a Race" }, ic("eagle")) : null,
-      ),
-      chains.length ? h("div", { class: "chains", title: "Chaining symbols you own" }, chains.map((c) => ic(`ch-${c}`))) : null,
       timer,
     ),
     h("div", { class: "stacks", "data-key": "stacks" }, stacks),
@@ -1162,20 +1166,20 @@ function layout(force = false) {
     table.style.setProperty("--mapw", `${W - 16}px`);
     table.style.setProperty("--areah", "auto");
   } else {
-    const areaH = Math.max(112, Math.min(190, H * 0.21));
+    const areaH = Math.max(108, Math.min(158, H * 0.16));
     const midH = H - areaH * 2 - 24;
-    const leftW = Math.max(300, Math.min(W * 0.5, W - 580));
+    const leftW = Math.max(300, Math.min(W * 0.42, W - 600));
     const late = g?.chapter === 3; // the third chapter's layout is taller and narrower
     cw = Math.max(36, Math.min(96, leftW / (late ? 4.4 : 6.6), (midH - 8) / ((late ? 5.68 : 4.26) + 1.05)));
     const rightW = W - leftW - 20;
-    const mapW = Math.max(240, Math.min(rightW, (midH - 150) * 1.5));
+    const mapW = Math.max(240, Math.min(rightW, (midH - 70) / 0.87)); // the map (0.68 of its width) + the Quest strip (0.192) + the Races row
     table.style.setProperty("--mapw", `${mapW}px`);
     table.style.setProperty("--areah", `${areaH}px`);
   }
   table.style.setProperty("--cw", `${cw}px`);
   const aw = portrait ? Math.min(84, (W - 24) / 6.4) : Math.min(cw * 1.4, (W - 208 - 168 - 64) / 6.4);
   table.style.setProperty("--sw", `${Math.max(52, aw)}px`);
-  S.lay = { areaH: portrait ? 0 : Math.max(112, Math.min(190, H * 0.21)), sw: Math.max(52, aw) };
+  S.lay = { areaH: portrait ? 0 : Math.max(108, Math.min(158, H * 0.16)), sw: Math.max(52, aw) };
 }
 window.addEventListener("resize", () => layout());
 
