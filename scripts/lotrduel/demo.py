@@ -29,7 +29,7 @@ def prepare(stage: str = "play", turns: int = 12, seed: int = 3, fellowship: boo
     room = Room("DEMO", delay_scale=0.0, seed=seed)
     me = room.join(TOKEN, "Dima")
     room.handle(me.id, {"type": "add_bot", "bot": "ranger"})
-    room.handle(me.id, {"type": "settings", "changes": {"sides": "fixed", "hints": True}})
+    room.handle(me.id, {"type": "settings", "changes": {"sides": "fixed"}})
     if not fellowship:
         room.handle(me.id, {"type": "swap"})
     if stage == "lobby":

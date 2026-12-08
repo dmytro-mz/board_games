@@ -27,7 +27,6 @@ MAX_SEATS = 2
 BOT_SPEEDS = {"slow": 1.8, "normal": 1.0, "fast": 0.4}
 TURN_TIMERS = (0, 30, 60, 90, 180, 300)
 SIDE_MODES = ("random", "fixed")
-HINT_BOT = "strider"
 
 Plan = tuple[float, Callable[[], None]]
 
@@ -37,7 +36,6 @@ class Settings:
     turn_timer: int = 0  # seconds per human turn, 0 = off
     bot_speed: str = "normal"
     sides: str = "random"  # who plays the Fellowship: drawn at the start, or as seated (first seat)
-    hints: bool = False
 
     def update(self, changes: dict[str, Any]) -> None:
         """All or nothing: an invalid entry leaves every setting unchanged."""
@@ -53,8 +51,6 @@ class Settings:
                 self.bot_speed = str(value)
             elif key == "sides" and value in SIDE_MODES:
                 self.sides = str(value)
-            elif key == "hints" and isinstance(value, bool):
-                self.hints = value
             else:
                 raise RoomError(f"invalid setting {key}={value!r}")
 
@@ -164,8 +160,6 @@ class Room(Table):
                 self._human_action(member, msg.get("action"))
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
-            case "hint":
-                return self._hint(member)
             case _:
                 raise RoomError(f"unknown request {kind!r}")
         return None
@@ -378,20 +372,6 @@ class Room(Table):
                     else:
                         log.info("table %s: game %d won by %s", self.id, self.game_no, who)
                         self._say(f"🏆 {who} wins: {ev['reason']}", ev["seat"])
-
-    # ------------------------------------------------------------------ hints
-    def _hint(self, member: Member) -> dict[str, Any]:
-        if not self.settings.hints:
-            raise RoomError("Hints are turned off at this table")
-        seat = self.seat_of(member.id)
-        if seat is None:
-            raise RoomError("You are watching this game")
-        game = self._game()
-        if game.current != seat:
-            raise RoomError("It's not your turn")
-        bot = REGISTRY[HINT_BOT].make(self.rng.randrange(2**31))
-        view = game.view(seat, random.Random(f"hint/{game.seed}/{game.turn}/{self._step}"))
-        return {"type": "hint", "action": bot.act(view, seat)}
 
     # ------------------------------------------------------------------ automation
     def _bot_delay(self, base: float) -> float:

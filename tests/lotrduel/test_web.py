@@ -77,12 +77,12 @@ def test_lobby_seats_bots_and_settings():
     room.handle(host.member_id, {"type": "add_bot", "bot": "ranger"})
     assert room.seats[1].bot == "ranger"
     with pytest.raises(RoomError):
-        room.handle(guest.member_id, {"type": "settings", "changes": {"hints": True}})  # host only
+        room.handle(guest.member_id, {"type": "settings", "changes": {"sides": "fixed"}})  # host only
     with pytest.raises(RoomError):
-        room.handle(host.member_id, {"type": "settings", "changes": {"hints": True, "bot_speed": "warp"}})
-    assert room.settings.hints is False  # all or nothing
-    room.handle(host.member_id, {"type": "settings", "changes": {"hints": True, "sides": "fixed"}})
-    assert room.settings.hints and room.settings.sides == "fixed"
+        room.handle(host.member_id, {"type": "settings", "changes": {"sides": "fixed", "bot_speed": "warp"}})
+    assert room.settings.sides == "random"  # all or nothing
+    room.handle(host.member_id, {"type": "settings", "changes": {"sides": "fixed", "bot_speed": "fast"}})
+    assert room.settings.sides == "fixed" and room.settings.bot_speed == "fast"
 
 
 def test_cannot_start_alone_and_only_the_host_starts():
@@ -170,19 +170,6 @@ def test_turn_timer_hands_the_turn_to_the_autopilot():
     turn = game.turn
     room._timeout()
     assert (game.turn > turn and game.current != 0) or game.over
-
-
-def test_hints_only_when_enabled_and_only_on_your_turn():
-    room, (host,) = _room(bots=1, sides="fixed")
-    room.handle(host.member_id, {"type": "start"})
-    with pytest.raises(RoomError):
-        room.handle(host.member_id, {"type": "hint"})
-    room.handle(host.member_id, {"type": "to_lobby"})
-    room.handle(host.member_id, {"type": "settings", "changes": {"hints": True}})
-    room.handle(host.member_id, {"type": "start"})
-    room.step_bots()
-    hint = room.handle(host.member_id, {"type": "hint"})
-    assert hint["action"] in room.game.legal_actions(0)
 
 
 # ------------------------------------------------------------------ hidden information

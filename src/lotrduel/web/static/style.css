@@ -182,7 +182,6 @@ svg { display: block; }
 .tip.dim { color: var(--dim); font-size: 13px; }
 .tip.warn { color: #f0a080; }
 .tip.prompt { color: var(--gold); font-weight: 600; }
-.tip.hint { padding: 6px 8px; border-radius: 8px; background: #3a5a2a55; border: 1px dashed #6cc070; }
 .sel-card { display: flex; gap: 10px; align-items: flex-start; }
 .sel-preview { flex: none; }
 .sel-preview .tile, .sel-preview .card { box-shadow: 0 .2em .8em #000c; }
@@ -202,15 +201,19 @@ svg { display: block; }
 .chip-card.c-red { background: #a83a22; } .chip-card.c-green { background: #2f7a3a; } .chip-card.c-blue { background: #2a62a6; }
 .chip-card.c-grey { background: #6a665f; } .chip-card.c-purple { background: #6e3a8c; } .chip-card.c-yellow { background: #a8801c; }
 .chip-tile { background: #7a5a22; } .chip-token { background: #1f4a2c; }
-.chat { border-top: 1px solid var(--line); background: #0002; }
+#chat { position: fixed; right: 12px; top: 52px; z-index: 70; width: min(320px, calc(100vw - 24px)); border: 1px solid var(--gold-d); border-radius: 12px; background: #1d1710f2; box-shadow: 0 10px 32px #000c; backdrop-filter: blur(4px); }
 .chat-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px 4px; font-weight: 700; color: var(--dim); }
 .seat-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .seat-tools .stars { color: var(--gold); font-size: 11px; letter-spacing: 1px; }
 .chat-body { display: flex; flex-direction: column; padding: 0 8px 8px; }
 .chat-feed { height: 110px; flex: none; background: #0003; border-radius: 8px; }
-.reactions { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
-.reactions button { background: transparent; border: 0; font-size: 18px; padding: 1px 3px; border-radius: 6px; }
-.reactions button:hover { background: #ffffff14; }
+.tray { position: fixed; right: 62px; top: 52px; z-index: 70; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px; border: 1px solid var(--gold-d); border-radius: 12px; background: #1d1710f2; box-shadow: 0 10px 32px #000c; }
+.tray button { background: transparent; border: 0; font-size: 26px; line-height: 1; padding: 6px; border-radius: 8px; cursor: pointer; }
+.tray button:hover { background: #ffffff1c; transform: scale(1.15); }
+.reaction.big { font-size: 1px; z-index: 130; transform: translate(-50%, -50%); animation: reactpop 2.8s ease-out forwards; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.reaction.big .emo { font-size: 96px; line-height: 1; filter: drop-shadow(0 6px 12px #000a); }
+.reaction.big .from { padding: 2px 12px; border-radius: 99px; background: #000b; color: #fff; font: 700 14px var(--font-b); }
+@keyframes reactpop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); } 22% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1.05); } }
 .chat-form { display: flex; gap: 6px; }
 .chat-form .text { flex: 1; min-width: 0; }
 .reaction { position: fixed; z-index: 120; font-size: 34px; pointer-events: none; animation: floatup 2.2s ease-out forwards; }
@@ -474,7 +477,7 @@ svg { display: block; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   /* the turn bar and the actions stay at the bottom of the screen; the chronicle and chat open over the table on demand */
   .side { position: fixed; left: 0; right: 0; bottom: 0; width: auto; z-index: 40; border-left: 0; border-top: 1px solid var(--gold-d); box-shadow: 0 -8px 24px #000a; max-height: 55vh; }
-  .side:not(.open) .side-head, .side:not(.open) .feed, .side:not(.open) .chat { display: none; }
+  .side:not(.open) .side-head, .side:not(.open) .feed:not(.chat-feed) { display: none; }
   .side.open { top: 46px; max-height: none; }
   .side.is-lobby:not(.open) { display: none; }
   .side .panel-act { max-height: 40vh; overflow-y: auto; border-bottom: 0; }

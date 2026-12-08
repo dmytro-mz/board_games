@@ -82,5 +82,7 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
   `rules.js`, `sound.js` (synthesised).
 - States queue behind the animation of the previous one (`S.busyUntil`); each event of a state is replayed as a flight,
   pop or flash (`timeline` → `playItem`). The state itself is drawn in its final form at once.
-- Chat is optional and collapsed by default (a button at the bottom of the side column; the choice is remembered).
-  Nothing animates while the table waits: pulses are opacity/transform on HTML only.
+- Chat is off by default and never remembered: a top-bar button opens it as a floating popover (it may cover the table
+  while open); a new message only adds an unread count to the button. Reactions need no chat: the 😀 button opens an
+  emoji tray, and a reaction pops up big over the map on every other screen (a small echo by your own name on yours).
+  There are no hints. Nothing animates while the table waits: pulses are opacity/transform on HTML only.

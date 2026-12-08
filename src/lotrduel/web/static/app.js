@@ -48,7 +48,7 @@ const S = {
 localStorage.setItem(TOKEN_KEY, S.token);
 
 function freshUi() {
-  return { sel: null, hint: null, menu: false, moveFrom: null, pending: false, promptKey: "", unread: 0, chatOpen: localStorage.getItem("lotrduel.chat") === "1", winShown: false, anim: false };
+  return { sel: null, menu: false, tray: false, moveFrom: null, pending: false, promptKey: "", unread: 0, chatOpen: false, winShown: false, anim: false };
 }
 
 function takeTokenFromUrl() {
@@ -143,7 +143,6 @@ function send(msg) {
 }
 
 function act(action) {
-  S.ui.hint = null;
   S.ui.sel = null;
   S.ui.moveFrom = null;
   S.ui.pending = true;
@@ -183,9 +182,6 @@ function onMessage(msg) {
       break;
     case "react":
       showReaction(msg);
-      break;
-    case "hint":
-      showHint(msg.action);
       break;
     case "error":
       S.ui.pending = false;
@@ -643,7 +639,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Chapter ${ROMAN[g.chapter]}`;
   const before = [h("span", { class: "brand" }, "Duel for Middle-earth"), h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code), h("span", { class: "round-info" }, info), h("span", { class: "spacer" }), st?.status === "lobby" ? h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")) : null, iconBtn("❓", "How to play", () => rulesDialog(S.cfg))].filter(Boolean);
-  const after = [iconBtn("💬", "Chat (hidden until you open it)", toggleChat, "chat-btn", S.ui.chatOpen ? 0 : S.ui.unread), iconBtn("📜", "Chronicle", toggleSide, "only-narrow"), iconBtn("⋯", "Menu", toggleMenu)];
+  const after = [iconBtn("😀", "Send a reaction", toggleTray, "tray-btn"), iconBtn("💬", "Chat", toggleChat, "chat-btn", S.ui.chatOpen ? 0 : S.ui.unread), iconBtn("📜", "Chronicle", toggleSide, "only-narrow"), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.replaceChildren(h("span", { class: "top-l" }), volumeControl, h("span", { class: "top-r" }));
   morph(top.firstChild, before);
   morph(top.lastChild, after);
@@ -802,7 +798,7 @@ function renderChat() {
     input.value = "";
   } }, input, h("button", { class: "btn small" }, "Send"));
   box.classList.toggle("hidden", !open);
-  const body = open ? h("div", { class: "chat-body" }, h("div", { class: "chat-head" }, h("span", {}, "💬 Chat"), h("button", { class: "icon-btn", title: "Close the chat", onclick: toggleChat }, "✕")), h("div", { class: "feed chat-feed", id: "chatfeed" }, S.log.filter((e) => e.kind === "chat").map(chatEntry)), h("div", { class: "reactions" }, (S.cfg.reactions || []).map((emoji) => h("button", { title: "React", onclick: () => send({ type: "react", emoji }) }, emoji))), form) : null;
+  const body = open ? h("div", { class: "chat-body" }, h("div", { class: "chat-head" }, h("span", {}, "💬 Chat"), h("button", { class: "icon-btn", title: "Close the chat", onclick: toggleChat }, "✕")), h("div", { class: "feed chat-feed", id: "chatfeed" }, S.log.filter((e) => e.kind === "chat").map(chatEntry)), form) : null;
   box.replaceChildren(...[body].filter(Boolean));
   const feed = $("#chatfeed");
   if (feed) feed.scrollTop = feed.scrollHeight;
@@ -814,13 +810,33 @@ function renderSideButtons() {
 
 function toggleChat() {
   S.ui.chatOpen = !S.ui.chatOpen;
-  localStorage.setItem("lotrduel.chat", S.ui.chatOpen ? "1" : "0");
+  S.ui.tray = false;
   if (S.ui.chatOpen) S.ui.unread = 0;
-  if (narrowScreen()) $("#side")?.classList.toggle("open", S.ui.chatOpen); // the chat shares the drawer with the Chronicle
   renderChat();
   renderTop();
-  layout(true);
+  renderTray();
+  if (S.ui.chatOpen) $("#chat input")?.focus();
 }
+
+// The emoji tray: one tap sends a reaction that pops up on everybody else's screen (no chat needed).
+function toggleTray() {
+  S.ui.tray = !S.ui.tray;
+  renderTray();
+}
+
+function renderTray() {
+  document.getElementById("tray")?.remove();
+  if (!S.ui.tray) return;
+  const tray = h("div", { class: "tray", id: "tray" }, (S.cfg.reactions || []).map((emoji) => h("button", { title: "Send", onclick: () => { send({ type: "react", emoji }); S.ui.tray = false; renderTray(); } }, emoji)));
+  document.body.append(tray);
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (S.ui.tray && !e.target.closest("#tray, .tray-btn")) {
+    S.ui.tray = false;
+    renderTray();
+  }
+});
 
 function appendChat(entry) {
   const feed = $("#chatfeed");
@@ -830,14 +846,23 @@ function appendChat(entry) {
 }
 
 function showReaction(msg) {
-  const st = S.state;
-  const seat = msg.seat;
-  const plate = document.querySelector(`.area[data-seat="${seat}"] .pname`) || document.body;
-  const r = plate.getBoundingClientRect();
-  const el = h("div", { class: "reaction", style: { left: `${r.left + 20}px`, top: `${r.top}px` } }, msg.emoji);
+  const mine = msg.member === S.me;
+  if (mine) {
+    // a small echo by my own name, so I see it went out
+    const plate = document.querySelector(`.area[data-seat="${msg.seat}"] .pname`);
+    const r = (plate || document.body).getBoundingClientRect();
+    const el = h("div", { class: "reaction", style: { left: `${r.left + 20}px`, top: `${r.top}px` } }, msg.emoji);
+    document.body.append(el);
+    setTimeout(() => el.remove(), 2200);
+    return;
+  }
+  // everybody else gets it big over the middle of the table, with the sender's name
+  const name = (msg.seat != null && S.state?.seats[msg.seat]?.name) || "Someone";
+  const box = (document.querySelector(".map-wrap") || document.body).getBoundingClientRect();
+  const el = h("div", { class: "reaction big", style: { left: `${box.left + box.width / 2}px`, top: `${box.top + box.height / 2}px` } }, h("span", { class: "emo" }, msg.emoji), h("span", { class: "from" }, name));
   document.body.append(el);
-  setTimeout(() => el.remove(), 2200);
-  void st;
+  sfx.chat();
+  setTimeout(() => el.remove(), 2800);
 }
 
 // ------------------------------------------------------------------ render
@@ -907,11 +932,6 @@ function renderLobby(st, main) {
       opt.selected = String(set[k]) === String(value);
       return opt;
     }));
-  const toggle = (k) => {
-    const input = h("input", { type: "checkbox", disabled: !isHost, onchange: (e) => change(k, e.target.checked) });
-    input.checked = !!set[k];
-    return h("label", { class: "switch" }, input, h("span"));
-  };
   const row = (label, help, control) => h("div", { class: "setting" }, h("span", { class: "label" }, label, h("small", {}, help)), control);
   const settingsPanel = h(
     "div",
@@ -921,7 +941,6 @@ function renderLobby(st, main) {
       row("Sides", "Who leads the Fellowship and who plays Sauron", select("sides", [["random", "Drawn at random"], ["fixed", "As seated (first seat: Fellowship)"]])),
       row("Turn timer", "The autopilot finishes your turn when time runs out", select("turn_timer", [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [180, "3 min"], [300, "5 min"]])),
       row("Bot speed", "How fast bots play", select("bot_speed", [["slow", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"]])),
-      row("Hints", "Players may ask the strongest bot for advice", toggle("hints")),
     ),
   );
   const actions = isHost
@@ -1224,12 +1243,9 @@ function panelContent(st) {
   if (p) return promptPanel(st, p);
   nodes.push(h("p", { class: "tip" }, "Take a card from the layout, or a Landmark tile."));
   const sel = S.ui.sel;
-  const hint = S.ui.hint;
   if (sel?.type === "card") nodes.push(cardActions(st, sel.id));
   else if (sel?.type === "tile") nodes.push(tileActions(st, sel.id));
   else nodes.push(h("p", { class: "tip dim" }, "Click a highlighted card to play or discard it."));
-  if (st.settings.hints) nodes.push(h("button", { class: "btn small", onclick: () => send({ type: "hint" }) }, "💡 Hint"));
-  if (hint) nodes.push(h("p", { class: "tip hint" }, hintText(hint)));
   const left = S.timer.endAt ? h("div", { class: "turn-timer big" }, h("i", { id: "timer-side" })) : null;
   if (left) nodes.push(left);
   return nodes;
@@ -1282,23 +1298,7 @@ const PROMPT_TEXT = {
 function promptPanel(st, p) {
   const nodes = [h("p", { class: "tip prompt" }, PROMPT_TEXT[p.kind]?.(p) || "Choose.")];
   if (p.kind === "move" && S.ui.moveFrom) nodes.push(h("button", { class: "btn small", onclick: () => { S.ui.moveFrom = null; render(); } }, "Choose another Unit"));
-  if (S.state.settings.hints) nodes.push(h("button", { class: "btn small", onclick: () => send({ type: "hint" }) }, "💡 Hint"));
-  if (S.ui.hint) nodes.push(h("p", { class: "tip hint" }, hintText(S.ui.hint)));
   return nodes;
-}
-
-function hintText(a) {
-  if (a.type === "play") return `The advisor would play ${cardOf(a.card).name}${a.chain ? " by chaining" : ""}.`;
-  if (a.type === "discard") return `The advisor would discard ${cardOf(a.card).name}.`;
-  if (a.type === "tile") return `The advisor would take ${S.tiles[a.tile].name}.`;
-  return `The advisor would choose: ${String(a.value).replace(">", " → ")}.`;
-}
-
-function showHint(action) {
-  S.ui.hint = action;
-  if (action.type === "play" || action.type === "discard") S.ui.sel = { type: "card", id: action.card };
-  if (action.type === "tile") S.ui.sel = { type: "tile", id: action.tile };
-  render();
 }
 
 // ------------------------------------------------------------------ overlays: prompt dialogs, game over
