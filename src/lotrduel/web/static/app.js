@@ -48,7 +48,7 @@ const S = {
 localStorage.setItem(TOKEN_KEY, S.token);
 
 function freshUi() {
-  return { sel: null, menu: false, tray: false, moveFrom: null, pending: false, promptKey: "", unread: 0, chatOpen: false, winShown: false, anim: false };
+  return { sel: null, menu: false, sideOpen: false, moveFrom: null, pending: false, promptKey: "", unread: 0, winShown: false, anim: false };
 }
 
 function takeTokenFromUrl() {
@@ -161,7 +161,6 @@ function onMessage(msg) {
       S.retry = 0;
       renderConn();
       renderFeed();
-      renderChat();
       break;
     case "state":
       S.queue.push(msg);
@@ -169,16 +168,14 @@ function onMessage(msg) {
       break;
     case "log":
       S.log.push(msg.entry);
-      if (msg.entry.kind === "chat") {
-        appendChat(msg.entry);
-        if (msg.entry.member !== S.me) {
-          sfx.chat();
-          if (!S.ui.chatOpen) {
-            S.ui.unread++;
-            renderSideButtons();
-          }
+      appendFeed(msg.entry);
+      if (msg.entry.kind === "chat" && msg.entry.member !== S.me) {
+        sfx.chat();
+        if (!S.ui.sideOpen) {
+          S.ui.unread++;
+          renderTop();
         }
-      } else appendFeed(msg.entry);
+      }
       break;
     case "react":
       showReaction(msg);
@@ -228,7 +225,7 @@ function applyState(next) {
     S.timer.total = g.time_total;
   } else S.timer.endAt = 0;
   if (next.event?.kind === "game_start") {
-    S.ui = { ...freshUi(), chatOpen: S.ui.chatOpen, unread: S.ui.unread };
+    S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread };
     S.parts = null;
     S.layoutKey = "";
     if (!document.hidden) sfx.shuffle();
@@ -579,13 +576,14 @@ function buildShell() {
       { class: "shell" },
       h("header", { class: "topbar", id: "topbar" }),
       h("main", { class: "main", id: "main" }, h("div", { class: "center-msg" }, h("p", {}, "Gathering the Fellowship…"))),
-      h("aside", { class: "side", id: "side" }, h("div", { class: "turnbar", id: "turnbar" }), h("div", { class: "panel-act", id: "actpanel" }), h("div", { class: "side-head" }, "Chronicle"), h("div", { class: "feed", id: "feed" }), h("div", { class: "chat", id: "chat" })),
+      // The log, the chat and the emoji live in one drawer that stays closed until somebody opens it with the 💬 button.
+      h("aside", { class: "side", id: "side", "aria-label": "Chat and table log" }, h("div", { class: "side-head" }, "Chat & log", h("button", { class: "icon-btn", onclick: toggleSide, title: "Close" }, "✕")), h("div", { class: "feed", id: "feed" }), h("div", { class: "reactions", id: "reactions" }), chatForm()),
     ),
     h("div", { id: "conn", class: "conn-banner hidden" }, "Reconnecting…"),
     h("div", { id: "zoom", class: "zoom hidden" }),
   );
   renderTop();
-  renderChat();
+  renderReactions();
 }
 
 function renderConn() {
@@ -639,7 +637,7 @@ function renderTop() {
   if (st?.status === "lobby") info = "Lobby";
   else if (g) info = `Chapter ${ROMAN[g.chapter]}`;
   const before = [h("span", { class: "brand" }, "Duel for Middle-earth"), h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code), h("span", { class: "round-info" }, info), h("span", { class: "spacer" }), st?.status === "lobby" ? h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 ", h("span", { class: "invite-label" }, "Copy invite link")) : null, iconBtn("❓", "How to play", () => rulesDialog(S.cfg))].filter(Boolean);
-  const after = [iconBtn("😀", "Send a reaction", toggleTray, "tray-btn"), iconBtn("💬", "Chat", toggleChat, "chat-btn", S.ui.chatOpen ? 0 : S.ui.unread), iconBtn("📜", "Chronicle", toggleSide, "only-narrow"), iconBtn("⋯", "Menu", toggleMenu)];
+  const after = [iconBtn("💬", "Chat, reactions and the table log (hidden until you open it)", toggleSide, "chat-btn", S.ui.sideOpen ? 0 : S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.replaceChildren(h("span", { class: "top-l" }), volumeControl, h("span", { class: "top-r" }));
   morph(top.firstChild, before);
   morph(top.lastChild, after);
@@ -647,10 +645,6 @@ function renderTop() {
   if (!S.ui.menu) menu?.remove();
   else if (menu) morph(menu, [...renderMenu().childNodes]);
   else document.body.append(renderMenu());
-}
-
-function toggleSide() {
-  $("#side")?.classList.toggle("open");
 }
 
 function toggleMenu() {
@@ -762,6 +756,7 @@ function richText(text) {
 }
 
 function feedEntry(entry) {
+  if (entry.kind === "chat") return h("div", { class: "entry chat" }, h("b", {}, entry.name), ": ", entry.text);
   const st = S.state;
   const dot = entry.seat != null && st?.seats[entry.seat] ? h("span", { class: "who", style: { background: SIDE_COLOR[entry.seat] } }) : null;
   return h("div", { class: "entry log" }, dot, richText(entry.text));
@@ -770,7 +765,7 @@ function feedEntry(entry) {
 function renderFeed() {
   const feed = $("#feed");
   if (!feed) return;
-  feed.replaceChildren(...S.log.filter((e) => e.kind !== "chat").map(feedEntry));
+  feed.replaceChildren(...S.log.map(feedEntry));
   feed.scrollTop = feed.scrollHeight;
 }
 
@@ -780,69 +775,36 @@ function appendFeed(entry) {
   const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
   feed.append(feedEntry(entry));
   while (feed.children.length > 300) feed.firstChild.remove();
-  if (atBottom) feed.scrollTop = feed.scrollHeight;
+  if (atBottom || entry.member === S.me) feed.scrollTop = feed.scrollHeight;
 }
 
-const chatEntry = (entry) => h("div", { class: "entry chat" }, h("b", {}, entry.name), ": ", entry.text);
-
-function renderChat() {
-  const box = $("#chat");
-  if (!box) return;
-  const open = S.ui.chatOpen;
+function chatForm() {
   const input = h("input", { class: "text", placeholder: "Say something…", maxlength: 240, enterkeyhint: "send" });
-  const form = h("form", { class: "chat-form", onsubmit: (e) => {
+  return h("form", { class: "chat-form", onsubmit: (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
     send({ type: "chat", text });
     input.value = "";
   } }, input, h("button", { class: "btn small" }, "Send"));
-  box.classList.toggle("hidden", !open);
-  const body = open ? h("div", { class: "chat-body" }, h("div", { class: "chat-head" }, h("span", {}, "💬 Chat"), h("button", { class: "icon-btn", title: "Close the chat", onclick: toggleChat }, "✕")), h("div", { class: "feed chat-feed", id: "chatfeed" }, S.log.filter((e) => e.kind === "chat").map(chatEntry)), form) : null;
-  box.replaceChildren(...[body].filter(Boolean));
-  const feed = $("#chatfeed");
-  if (feed) feed.scrollTop = feed.scrollHeight;
 }
 
-function renderSideButtons() {
+// One tap on an emoji sends a reaction that pops up big on every other screen.
+function renderReactions() {
+  const box = $("#reactions");
+  if (box && !box.firstChild) box.append(...(S.cfg.reactions || []).map((emoji) => h("button", { title: "React", onclick: () => send({ type: "react", emoji }) }, emoji)));
+}
+
+function toggleSide() {
+  S.ui.sideOpen = !S.ui.sideOpen;
+  if (S.ui.sideOpen) S.ui.unread = 0;
+  $("#side")?.classList.toggle("open", S.ui.sideOpen);
   renderTop();
-}
-
-function toggleChat() {
-  S.ui.chatOpen = !S.ui.chatOpen;
-  S.ui.tray = false;
-  if (S.ui.chatOpen) S.ui.unread = 0;
-  renderChat();
-  renderTop();
-  renderTray();
-  if (S.ui.chatOpen) $("#chat input")?.focus();
-}
-
-// The emoji tray: one tap sends a reaction that pops up on everybody else's screen (no chat needed).
-function toggleTray() {
-  S.ui.tray = !S.ui.tray;
-  renderTray();
-}
-
-function renderTray() {
-  document.getElementById("tray")?.remove();
-  if (!S.ui.tray) return;
-  const tray = h("div", { class: "tray", id: "tray" }, (S.cfg.reactions || []).map((emoji) => h("button", { title: "Send", onclick: () => { send({ type: "react", emoji }); S.ui.tray = false; renderTray(); } }, emoji)));
-  document.body.append(tray);
-}
-
-document.addEventListener("pointerdown", (e) => {
-  if (S.ui.tray && !e.target.closest("#tray, .tray-btn")) {
-    S.ui.tray = false;
-    renderTray();
+  if (S.ui.sideOpen) {
+    const feed = $("#feed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+    renderReactions();
   }
-});
-
-function appendChat(entry) {
-  const feed = $("#chatfeed");
-  if (!feed) return;
-  feed.append(chatEntry(entry));
-  feed.scrollTop = feed.scrollHeight;
 }
 
 function showReaction(msg) {
@@ -967,7 +929,19 @@ function ensureTable(st, main) {
     "div",
     { class: "table" },
     h("section", { class: "area opp", id: "area-opp" }),
-    h("div", { class: "mid" }, h("div", { class: "mid-l" }, h("div", { class: "tiles", id: "tiles" }), h("div", { class: "pyr-wrap" }, h("div", { class: "pyramid", id: "pyramid" }))), h("div", { class: "mid-r" }, parts.races.el, h("div", { class: "map-wrap" }, parts.map.el), parts.track.el)),
+    h(
+      "div",
+      { class: "mid" },
+      h("div", { class: "mid-l" }, h("div", { class: "map-wrap" }, parts.map.el), parts.track.el),
+      h(
+        "div",
+        { class: "mid-r" },
+        h("div", { class: "rhead" }, h("div", { class: "turnbar", id: "turnbar" }), parts.races.el),
+        h("div", { class: "pyr-wrap" }, h("div", { class: "pyramid", id: "pyramid" })),
+        h("div", { class: "tiles", id: "tiles" }),
+        h("div", { class: "panel-act", id: "actpanel" }),
+      ),
+    ),
     h("section", { class: "area me", id: "area-me" }),
   );
   main.replaceChildren(table);
@@ -982,6 +956,8 @@ function renderTable(st, main, fresh, prev) {
   const g = st.game;
   const me = bottomSeat(st);
   const opp = 1 - me;
+  $("#area-opp").dataset.seat = opp;
+  $("#area-me").dataset.seat = me;
   morph($("#area-opp"), areaNodes(st, opp, "opp"));
   morph($("#area-me"), areaNodes(st, me, "me"));
   morph($("#tiles"), tilesRow(st, fresh));
@@ -1030,43 +1006,41 @@ function areaNodes(st, seat, where) {
   const sub = s.bot ? `${botInfo(s.bot)?.label || "bot"} bot` : s.autoplay ? "autopilot" : s.connected ? (seat === st.you.seat ? "you" : "online") : "offline";
   const timer = active && S.timer.endAt ? h("div", { class: "turn-timer" }, h("i", { id: `timer-${seat}` })) : null;
   const regionsHeld = Object.keys(g.units).filter((r) => g.units[r][seat] || g.fortress[r][seat]).length;
-  const stacks = COLORS.map((color) => {
+  // a pile per colour: its cards are the invisible landing spots of the flights and unfold when the pile is hovered
+  const piles = COLORS.map((color) => {
     const list = byColor[color];
-    // a band is 0.36 card widths tall; long stacks overlap more so they all fit the area's height
-    const mh = S.lay.sw * 0.36;
-    const room = S.lay.areaH ? S.lay.areaH - 34 - mh : 0;
-    const f = list.length > 1 && room ? Math.max(0.4, Math.min(1, room / ((list.length - 1) * mh))) : 1;
-    return h("div", { class: `stack s-${color} ${list.length ? "" : "empty"}`, "data-key": `stack:${color}`, style: { "--f": f.toFixed(3) } }, list.map((c) => cardFace(c, { mini: true, key: `card:${c.id}` })));
+    return h("div", { class: `tpile c-${color} ${list.length ? "" : "empty"}`, "data-key": `stack:${color}`, tabindex: 0, title: list.length ? `${list.length} ${color} card${list.length > 1 ? "s" : ""}` : "" }, h("i", { class: "pback" }), h("b", { class: "pn" }, list.length || ""), h("div", { class: "pile-cards" }, list.map((c) => cardFace(c, { mini: true, key: `card:${c.id}` }))));
   });
-  const tiles = g.tiles_owned[seat].map((id) => h("div", { class: "tchip", "data-key": `tile:${id}`, "data-tile": id }, ic(`r-${S.tiles[id].region}`), h("span", {}, S.tiles[id].name)));
+  const tiles = g.tiles_owned[seat].map((id) => h("div", { class: "tchip", "data-key": `tile:${id}`, "data-tile": id, title: S.tiles[id].name }, ic(`r-${S.tiles[id].region}`)));
   const tokens = g.tokens_owned[seat].map((id) => tokenFace(id, S.cfg, { cls: "small", key: `token:${id}` }));
+  const pips = Array.from({ length: S.cfg.fortresses_each }, (_, i) => h("i", { class: i < fortsLeft ? "on" : "" }));
   return [
-    h("div", { class: `pinfo side${seat} ${active ? "active" : ""}`, "data-key": "pinfo" },
-      h("div", { class: "pname-row" }, avatar(s, seat), h("div", { class: "pid" }, h("b", { class: "pname", title: s.name }, s.name), h("span", { class: "psub" }, `${SIDE_NAMES[seat]} · ${sub}`)),
-        st.host === S.me && !s.bot && !s.connected && st.status === "playing" ? h("button", { class: "btn small", title: "Let the autopilot play for them while they are away", onclick: () => send({ type: "autoplay", seat, on: !s.autoplay }) }, s.autoplay ? "Wait" : "Bot plays") : null),
-      h("div", { class: "stats" },
-        h("span", { class: "coins", title: "Coins" }, ic("coin"), h("b", {}, g.coins[seat])),
-        h("span", { class: "stat", title: "Units in your supply" }, ic("unit", "ic-unit", "Units"), h("b", {}, g.unit_supply[seat])),
-        h("span", { class: "stat", title: "Fortresses in your supply" }, ic("fort", "ic-fort"), h("b", {}, fortsLeft)),
-        h("span", { class: "stat regions", title: "Regions where you are present (7 wins at once)" }, ic(`r-${seat === 0 ? "gondor" : "mordor"}`), h("b", {}, `${regionsHeld}/7`)),
-      ),
-      h("div", { class: "pbadges" },
-        h("div", { class: "skills", title: "Skills: each symbol may pay one cost per turn" },
-          SKILLS.filter((k) => fixed[k]).map((k) => h("span", { class: "sk" }, ic(k), h("i", {}, `×${fixed[k]}`))),
-          alts.map((a) => h("span", { class: "sk alt" }, a.map((k) => ic(k)))),
-          wild ? h("span", { class: "sk alt wild", title: "Once per turn, any Skill" }, ic("ruse"), ic("leadership")) : null,
-          !Object.keys(fixed).length && !alts.length && !wild ? h("span", { class: "none" }, "no Skills") : null,
-        ),
-        h("div", { class: "races-row", title: "Race symbols on your Green cards (six different win at once)" },
-          RACES.map((r) => h("span", { class: `rs ${races[r] ? "on" : ""}`, title: `${RACE_NAMES[r]}: ${races[r] || 0}` }, ic(r), races[r] > 1 ? h("i", {}, `×${races[r]}`) : null)),
-          eagle ? h("span", { class: "rs on", title: "Eagle: counts as a Race" }, ic("eagle")) : null,
-        ),
-        chains.length ? h("div", { class: "chains", title: "Chaining symbols you own" }, chains.map((c) => ic(`ch-${c}`))) : null,
-      ),
+    h("div", { class: `hud-id pinfo side${seat} ${active ? "active" : ""}`, "data-key": "pinfo" },
+      avatar(s, seat),
+      h("div", { class: "pid" }, h("b", { class: "pname", title: s.name }, s.name), h("span", { class: "psub" }, `${SIDE_NAMES[seat]} · ${sub}`), active ? h("span", { class: "hud-turn" }, seat === st.you.seat ? "Your turn" : s.bot ? "thinking…" : "playing") : null),
+      st.host === S.me && !s.bot && !s.connected && st.status === "playing" ? h("button", { class: "btn small", title: "Let the autopilot play for them while they are away", onclick: () => send({ type: "autoplay", seat, on: !s.autoplay }) }, s.autoplay ? "Wait" : "Bot plays") : null,
       timer,
     ),
-    h("div", { class: "stacks", "data-key": "stacks" }, stacks),
-    h("div", { class: "pextra", "data-key": "pextra" }, h("div", { class: "tiles-own" }, tiles), h("div", { class: "tokens-own" }, tokens)),
+    h("div", { class: "hud-res", "data-key": "res" },
+      h("span", { class: "coins", title: "Coins" }, ic("coin"), h("b", {}, g.coins[seat]), h("small", {}, "Coins")),
+      h("span", { class: "hres", title: "Units in your supply" }, ic("unit", "ic-unit", "Units"), h("b", {}, g.unit_supply[seat]), h("small", {}, "in reserve")),
+      h("span", { class: "hres forts", title: "Fortresses in your supply" }, h("span", { class: "pips" }, pips), h("small", {}, "Fortresses")),
+      h("span", { class: "hres", title: "Regions where you are present (7 wins at once)" }, ic(`r-${seat === 0 ? "gondor" : "mordor"}`), h("b", {}, `${regionsHeld}/7`)),
+    ),
+    h("div", { class: "hud-sk skills", "data-key": "sk", title: "Skills: each symbol may pay one cost per turn" },
+      SKILLS.map((k) => h("span", { class: `sk ${fixed[k] ? "" : "zero"}`, title: SKILL_NAMES[k] }, ic(k), h("i", {}, fixed[k] || 0))),
+      alts.map((a) => h("span", { class: "sk alt" }, a.map((k) => ic(k)))),
+      wild ? h("span", { class: "sk alt wild", title: "Once per turn, any Skill" }, ic("ruse"), ic("leadership")) : null,
+      !Object.keys(fixed).length && !alts.length && !wild ? h("span", { class: "none" }, "no Skills") : null,
+    ),
+    h("div", { class: "hud-rs", "data-key": "rs" },
+      h("div", { class: "races-row", title: "Race symbols on your Green cards (six different win at once)" },
+        RACES.map((r) => h("span", { class: `rs ${races[r] ? "on" : ""}`, title: `${RACE_NAMES[r]}: ${races[r] || 0}` }, ic(r), races[r] > 1 ? h("i", {}, `×${races[r]}`) : null)),
+        eagle ? h("span", { class: "rs on", title: "Eagle: counts as a Race" }, ic("eagle")) : null,
+      ),
+      chains.length ? h("div", { class: "chains", title: "Chaining symbols you own" }, chains.map((c) => ic(`ch-${c}`))) : null,
+    ),
+    h("div", { class: "hud-tab", "data-key": "tab" }, h("div", { class: "tiles-own" }, tiles), h("div", { class: "tokens-own" }, tokens), h("div", { class: "piles-own" }, piles)),
   ];
 }
 
@@ -1167,6 +1141,8 @@ function onRegion(region) {
 }
 
 // ------------------------------------------------------------------ layout: card size from the room we have
+// Landscape: a slim player strip on top and bottom; between them the map with the Quest of the Ring on the left and, on the
+// right, the Chapter's pyramid, the Landmark tiles and the actions. The map is as large as the height allows.
 function layout(force = false) {
   const main = $("#main");
   const table = main?.querySelector(".table");
@@ -1174,7 +1150,8 @@ function layout(force = false) {
   const W = main.clientWidth;
   const H = main.clientHeight;
   const g = S.state?.game;
-  const key = `${W}x${H}/${g?.chapter}/${S.ui.chatOpen}`;
+  const hudSum = $("#area-opp").offsetHeight + $("#area-me").offsetHeight; // the strips grow when their content needs a second row
+  const key = `${W}x${H}/${g?.chapter}/${hudSum}`;
   if (!force && key === S.layoutKey) return;
   S.layoutKey = key;
   const portrait = W < 820 || W / H < 0.95;
@@ -1183,22 +1160,18 @@ function layout(force = false) {
   if (portrait) {
     cw = Math.max(34, Math.min(68, (W - 20) / 6.6));
     table.style.setProperty("--mapw", `${W - 16}px`);
-    table.style.setProperty("--areah", "auto");
   } else {
-    const areaH = Math.max(108, Math.min(158, H * 0.16));
-    const midH = H - areaH * 2 - 24;
-    const leftW = Math.max(300, Math.min(W * 0.42, W - 600));
+    const gap = 8;
+    const midH = H - hudSum - gap * 4;
     const late = g?.chapter === 3; // the third chapter's layout is taller and narrower
-    cw = Math.max(36, Math.min(96, leftW / (late ? 4.4 : 6.6), (midH - 8) / ((late ? 5.68 : 4.26) + 1.05)));
-    const rightW = W - leftW - 20;
-    const mapW = Math.max(240, Math.min(rightW, (midH - 70) / 0.87)); // the map (0.68 of its width) + the Quest strip (0.192) + the Races row
+    const mapW = Math.max(300, Math.min(W * 0.55, (midH - gap - 24) / 0.872));
+    const rightW = W - mapW - gap * 3 - 8;
+    const pyrH = late ? 5.68 : 4.26; // pyramid height in card widths
+    const fixedH = 40 + 36 + 124; // turn header, Landmark label spacing, actions panel and padding
+    cw = Math.max(34, Math.min(96, rightW / (late ? 4.4 : 6.5), (midH - fixedH) / (pyrH + 1.0)));
     table.style.setProperty("--mapw", `${mapW}px`);
-    table.style.setProperty("--areah", `${areaH}px`);
   }
   table.style.setProperty("--cw", `${cw}px`);
-  const aw = portrait ? Math.min(84, (W - 24) / 6.4) : Math.min(cw * 1.4, (W - 208 - 168 - 64) / 6.4);
-  table.style.setProperty("--sw", `${Math.max(52, aw)}px`);
-  S.lay = { areaH: portrait ? 0 : Math.max(108, Math.min(158, H * 0.16)), sw: Math.max(52, aw) };
 }
 window.addEventListener("resize", () => layout());
 

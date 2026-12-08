@@ -82,7 +82,12 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
   `rules.js`, `sound.js` (synthesised).
 - States queue behind the animation of the previous one (`S.busyUntil`); each event of a state is replayed as a flight,
   pop or flash (`timeline` → `playItem`). The state itself is drawn in its final form at once.
-- Chat is off by default and never remembered: a top-bar button opens it as a floating popover (it may cover the table
-  while open); a new message only adds an unread count to the button. Reactions need no chat: the 😀 button opens an
-  emoji tray, and a reaction pops up big over the map on every other screen (a small echo by your own name on yours).
+- Layout (landscape): a slim strip per player on top and bottom (Coins, Units and Fortresses in reserve, Skills, Race
+  symbols, chaining symbols, one pile per colour of played cards that unfolds on hover, owned Landmarks and tokens);
+  between them the map with the Quest of the Ring below it on the left, and the pyramid, the Landmark tiles and the
+  actions on the right. `layout()` sizes the map from the height left after the strips (which grow to two rows when their
+  content needs it). Portrait stacks everything and keeps the actions panel stuck to the bottom of the screen.
+- The log, the chat and the emoji reactions are one drawer ("Chat & log", as in Harmonies): closed by default and never
+  remembered, opened by the 💬 button (it may cover the table); a new message only adds an unread count to the button.
+  An emoji sends a reaction that pops up big over the map on every other screen (a small echo by your own name on yours).
   There are no hints. Nothing animates while the table waits: pulses are opacity/transform on HTML only.

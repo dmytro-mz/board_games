@@ -147,30 +147,36 @@ async def play(args: argparse.Namespace, seed: int) -> int:
             shots.mkdir(parents=True, exist_ok=True)
             await page.screenshot(path=str(shots / "lobby.png"))
         await page.click("text=Begin the duel")
-        # chat is optional and hidden by default: nothing of it is on the page until the top-bar button is pressed
+        # the log, the chat and the emoji are one drawer, closed by default and opened by the 💬 button
         await page.wait_for_selector(".chat-btn")
-        assert await page.locator(".chat-body, .chat-form").count() == 0, "the chat must be hidden by default"
+        assert await page.locator("#side.open").count() == 0, "the chat & log drawer must be closed by default"
         await page.click(".chat-btn")
+        await page.wait_for_selector("#side.open .reactions button")
         await page.fill(".chat-form input", "hello from the check")
         await page.press(".chat-form input", "Enter")
-        await page.wait_for_selector(".chat-feed .entry.chat")
-        await page.click(".chat-body .icon-btn")
-        assert await page.locator(".chat-body").count() == 0
-        # somebody else writes: the chat stays closed and its button shows an unread count of 1
+        await page.wait_for_selector("#feed .entry.chat")
+        assert await page.locator("#feed .entry.log").count() > 0, "the log shares the drawer with the chat"
+        if shots:
+            await page.wait_for_timeout(350)
+            await page.screenshot(path=str(shots / "drawer.png"))
+        await page.click("#side .side-head .icon-btn")
+        assert await page.locator("#side.open").count() == 0
+        # somebody else writes: the drawer stays closed and its button shows an unread count of 1
         watcher = room.join("w" * 32, "Frodo fan")
         room.handle(watcher.id, {"type": "chat", "text": "good luck"})
         await page.wait_for_selector(".chat-btn .badge-dot")
         assert (await page.locator(".chat-btn .badge-dot").inner_text()).strip() == "1"
-        assert await page.locator(".chat-body").count() == 0, "a new message must not open the chat"
-        # a reaction from somebody else pops up big on this screen; my own goes out through the emoji tray
+        assert await page.locator("#side.open").count() == 0, "a new message must not open the drawer"
+        # a reaction from somebody else pops up big on this screen
         room.handle(watcher.id, {"type": "react", "emoji": "🎉"})
         await page.wait_for_selector(".reaction.big")
         if shots:
             await page.wait_for_timeout(450)
             await page.screenshot(path=str(shots / "reaction.png"))
-        await page.click(".tray-btn")
-        await page.click("#tray button >> nth=0")
-        assert await page.locator("#tray").count() == 0, "the tray closes after a pick"
+        # my own reaction goes out through the drawer's emoji row
+        await page.click(".chat-btn")
+        await page.click("#side .reactions button >> nth=0")
+        await page.click("#side .side-head .icon-btn")
         seen: set[str] = set()
         idle = 0
         steps = 0
