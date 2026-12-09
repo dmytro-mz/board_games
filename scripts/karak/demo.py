@@ -85,7 +85,7 @@ async def serving(app: Starlette, room: Room, port: int = PORT) -> AsyncIterator
 
 
 async def run(args: argparse.Namespace) -> None:
-    room = prepare(args.stage, args.turns, args.bots, args.seed, regent=args.regent, hero=args.hero)
+    room = prepare(args.stage, args.turns, args.bots, args.seed, regent=args.regent, hero=args.hero, sidhar=args.sidhar)
     app = game_app("karak")
     async with serving(app, room, args.port) as url:
         w, h = args.size.split("x")
@@ -111,6 +111,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--regent", action="store_true", help="Karak: Regent expansion and the Lord of Karak")
+    ap.add_argument("--sidhar", action="store_true", help="Karak: Sidhar, Kirima, Elspeth")
     ap.add_argument("--hero", default="warrior")
     asyncio.run(run(ap.parse_args()))
 

@@ -129,6 +129,31 @@ class Check:
     async def click(self, selector: str) -> None:
         await self.press(self.page.locator(selector).first, selector)
 
+    async def _uncovered(self, selector: str) -> bool:
+        return await self.page.evaluate(
+            """(sel) => {
+              const e = document.querySelector(sel);
+              if (!e) return false;
+              const r = e.getBoundingClientRect();
+              const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return !!t && e.contains(t);
+            }""",
+            selector,
+        )
+
+    async def pile(self, selector: str, button: str) -> None:
+        """Click a deck pile on the board. On a phone a summary panel can sit over the piles: a player closes or folds
+        it first, and when it still covers the pile uses the dock button instead."""
+        if not await self._uncovered(selector):
+            ok = self.page.locator("#resolve:not(.hidden) #ok-btn")
+            if await ok.count() and await ok.is_visible():
+                await self.press(ok, "the turn summary's close button")
+            fold = self.page.locator("#resolve:not(.hidden):not(.min) #res-min")
+            if not await self._uncovered(selector) and await fold.count() and await fold.is_visible():
+                await self.press(fold, "the fold button of the summary")
+                await self.settle()
+        await self.click(selector if await self._uncovered(selector) else button)
+
     async def city(self, city: str) -> None:
         """Pick a city on the map: tap or click its dot (panned into view first), or keyboard focus + Enter."""
         self.cities = getattr(self, "cities", 0) + 1
@@ -321,7 +346,16 @@ class Check:
                 before = self.room.seq
                 acted = self.room.status == "playing" and await self.step()
             if not acted:
-                await self.until(lambda b=before: self.room.seq > b or self.room.status != "playing", "the others", 60)
+                # (also done when the other seat has stopped at the half-way mark: nobody is left to move)
+                await self.until(
+                    lambda b=before: (
+                        self.room.seq > b
+                        or self.room.status != "playing"
+                        or (stop_after_turn is not None and self.game.turn > stop_after_turn)
+                    ),
+                    "the others",
+                    60,
+                )
 
     async def step(self) -> bool:
         """Do this seat's next move if it has one (also an event out of turn); False if it waits for others."""
@@ -367,13 +401,13 @@ class Check:
             before = self.room.seq
             # every other draw from the player deck on the board
             pile = self.counts.get("draw", 0) % 2 == 1
-            await self.click("#pdeck.ready" if pile else "#draw-btn")
+            await (self.pile("#pdeck.ready", "#draw-btn") if pile else self.click("#draw-btn"))
             self.count("draw")
             await self.landed(before, "the draw")
         elif isinstance(action, A.Continue):
             before = self.room.seq
             pile = self.counts.get("continue", 0) % 3 == 2
-            await self.click("#ideck.ready" if pile else "#continue-btn")
+            await (self.pile("#ideck.ready", "#continue-btn") if pile else self.click("#continue-btn"))
             self.count("continue")
             await self.landed(before, "continue")
         else:
