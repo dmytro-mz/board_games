@@ -18,22 +18,32 @@ export const S = {
 
 export function freshUi() {
   return {
-    mode: null, // drive | direct | charter | shuttle | dispatch | airlift | grant
+    mode: null, // drive | direct | charter | shuttle | dispatch | airlift | grant | resilient | station
     pawn: null, // the pawn the Dispatcher moves (null: their own)
     airlift: null, // the pawn an Airlift moves
-    flow: false, // an event card is being played: hold back the forced dialogs
+    station: null, // station mode: { kind: "build" | "grant", city } the station that moves goes to
+    flow: false, // an event card is being played
     passArm: false,
     feed: [],
     feedQueue: [],
     holding: false,
-    fx: {},
+    fx: {}, // map effects; fx.pending holds the cubes a card reveal hasn't reached yet
     unread: 0,
     turnEvents: [],
     infectPanel: null,
     prevT: null,
-    forced: null,
     overShown: false,
+    resMin: null, // { key, min }: the resolve panel folded down to its title bar
+    resFocus: [],
+    discardSel: new Set(), // hand limit: the cards picked in the hand
+    fc: null, // Forecast: { key, order }
+    sent: null, // { key }: a discard or Forecast order is on its way
+    stage: freshStage(),
   };
+}
+
+export function freshStage() {
+  return { queue: [], view: null, running: false, skip: false };
 }
 
 export const st = () => S.state;

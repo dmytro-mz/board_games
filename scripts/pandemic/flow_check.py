@@ -410,7 +410,7 @@ class Flow:
             await self.shot(boris, "after-reload-phone")
             await asyncio.gather(*(c.play() for c in checks))
         for p in (anna, boris, carl):
-            await p.page.wait_for_selector(".over-hero", timeout=10000)
+            await p.page.wait_for_selector(".over-hero", timeout=30000)  # after the last cards play out
         res = room.game.result
         print(f"game: {'won' if res.won else 'lost (' + res.reason + ')'} on turn {res.turn}")
         for c, p in zip(checks, (anna, boris), strict=True):

@@ -613,3 +613,102 @@ h2.sec { font-size: 16px; margin: 0 0 4px; padding: 0; border: 0; }
 .stat-lines { padding: 0 24px 12px; color: var(--muted); }
 .erad svg { opacity: 0.75; }
 .modal-body .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ============================================================ the table: card piles, cards in flight, banners */
+.piles { position: absolute; left: 10px; bottom: 10px; z-index: 6; display: flex; align-items: flex-end; gap: 14px; padding: 6px 12px 10px 10px; border-radius: 12px; background: rgba(12, 21, 37, 0.82); border: 1px solid var(--line); }
+.pg { display: flex; flex-direction: column; gap: 4px; }
+.pg-l { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.pg-row { display: flex; gap: 10px; align-items: flex-end; }
+.pile { position: relative; width: 44px; height: 60px; padding: 0; border: 0; border-radius: 6px; background: transparent; flex: none; }
+.pile:hover { outline: 2px solid rgba(47, 214, 181, 0.6); outline-offset: 2px; }
+.pile .cnt { position: absolute; right: -8px; bottom: -8px; min-width: 22px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface-3); border: 1px solid var(--line); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; color: var(--text); }
+.pile.deck .cback { box-shadow: 2px 2px 0 -1px #0a1322, 3px 3px 0 0 rgba(170, 195, 235, 0.35), 5px 5px 0 -1px #0a1322, 6px 6px 0 0 rgba(170, 195, 235, 0.25); }
+.pile.deck.out .cback { opacity: 0.25; box-shadow: none; }
+.pile.ready { outline: 2px solid var(--you); outline-offset: 3px; }
+/* the glow pulses on a pseudo-element's opacity: an idle table must not repaint every frame (tech_rules 5.4) */
+.pile.ready::after { content: ""; position: absolute; inset: 0; border-radius: 6px; box-shadow: 0 0 18px rgba(47, 214, 181, 0.55); opacity: 0; pointer-events: none; animation: pile-pulse 1.6s ease-in-out infinite; }
+@keyframes pile-pulse { 50% { opacity: 1; } }
+.pile .go { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap; background: var(--you); color: var(--you-ink); font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; pointer-events: none; }
+.piles .skip { position: absolute; left: 0; bottom: calc(100% + 8px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45); }
+.pg:has(.ready) .pg-l { visibility: hidden; } /* the "Draw 2" / "Infect" tag takes its place */
+.cback { position: absolute; inset: 0; border-radius: inherit; display: grid; place-items: center; }
+.cback.p { background: radial-gradient(circle at 50% 40%, #2a4f86, #142848 70%); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18); color: rgba(220, 235, 255, 0.75); }
+.cback.i { background: radial-gradient(circle at 50% 40%, #2d5a22, #10240c 70%); box-shadow: inset 0 0 0 2px rgba(123, 217, 87, 0.45); color: var(--infect); font-size: 22px; line-height: 1; }
+.flier .cback { border-radius: 10px; }
+.flier .cback.i { font-size: 54px; }
+.mini { position: absolute; inset: 0; border-radius: 6px; padding: 4px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; overflow: hidden; font-family: var(--cond); font-size: 12px; line-height: 1.05; font-weight: 700; text-align: left; color: #fff; hyphens: auto; overflow-wrap: anywhere; }
+.mini.empty { border: 1.5px dashed var(--line); }
+.mini.blue { background: #2e6fd1; }
+.mini.yellow { background: #e3b324; color: #231a00; }
+.mini.black { background: #2f3440; box-shadow: inset 0 0 0 1px #7c8597; }
+.mini.red { background: #c93a32; }
+.mini.event { background: #e6c25e; color: #3a2600; justify-content: space-between; }
+.mini.epi { background: #2f6b25; align-items: center; justify-content: center; }
+.mini.epi .bio { font-size: 18px; }
+.mini.inf { background: #10240c; border: 1.5px dashed rgba(123, 217, 87, 0.7); justify-content: space-between; }
+.chip.epi { background: #2f6b25; color: #fff; }
+.board.picking .piles { opacity: 0.55; }
+.pile-pop { position: absolute; left: 10px; bottom: 104px; z-index: 21; width: min(340px, calc(100% - 20px)); max-height: calc(100% - 124px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 40px 12px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); color: var(--muted); }
+.pile-pop p { margin: 0 0 8px; }
+.pile-pop p b { color: var(--text); }
+.pile-pop .icon-btn { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; }
+.resolve.left { max-height: calc(100% - 124px); }
+#map .mark text { font-family: var(--font); font-weight: 700; fill: var(--infect-ink); pointer-events: none; }
+#map .mark { pointer-events: none; }
+.flash.safe { stroke: var(--you); }
+
+#fly { position: fixed; inset: 0; pointer-events: none; z-index: 45; overflow: hidden; }
+.flier { position: absolute; left: 0; top: 0; width: 96px; height: 132px; transform-origin: 0 0; perspective: 900px; will-change: transform; }
+.fl-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.fl-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.fl-front { transform: rotateY(180deg); }
+.fl-front .pcard { width: 100%; height: 100%; }
+.flier.boom .fl-face { box-shadow: 0 0 0 3px var(--infect), 0 0 46px rgba(123, 217, 87, 0.8); }
+.flier.hot .fl-face { box-shadow: 0 0 0 3px var(--alert), 0 0 40px rgba(255, 92, 122, 0.8); }
+.icard { position: absolute; inset: 0; border-radius: 10px; background: #10240c; border: 2px dashed rgba(123, 217, 87, 0.75); display: flex; flex-direction: column; justify-content: space-between; padding: 8px; color: var(--text); }
+.icard .ic-top { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--infect); }
+.icard b { font-family: var(--cond); font-size: 22px; line-height: 1.05; }
+.icard .ic-col { font-size: 12px; color: var(--muted); }
+.banner { position: absolute; transform: translate(-50%, -50%); max-width: min(560px, calc(100vw - 32px)); background: rgba(12, 21, 37, 0.95); border: 2px solid var(--line); border-radius: 14px; padding: 12px 22px; text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+.banner.epi { border-color: var(--infect); }
+.banner b { display: block; font-size: 28px; line-height: 1.15; }
+.banner .bio { color: var(--infect); }
+.banner span { display: block; color: var(--muted); margin-top: 4px; }
+.banner span b { display: inline; font-size: inherit; color: var(--text); }
+.pcard.incoming { visibility: hidden; }
+
+/* resolve panel folded to its title bar (and its buttons) so the map is free */
+.res-head .rh { flex: 1; min-width: 0; }
+.res-head .icon-btn { width: 32px; height: 32px; }
+.res-head .boom, .fc-cubes .boom { color: var(--alert); font-weight: 700; }
+.resolve.min { width: auto; max-width: min(440px, calc(100% - 76px)); }
+.resolve.min .res-body, .resolve.min .res-foot .note { display: none; }
+.resolve.min .res-head { border-bottom: 0; padding: 8px 8px 8px 12px; }
+.resolve.min .res-head h2 { font-size: 16px; }
+.resolve.min .res-foot { border-top: 0; padding-top: 0; }
+.resolve.min .res-head:only-child { padding-bottom: 8px; }
+.fc-cubes .boom { display: inline-flex; align-items: center; gap: 2px; }
+
+/* hand limit: the cards are picked right in the hand */
+.hand-panel.picking .hand-head .pick-note { color: var(--alert); font-weight: 700; font-size: 12px; }
+.hand-panel.picking .pcard[aria-pressed="true"] { outline-color: var(--alert); }
+.hand-panel.picking .pcard[aria-pressed="true"] .tick { background: var(--alert); color: var(--alert-ink); }
+.wait.limit { border-color: rgba(255, 92, 122, 0.5); border-style: solid; }
+
+@container board (max-width: 720px) {
+  .piles { top: 8px; bottom: auto; left: 8px; padding: 4px 8px 8px 6px; gap: 8px; }
+  .pg-l { display: none; }
+  .pg { padding-top: 0; }
+  .pg-row { gap: 8px; }
+  .pile { width: 30px; height: 42px; }
+  .pile .cnt { right: -7px; bottom: -7px; min-width: 18px; height: 16px; line-height: 14px; padding: 0 3px; }
+  .mini { font-size: 0; }
+  .mini.epi .bio { font-size: 14px; }
+  .cback.p .ic { width: 14px; height: 14px; }
+  .cback.i { font-size: 16px; }
+  .pile .go { bottom: auto; top: calc(100% + 10px); }
+  .piles .skip { bottom: auto; top: calc(100% + 34px); }
+  .pile-pop { top: 64px; bottom: auto; left: 8px; max-height: calc(100% - 80px); }
+  .resolve.left { max-height: 62%; }
+  .board.picking .piles { display: none; }
+}

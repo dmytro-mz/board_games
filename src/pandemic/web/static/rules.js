@@ -135,6 +135,8 @@ export function modeTargets(mode = S.ui.mode) {
     return all.filter((c) => c !== at);
   }
   if (mode === "grant") return all.filter((c) => !stations().includes(c));
+  if (mode === "resilient") return [...new Set(g().infection_discard)];
+  if (mode === "station") return stations().filter((c) => c !== S.ui.station?.city);
   const self = me();
   if (!self) return [];
   const p = movingPawn();

@@ -81,6 +81,7 @@ export function miniMap(id) {
 export function cardHtml(c, o = {}) {
   const tag = o.pick ? `aria-pressed="${!!o.sel}"` : "";
   const dis = o.disabled ? "disabled" : "";
+  const cls = o.cls ? ` ${o.cls}` : "";
   if (c === null) return `<div class="pcard back" aria-label="Hidden card"><span class="cname">?</span></div>`;
   if (c === "epidemic") {
     return `<div class="pcard epidemic" aria-label="Epidemic card"><span class="bio-big">☣︎</span><span class="cname">Epidemic</span></div>`;
@@ -88,10 +89,10 @@ export function cardHtml(c, o = {}) {
   if (isEv(c)) {
     const e = EVENTS[c];
     const extra = o.stored ? '<span class="stored-tag">Stored</span>' : "";
-    return `<button class="pcard event" data-card="${c}" ${tag} ${dis} aria-label="Event ${e.name}: ${e.text}" title="${e.name}: ${e.text}"><span class="eico">${icon("event")}</span><span class="cname">${e.name}</span><span class="etext">${e.text}</span><span class="ctype">Event<span class="any"> · play any time</span></span>${extra}<span class="tick">${icon("check", 16)}</span></button>`;
+    return `<button class="pcard event${cls}" data-card="${c}" ${tag} ${dis} aria-label="Event ${e.name}: ${e.text}" title="${e.name}: ${e.text}"><span class="eico">${icon("event")}</span><span class="cname">${e.name}</span><span class="etext">${e.text}</span><span class="ctype">Event<span class="any"> · play any time</span></span>${extra}<span class="tick">${icon("check", 16)}</span></button>`;
   }
   const ci = CITIES[c];
-  return `<button class="pcard ${ci.color}" data-card="${c}" ${tag} ${dis} aria-label="${ci.name}, ${ci.color}${o.here ? ", you are here" : ""}">
+  return `<button class="pcard ${ci.color}${cls}" data-card="${c}" ${tag} ${dis} aria-label="${ci.name}, ${ci.color}${o.here ? ", you are here" : ""}">
     <span class="mapbox">${miniMap(c)}${o.here ? `<span class="here">${icon("pin")}Here</span>` : ""}</span>
     <span class="cname">${ci.name}</span>
     <span class="ctype">${glyph(ci.color, 10, true)}${DNAME[ci.color]}</span>

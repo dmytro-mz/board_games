@@ -24,8 +24,14 @@ cures before time runs out; bots can fill empty seats.
   move their seat to another device, or hand it to the autopilot if they drop out.
 - **A map that fits any window**: zoom and pan from the whole world down to a crowded region; Pacific routes
   are drawn at the map edge. The table rearranges itself from a full HD screen down to a phone.
-- **Table extras**: chat and emoji reactions, synthesised sounds, animated pawns and outbreaks, a step-by-step
-  panel for draws, epidemics and infections, game statistics, keyboard shortcuts.
+- **Cards on the table**: the player and infection decks and their discard piles lie beside the map. You draw
+  from the deck; cards are turned over one at a time and fly into hands, and each infection card lands beside its
+  city before the cubes appear. Epidemics play out step by step (Skip or Esc shows the result at once).
+- **The map is never hidden**: decisions happen next to it. Discard down to the hand limit right in your hand,
+  arrange the Forecast with its cities numbered on the map, and pick Resilient Population or the research station
+  to move on the map. The step-by-step panel for draws, epidemics and infections folds down to a bar.
+- **Table extras**: chat and emoji reactions, synthesised sounds, animated pawns and outbreaks, game statistics,
+  keyboard shortcuts.
 - **Fair play**: the server holds the game state and checks every move. With closed hands nobody sees another
   player's cards or what they draw (Epidemics are public). The order of the decks stays on the server; only
   Forecast reveals the top of the infection deck.
@@ -114,7 +120,8 @@ uv run python scripts/pandemic/flow_check.py --closed                      # a w
 
 `ui_check.py` lets the Expert bot decide the human's moves and then performs them the way a player would: through
 the map popover or an action button and a highlighted city, the share and cure dialogs, event cards with their
-map modes, the hand-limit dialog, Forecast arranging, Continue after epidemics, plus occasional undo.
+map modes, hand-limit discards picked in the hand, Forecast arranging, moved stations picked on the map, drawing
+and continuing from the dock, the resolve panel or the card piles, plus occasional undo.
 
 `flow_check.py` opens three browsers like three friends would: the host on a laptop types a name and creates
 the table, a second player on a touch phone joins by code, a third opens the invite link and watches. It covers
