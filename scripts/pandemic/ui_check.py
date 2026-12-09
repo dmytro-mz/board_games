@@ -4,8 +4,9 @@ uv run python scripts/ui_check.py [--size 1280x720] [--bots 2] [--seed 1] [--gam
 
 The Expert planner decides what the human seat should do; the script then does it the way a player would: open a
 city on the map (keyboard focus + Enter) and pick a move in its popover, or use the action buttons and click a
-highlighted city, share and cure in their dialogs, play event cards from the hand, discard in the hand-limit
-dialog, arrange the Forecast with the arrow buttons, draw and continue from the dock and the resolve panel.
+highlighted city, share and cure in their dialogs, play event cards from the hand, pick the hand-limit discards in
+the hand, arrange the Forecast with the arrow buttons in its board panel, pick Resilient Population and moved
+stations on the map, draw and continue from the dock, the resolve panel and the card piles on the board.
 Any JS error, server-side error toast or a move that doesn't land fails the run (a screenshot is saved in shots/).
 """
 
@@ -128,6 +129,31 @@ class Check:
     async def click(self, selector: str) -> None:
         await self.press(self.page.locator(selector).first, selector)
 
+    async def _uncovered(self, selector: str) -> bool:
+        return await self.page.evaluate(
+            """(sel) => {
+              const e = document.querySelector(sel);
+              if (!e) return false;
+              const r = e.getBoundingClientRect();
+              const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return !!t && e.contains(t);
+            }""",
+            selector,
+        )
+
+    async def pile(self, selector: str, button: str) -> None:
+        """Click a deck pile on the board. On a phone a summary panel can sit over the piles: a player closes or folds
+        it first, and when it still covers the pile uses the dock button instead."""
+        if not await self._uncovered(selector):
+            ok = self.page.locator("#resolve:not(.hidden) #ok-btn")
+            if await ok.count() and await ok.is_visible():
+                await self.press(ok, "the turn summary's close button")
+            fold = self.page.locator("#resolve:not(.hidden):not(.min) #res-min")
+            if not await self._uncovered(selector) and await fold.count() and await fold.is_visible():
+                await self.press(fold, "the fold button of the summary")
+                await self.settle()
+        await self.click(selector if await self._uncovered(selector) else button)
+
     async def city(self, city: str) -> None:
         """Pick a city on the map: tap or click its dot (panned into view first), or keyboard focus + Enter."""
         self.cities = getattr(self, "cities", 0) + 1
@@ -202,7 +228,7 @@ class Check:
         elif isinstance(action, A.Build):
             await self.click('#dock .act[data-act="build"]')
             if action.remove:
-                await self.click(f'.modal [data-st="{action.remove}"]')
+                await self.city(action.remove)  # all stations built: the one that moves is picked on the map
             self.count("build")
         elif isinstance(action, (A.Give, A.Take)):
             await self.click('#dock .act[data-act="share"]')
@@ -244,9 +270,9 @@ class Check:
         card = EVENT_CARD[type(action)]
         before = self.room.seq
         await self.page.keyboard.press("Escape")
-        if await self.page.locator(f'.modal [data-event="{card}"]').count():
-            await self.click(f'.modal [data-event="{card}"]')
-        elif await self.page.locator(f'#hand .pcard[data-card="{card}"]').count():
+        if await self.page.locator(f'#dock .limit [data-event="{card}"]').count():
+            await self.click(f'#dock .limit [data-event="{card}"]')  # over the hand limit a card click picks it
+        elif await self.page.locator(f'#hand .pcard[data-card="{card}"]:not([aria-pressed])').count():
             await self.click(f'#hand .pcard[data-card="{card}"]')
         else:
             await self.click(f'[data-event="{card}"]')
@@ -258,11 +284,12 @@ class Check:
             case A.GovernmentGrant(city, remove):
                 await self.city(city)
                 if remove:
-                    await self.click(f'.modal [data-st="{remove}"]')
+                    await self.city(remove)
             case A.OneQuietNight() | A.Forecast():
                 await self.click(".modal #ok")
             case A.ResilientPopulation(city):
-                await self.click(f'.modal [data-id="{city}"]')
+                await self.page.locator(f'#map .city.target[data-id="{city}"]').wait_for(state="attached", timeout=4000)
+                await self.city(city)
         self.count(EVENT_NAMES[EventCard(card)])
         await self.landed(before, str(action))
 
@@ -275,25 +302,27 @@ class Check:
                 if not cards:
                     await self.event(a)
                     return
-                a = A.Discard(EVENT_CARD[type(a)])  # one dialog discards all: drop the event it wanted to spend
+                a = A.Discard(EVENT_CARD[type(a)])  # one pick discards all: drop the event it wanted to spend
             g.play(self.seat, a)
             cards.append(a.card)
-        await self.page.locator(".modal .pick").wait_for(timeout=6000)
+        await self.page.locator("#limit-ok").wait_for(timeout=6000)
         for c in cards:
-            await self.click(f'.modal .pcard[data-card="{c}"]')
+            await self.click(f'#hand .pcard[data-card="{c}"]')
         before = self.room.seq
-        await self.click("#pick-ok")
+        await self.click("#limit-ok")
         self.count("discard")
         await self.landed(before, "the discard")
 
     async def forecast(self, action: A.ForecastOrder) -> None:
-        await self.page.locator(".fc-list").wait_for(timeout=6000)
+        await self.page.locator("#resolve .fc-list").wait_for(timeout=6000)
+        if await self.page.locator("#resolve.min").count():
+            await self.click("#res-min")
         order = list(action.order)
         for i, want in enumerate(order):
             current = await self.page.locator(".fc-list .ichip").evaluate_all("els => els.map(e => e.dataset.id)")
             j = current.index(want)
             for k in range(j, i, -1):
-                await self.click(f'.modal [data-up="{k}"]')
+                await self.click(f'#resolve [data-up="{k}"]')
         current = await self.page.locator(".fc-list .ichip").evaluate_all("els => els.map(e => e.dataset.id)")
         if current != order:
             await self.fail(f"forecast order {current} != {order}")
@@ -307,7 +336,8 @@ class Check:
         while True:
             await self.settle()
             if self.room.status != "playing":
-                await self.page.wait_for_selector(".over-hero", timeout=10000)
+                # the result opens once the last cards have played out on the table
+                await self.page.wait_for_selector(".over-hero", timeout=30000)
                 return
             if stop_after_turn is not None and self.game.turn > stop_after_turn:
                 return
@@ -316,7 +346,16 @@ class Check:
                 before = self.room.seq
                 acted = self.room.status == "playing" and await self.step()
             if not acted:
-                await self.until(lambda b=before: self.room.seq > b or self.room.status != "playing", "the others", 60)
+                # (also done when the other seat has stopped at the half-way mark: nobody is left to move)
+                await self.until(
+                    lambda b=before: (
+                        self.room.seq > b
+                        or self.room.status != "playing"
+                        or (stop_after_turn is not None and self.game.turn > stop_after_turn)
+                    ),
+                    "the others",
+                    60,
+                )
 
     async def step(self) -> bool:
         """Do this seat's next move if it has one (also an event out of turn); False if it waits for others."""
@@ -360,12 +399,15 @@ class Check:
             await self.event(action)
         elif isinstance(action, A.DrawCards):
             before = self.room.seq
-            await self.click("#draw-btn")
+            # every other draw from the player deck on the board
+            pile = self.counts.get("draw", 0) % 2 == 1
+            await (self.pile("#pdeck.ready", "#draw-btn") if pile else self.click("#draw-btn"))
             self.count("draw")
             await self.landed(before, "the draw")
         elif isinstance(action, A.Continue):
             before = self.room.seq
-            await self.click("#continue-btn")
+            pile = self.counts.get("continue", 0) % 3 == 2
+            await (self.pile("#ideck.ready", "#continue-btn") if pile else self.click("#continue-btn"))
             self.count("continue")
             await self.landed(before, "continue")
         else:

@@ -33,14 +33,15 @@ def prepare(
     delay_scale: float = 0.0,
     regent: bool = False,
     hero: str = "warrior",
+    sidhar: bool = False,
 ) -> Room:
     """A room with one human ("Dima", token TOKEN) and bots, fast-forwarded to `stage`."""
     room = Room("DEMO", delay_scale=delay_scale, seed=seed)
     me = room.join(TOKEN, "Dima")
     for key in ["champion", "adventurer", "squire", "champion"][:bots]:
         room.handle(me.id, {"type": "add_bot", "bot": key})
-    if regent:
-        room.handle(me.id, {"type": "settings", "changes": {"expansion": True, "lord": True}})
+    if regent or sidhar:
+        room.handle(me.id, {"type": "settings", "changes": {"expansion": regent, "lord": regent, "sidhar": sidhar}})
     room.handle(me.id, {"type": "pick_hero", "hero": hero})
     if stage == "lobby":
         return room
@@ -84,7 +85,7 @@ async def serving(app: Starlette, room: Room, port: int = PORT) -> AsyncIterator
 
 
 async def run(args: argparse.Namespace) -> None:
-    room = prepare(args.stage, args.turns, args.bots, args.seed, regent=args.regent, hero=args.hero)
+    room = prepare(args.stage, args.turns, args.bots, args.seed, regent=args.regent, hero=args.hero, sidhar=args.sidhar)
     app = game_app("karak")
     async with serving(app, room, args.port) as url:
         w, h = args.size.split("x")
@@ -110,6 +111,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--regent", action="store_true", help="Karak: Regent expansion and the Lord of Karak")
+    ap.add_argument("--sidhar", action="store_true", help="Karak: Sidhar, Kirima, Elspeth")
     ap.add_argument("--hero", default="warrior")
     asyncio.run(run(ap.parse_args()))
 

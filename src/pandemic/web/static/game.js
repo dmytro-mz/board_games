@@ -5,8 +5,9 @@ import { CFG, CITIES, DCOLS, DIFFS, DNAME, EVENTS, LOSS, ROLES, SHAPES } from ".
 import { act, send } from "./net.js";
 import { cureOptions, dockActs, eventPlayable, modeTargets, moveOptions, movingPawn, myEvents, shareOptions, treatOptions } from "./rules.js";
 import { isMuted, setMuted, sfx } from "./sound.js";
-import { S, actionsLeft, cubeCount, cubesAt, cures, g, infectionRate, inviteUrl, isHost, me, mySeat, myTurn, need, over, players, seatName, stations } from "./store.js";
-import { $, $$, cardHtml, cardName, chip, cityName, clamp, colorCounts, copyText, esc, glyph, icon, ichip, isEv, listText, pawnSvg, plural, setHtml, toast, vialSvg } from "./ui.js";
+import { S, actionsLeft, cubesAt, cures, freshStage, g, infectionRate, inviteUrl, isHost, me, mySeat, myTurn, need, over, players, seatName, stations } from "./store.js";
+import { initTable, pileView, readyPile, renderPiles, resetStage, skipStage, stageEvents, staging, whenIdle } from "./table.js";
+import { $, $$, cardHtml, cardName, chip, cityName, clamp, colorCounts, copyText, esc, glyph, icon, ichip, isEv, listText, pawnSvg, plural, reduced, setHtml, toast, vialSvg } from "./ui.js";
 
 const HELP = {};
 const roleOf = (p) => ROLES[p.role];
@@ -32,6 +33,8 @@ export function mountGame(app, hooks) {
         <button id="legend-btn" aria-label="Map legend" title="Map legend" aria-expanded="false">${icon("legend")}</button>
       </div>
       <div class="legend hidden" id="legend"></div>
+      <div class="piles" id="piles" role="group" aria-label="Card piles"></div>
+      <div class="pile-pop hidden" id="pile-pop" role="dialog"></div>
       <div class="popover hidden" id="pop" role="dialog"></div>
       <section class="resolve hidden" id="resolve" aria-live="polite"></section>
       <div class="reactions" id="reactions" aria-hidden="true"></div>
@@ -84,6 +87,11 @@ export function mountGame(app, hooks) {
     if (!v) return;
     if (send({ type: "chat", text: v })) $("#chat-in").value = "";
   };
+  $("#piles").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) pileClick(b.id);
+  };
+  initTable({ changed: renderGame, piles: () => (renderPiles(), renderPilePop()), map: renderMap, hand: renderDock });
   S.ui.hooks = hooks;
   renderGame();
   requestAnimationFrame(() => fitView());
@@ -94,17 +102,29 @@ export function onGameState(prev, next, events, live) {
   const ui = S.ui;
   const game = next.game;
   if (next.event?.kind === "game_start") {
-    Object.assign(ui, { mode: null, pawn: null, airlift: null, flow: false, turnEvents: [], infectPanel: null, fx: {}, overShown: false, prevT: null, feed: [], feedQueue: [], holding: false });
+    resetStage();
+    Object.assign(ui, {
+      mode: null, pawn: null, airlift: null, station: null, flow: false, turnEvents: [], infectPanel: null, fx: {}, overShown: false, prevT: null, feed: [], feedQueue: [], holding: false,
+      resMin: null, discardSel: new Set(), fc: null, sent: null, stage: freshStage(),
+    });
     closeModal();
   }
+  if (!prev?.game) resetStage(); // a fresh page or a reconnect shows the board as it is
   trackTurn(events, prev?.game);
   if (!myTurn() && ["drive", "direct", "charter", "shuttle", "dispatch"].includes(ui.mode)) ui.mode = null;
+  if (["resilient", "station"].includes(ui.mode) && (!modeTargets().length || game.result)) {
+    ui.mode = null;
+    ui.flow = false;
+    ui.station = null;
+  }
   if (events.some((e) => e.kind === "turn")) {
     ui.pawn = null;
     ui.passArm = false;
   }
+  const staged = live ? stageEvents(events, prev?.game, game) : new Set();
+  if (staged.size) for (const f of ui.feedQueue) f.staged = true; // this move's log lines: the cards show them
   renderGame();
-  if (live) playEffects(events);
+  if (live) playEffects(events.filter((e) => !staged.has(e)));
   // your turn starts
   const mine = (gm) => gm && gm.current === next.you.seat && gm.step === "actions" && !gm.result;
   if (live && mine(game) && !mine(prev?.game)) {
@@ -114,13 +134,16 @@ export function onGameState(prev, next, events, live) {
   if (next.status === "game_over" && !ui.overShown) {
     ui.overShown = true;
     const won = game.result?.won;
-    setTimeout(
-      () => {
-        if (S.state?.status !== "game_over") return;
-        if (live) (won ? sfx.fanfare : sfx.lose)();
-        overModal();
-      },
-      live ? 1400 : 0,
+    // the last cards play out on the table before the result
+    whenIdle().then(() =>
+      setTimeout(
+        () => {
+          if (S.state?.status !== "game_over") return;
+          if (live) (won ? sfx.fanfare : sfx.lose)();
+          overModal();
+        },
+        live ? 1400 : 0,
+      ),
     );
   }
 }
@@ -136,13 +159,9 @@ function trackTurn(events, prevGame) {
       continue;
     }
     if (ev.kind === "turn") {
+      // the recap of the last turn's end stays (folded) until the next draw or until it is closed
       if (ui.turnEvents.some((e) => e.kind === "infect_step" || e.kind === "quiet_night")) {
         ui.infectPanel = { seat: prevGame?.current ?? null, events: ui.turnEvents, at: performance.now() };
-        clearTimeout(ui.infectTimer);
-        ui.infectTimer = setTimeout(() => {
-          ui.infectPanel = null;
-          renderResolve();
-        }, 14000);
       }
       ui.turnEvents = [];
       continue;
@@ -234,7 +253,8 @@ function flushFeed() {
   clearTimeout(feedTimer);
   feedTimer = 0;
   const ui = S.ui;
-  const fresh = ui.feedQueue.splice(0).slice(-3);
+  // lines of cards the table is turning over aren't repeated as text: it would tell what the next card is
+  const fresh = ui.feedQueue.splice(0).filter((f) => !f.staged).slice(-3);
   for (const f of fresh) {
     setTimeout(() => {
       $(`#feed [data-id="${f.id}"]`)?.classList.add("gone");
@@ -264,15 +284,16 @@ export function showReaction(msg) {
 export function renderGame() {
   if (!$("#game") || !g()) return;
   renderStatus();
+  renderResolve(); // sets the map's focus rings and Forecast numbers
   renderMap();
   renderDock();
   renderSide();
+  renderPiles();
+  renderPilePop();
   if (S.ui.feedQueue.length) flushFeed(); // the server logs a move's lines just before its state
   else renderFeed();
-  renderResolve();
   renderHint();
   placeFeed();
-  syncForced();
   refreshPop();
 }
 
@@ -281,6 +302,7 @@ function renderHint() {
   const mode = S.ui.mode;
   hint.classList.toggle("hidden", !mode);
   $("#resolve")?.classList.toggle("picking", !!mode); // the panel would cover the cities to pick from
+  $("#board")?.classList.toggle("picking", !!mode);
   if (!mode) {
     syncHold();
     setHtml(hint, "");
@@ -288,7 +310,7 @@ function renderHint() {
   }
   const p = movingPawn();
   const pl = players();
-  const moving = mode !== "airlift" && mode !== "grant" && p !== mySeat() ? `Moving ${esc(pl[p].name)}'s pawn. ` : "";
+  const moving = !["airlift", "grant", "resilient", "station"].includes(mode) && p !== mySeat() ? `Moving ${esc(pl[p].name)}'s pawn. ` : "";
   const at = pl[p] ? cityName(pl[p].at) : "";
   const lifted = pl[S.ui.airlift ?? mySeat()];
   const txt = {
@@ -299,6 +321,8 @@ function renderHint() {
     dispatch: "Dispatch: click a city with another pawn",
     airlift: `Airlift: click a city to move ${lifted?.i === mySeat() ? "your pawn" : `${esc(lifted?.name)}'s pawn`} there. Free, discards Airlift.`,
     grant: "Government Grant: click a city for the new research station. Free, discards the event.",
+    resilient: "Resilient Population: click a highlighted city from the infection discard pile. Its card leaves the game.",
+    station: `All ${CFG.stations} research stations are built: click the one that moves to ${cityName(S.ui.station?.city)}.`,
   }[mode];
   setHtml(hint, `<span>${moving}${txt}</span><button class="btn small" id="mode-cancel">Cancel</button>`);
   $("#mode-cancel").onclick = () => setMode(null);
@@ -310,6 +334,7 @@ export function setMode(m) {
   if (!ui.mode) {
     ui.flow = false;
     ui.airlift = null;
+    ui.station = null;
   }
   hidePop();
   renderGame();
@@ -404,12 +429,28 @@ function renderDock() {
   const n = need(self.role);
   const mine = myTurn();
   const left = actionsLeft();
+  const hand = self.hand || [];
+  const ui = S.ui;
+  const limit = !game.result && game.over_limit === self.i && !S.state.seats[self.i]?.autoplay;
+  if (limit) for (const c of ui.discardSel) !hand.includes(c) && ui.discardSel.delete(c);
+  else ui.discardSel.clear();
   let body;
   if (game.result) {
     body = `<div class="wait"><p><b>Game over: ${game.result.won ? "victory" : "defeat"}.</b> The board stays as it ended so the team can look back.</p>
       <div class="row"><button class="btn" id="show-result">Show result</button>${isHost() ? '<button class="btn primary" id="again-btn">Play again</button><button class="btn" id="lobby-btn">Back to lobby</button>' : ""}</div></div>`;
   } else if (S.state.seats[self.i]?.autoplay) {
     body = `<div class="wait"><p><b>The autopilot is playing for you.</b> Your next action takes over again.</p></div>`;
+  } else if (limit) {
+    // discard right in the hand: the map, the team and the discard piles stay in view while you decide
+    const count = hand.length - CFG.hand;
+    const sel = ui.discardSel;
+    const sent = ui.sent?.key === `limit:${hand.join()}`;
+    const evs = myEvents().filter((e) => !e.stored && eventPlayable(e.card).ok);
+    const what = sel.size === count ? listText([...sel].map(cardName)) : `${sel.size} of ${count} picked`;
+    body = `<div class="wait limit"><p><b>Hand limit: discard ${count}.</b> Click ${count === 1 ? "a card" : `${count} cards`} in your hand${evs.length ? ", or play an event card instead" : ""}. The map stays open while you decide.</p>
+      <div class="row"><button class="btn primary" id="limit-ok" ${sel.size === count && !sent ? "" : "disabled"}>${icon("check", 16)}Discard ${what}</button>${evs
+        .map((e) => `<button class="btn" data-event="${e.card}">${icon("event")}Play ${cardName(e.card)}</button>`)
+        .join("")}</div></div>`;
   } else if (mine && left > 0) {
     const acts = dockActs();
     const p = movingPawn();
@@ -426,9 +467,7 @@ function renderDock() {
   } else if (mine) {
     body = `<div class="wait"><p><b>No actions left.</b></p></div>`;
   } else if (game.step === "draw" && game.current === self.i && game.waiting_for === self.i) {
-    body = `<div class="wait"><p><b>No actions left.</b> Draw 2 player cards to continue.</p><div class="row"><button class="btn primary big" id="draw-btn">${icon("cards")}Draw 2 player cards</button></div></div>`;
-  } else if (game.over_limit === self.i) {
-    body = `<div class="wait"><p><b>Hand limit.</b> Discard down to ${CFG.hand} cards, or play an event card.</p><div class="row"><button class="btn primary" id="limit-btn">Choose cards</button></div></div>`;
+    body = `<div class="wait"><p><b>No actions left.</b> Draw 2 cards from the player deck on the map, or here.</p><div class="row"><button class="btn primary big" id="draw-btn">${icon("cards")}Draw 2 player cards</button></div></div>`;
   } else if (game.current === self.i) {
     body = `<div class="wait"><p><b>${game.step === "epidemic" ? "Epidemic!" : "Infecting cities."}</b> Follow the panel on the map.</p></div>`;
   } else {
@@ -458,8 +497,17 @@ function renderDock() {
         `<button class="prog ${counts[c] >= n ? "ready" : ""}" data-col="${c}" title="${counts[c]} of ${n} ${c} cards needed for a cure">${glyph(c, 11)}${DNAME[c]} ${counts[c]}/${n}</button>`,
     )
     .join("");
-  const hand = self.hand || [];
-  const cards = hand.map((c) => cardHtml(c, { here: c === self.at })).join("") + (self.stored ? cardHtml(self.stored, { stored: true }) : "");
+  const incoming = [...(S.ui.fx.pendHand || [])]; // drawn cards still flying in from the deck
+  const cls = (c) => {
+    const i = incoming.indexOf(c);
+    if (i < 0) return "";
+    incoming.splice(i, 1);
+    return "incoming";
+  };
+  const cards =
+    hand.map((c) => cardHtml(c, { here: c === self.at, cls: cls(c), ...(limit ? { pick: true, sel: ui.discardSel.has(c) } : {}) })).join("") +
+    (self.stored ? cardHtml(self.stored, { stored: true }) : "");
+  const keep = focusKey(dock); // the dock is rebuilt when a card lands or the turn moves on
   setHtml(
     dock,
     `
@@ -470,12 +518,25 @@ function renderDock() {
       </div>
       ${body}
     </div>
-    <div class="hand-panel">
-      <div class="hand-head"><h2>Your hand</h2><span class="lim ${hand.length > CFG.hand ? "over" : ""}">${hand.length} of ${CFG.hand}</span>${prog}</div>
+    <div class="hand-panel ${limit ? "picking" : ""}">
+      <div class="hand-head"><h2>Your hand</h2><span class="lim ${hand.length > CFG.hand ? "over" : ""}">${hand.length} of ${CFG.hand}</span>${limit ? '<span class="pick-note">Pick the cards to discard</span>' : prog}</div>
       <div class="hand" id="hand">${cards}</div>
     </div>`,
   );
-  bindDock(self);
+  bindDock(self, limit);
+  refocus(dock, keep);
+}
+
+// Rebuilding a part of the screen keeps keyboard focus on the same card or button.
+function focusKey(root) {
+  const ae = document.activeElement;
+  if (!root.contains(ae) || ae === root) return null;
+  for (const k of ["card", "act", "event", "pawn", "col", "up", "down", "id"]) if (ae.dataset[k] != null) return `[data-${k}="${ae.dataset[k]}"]`;
+  return ae.id ? `#${ae.id}` : null;
+}
+
+function refocus(root, key) {
+  if (key && !root.contains(document.activeElement)) root.querySelector(key)?.focus({ preventScroll: true });
 }
 
 function renderWatchDock(dock) {
@@ -503,7 +564,7 @@ function renderWatchDock(dock) {
   fitHand();
 }
 
-function bindDock(self) {
+function bindDock(self, limit) {
   const on = (id, fn) => {
     const el = $(id);
     if (el) el.onclick = fn;
@@ -512,10 +573,11 @@ function bindDock(self) {
   on("#pass-btn", passClick);
   on("#undo-btn", undo);
   on("#draw-btn", () => act({ type: "draw" }));
-  on("#limit-btn", () => {
-    S.ui.forced = null;
-    S.ui.flow = false;
-    syncForced(true);
+  on("#limit-ok", () => {
+    const cards = [...S.ui.discardSel];
+    S.ui.sent = { key: `limit:${self.hand.join()}` };
+    S.ui.discardSel.clear();
+    act(...cards.map((card) => ({ type: "discard", card })));
   });
   on("#show-result", overModal);
   on("#again-btn", () => send({ type: "play_again" }));
@@ -532,9 +594,24 @@ function bindDock(self) {
     };
   }
   const hand = $("#hand");
+  const count = (self.hand || []).length - CFG.hand;
   for (const cd of $$("#dock .pcard[data-card]")) {
     const c = cd.dataset.card;
-    cd.onclick = () => (isEv(c) ? playEvent(c) : showPop(c, true));
+    cd.onclick = () => {
+      if (limit && cd.hasAttribute("aria-pressed")) {
+        const sel = S.ui.discardSel;
+        if (sel.has(c)) sel.delete(c);
+        else if (count === 1) {
+          sel.clear();
+          sel.add(c);
+        } else if (sel.size < count) sel.add(c);
+        renderDock();
+        $(`#hand .pcard[data-card="${c}"]`)?.focus();
+        return;
+      }
+      if (isEv(c)) playEvent(c);
+      else showPop(c, true);
+    };
     if (!isEv(c)) {
       cd.onmouseenter = cd.onfocus = () => highlightCity(c, true);
       cd.onmouseleave = cd.onblur = () => highlightCity(c, false);
@@ -610,14 +687,18 @@ function doTreat(color) {
   act({ type: "treat", color: color || opts[0].col });
 }
 
+// With all stations built, the one that moves is picked on the map.
+function pickStation(kind, city) {
+  const ui = S.ui;
+  ui.station = { kind, city };
+  ui.mode = "station";
+  hidePop();
+  renderGame();
+}
+
 function doBuild() {
   hidePop();
-  if (stations().length >= CFG.stations) {
-    stationPick("Move a research station", `All ${CFG.stations} stations are built. Pick the one that moves to ${cityName(me().at)}.`, (remove) =>
-      act({ type: "build", remove }),
-    );
-    return;
-  }
+  if (stations().length >= CFG.stations) return pickStation("build", me().at);
   act({ type: "build" });
 }
 
@@ -647,15 +728,19 @@ function doModeTarget(mode, id) {
     ui.airlift = null;
     act({ type: "airlift", pawn: who, to: id });
   } else if (mode === "grant") {
-    if (stations().length >= CFG.stations) {
-      stationPick("Government Grant", `All ${CFG.stations} stations are built. Pick the one that moves to ${cityName(id)}.`, (remove) => {
-        ui.flow = false;
-        act({ type: "grant", city: id, remove });
-      });
-      return;
-    }
+    if (stations().length >= CFG.stations) return pickStation("grant", id);
     ui.flow = false;
     act({ type: "grant", city: id });
+  } else if (mode === "station") {
+    const { kind, city } = ui.station;
+    ui.station = null;
+    if (kind === "grant") {
+      ui.flow = false;
+      act({ type: "grant", city, remove: id });
+    } else act({ type: "build", remove: id });
+  } else if (mode === "resilient") {
+    ui.flow = false;
+    act({ type: "resilient", city: id });
   } else if (mode === "dispatch") {
     act({ type: "dispatch", pawn: p, to: id });
   } else {
@@ -859,7 +944,7 @@ function renderSide() {
     b.onclick = () => {
       if (innerWidth < 1280) toggleSide(false);
       ensureVisible(id);
-      showPop(id, true);
+      onCityClick(id, true);
     };
   }
   HELP.infection = `<p><b>Infection deck · ${plural(game.infection_deck, "card")}.</b> At the end of every turn ${infectionRate()} cards are flipped and each city gets one cube.</p>
@@ -1036,86 +1121,183 @@ function eventNote() {
   return holders.length ? `Anyone can still play an event: ${listText(holders)}.` : "";
 }
 
+// What the panel shows: { key, title, sub, minSub, body, foot, focus, lines, marks, min (folded at first), close }.
+function resolvingContent(game) {
+  const t = splitTurn(game.turn_end);
+  const parts = t.blocks.map((b) => epidemicHtml(b, game));
+  const epi = game.step === "epidemic";
+  const cur = game.current;
+  const waiting = game.waiting_for;
+  const evBtns = myEvents()
+    .filter((e) => eventPlayable(e.card).ok)
+    .map((e) => `<button class="btn" data-event="${e.card}">${icon("event")}Play ${cardName(e.card)}</button>`)
+    .join("");
+  let foot;
+  if (game.over_limit != null) {
+    foot = `<span class="note">${game.over_limit === mySeat() ? "Discard down to 7 cards first: pick them in your hand." : `Waiting for ${esc(seatName(game.over_limit))} to discard down to 7 cards.`}</span>`;
+  } else if (game.forecast) {
+    foot = `<span class="note">${game.forecast.seat === mySeat() ? "Arrange the Forecast cards." : `${esc(seatName(game.forecast.seat))} is arranging the Forecast cards.`}</span>`;
+  } else if (waiting === mySeat() && cur === mySeat()) {
+    const label = epi ? "Continue: Intensify" : game.quiet_night ? "Continue: One Quiet Night, no infection" : `Continue: infect ${infectionRate()} cities`;
+    foot = `<span class="note">${eventNote()}</span>${evBtns}<button class="btn primary" id="continue-btn">${label}</button>`;
+  } else {
+    const bot = S.state.seats[cur]?.bot || S.state.seats[cur]?.autoplay;
+    foot = `<span class="note">${eventNote()} ${bot ? `${esc(seatName(cur))} continues in a moment.` : `Waiting for ${esc(seatName(cur))} to continue.`}</span>${evBtns}`;
+  }
+  return {
+    key: `r:${game.turn}:${game.step}:${game.epidemics_drawn}`,
+    epi,
+    icon: epi ? '<span class="bio">☣︎</span>' : icon("cards", 24),
+    title: epi ? "Epidemic!" : game.quiet_night ? "Cards drawn · One Quiet Night" : "Cards drawn",
+    sub: epi ? `Drawn by ${whoLower(cur)}. The ringed cities on the map were hit.` : `Next: infect ${infectionRate()} cities${game.quiet_night ? " (skipped tonight)" : ""}.`,
+    body: drawSection(t.draw) + parts.map((p) => p.html).join(""),
+    foot,
+    focus: parts.flatMap((p) => p.focus),
+    lines: parts.flatMap((p) => p.lines),
+    min: !epi && !reduced(), // the cards were just shown flying into the hand: the bar with Continue is enough
+  };
+}
+
+// The end of the last turn, kept as a folded bar: epidemics in full, then the infected cities.
+function recapContent(game) {
+  const ui = S.ui;
+  const t = splitTurn(ui.infectPanel.events);
+  const seat = ui.infectPanel.seat;
+  const whose = seat === mySeat() ? "your" : `${esc(seatName(seat))}'s`;
+  const parts = t.blocks.map((b) => epidemicHtml(b, game));
+  const key = `x:${ui.infectPanel.at}`;
+  const epiNote = parts.length ? `${plural(parts.length, "epidemic")} · ` : "";
+  if (!t.infect || t.infect.start.kind === "quiet_night") {
+    return {
+      key,
+      icon: icon("event", 24),
+      title: "One Quiet Night",
+      sub: `No cities were infected after ${whose} turn.`,
+      minSub: `${epiNote}no cities were infected after ${whose} turn`,
+      body: parts.map((p) => p.html).join(""),
+      focus: parts.flatMap((p) => p.focus),
+      lines: parts.flatMap((p) => p.lines),
+      close: true,
+      min: !parts.length,
+    };
+  }
+  const m = hitModel(t.infect.hits);
+  const names = t.infect.hits.filter((e) => !e.via && e.kind !== "outbreak").map((e) => cityName(e.city));
+  const obs = [...t.blocks.flatMap((b) => b.hits), ...t.infect.hits].filter((e) => e.kind === "outbreak").length;
+  const n = t.infect.start.rate;
+  return {
+    key,
+    icon: '<span class="bio">☣︎</span>',
+    title: parts.length ? "Epidemic and infection" : `Infected cities · ${plural(n, "card")}`,
+    sub: `At the end of ${whose} turn.`,
+    minSub: `${epiNote}${listText(names) || "no cards left"}${obs ? ` · <span class="boom">${plural(obs, "outbreak")}</span>` : ""}`,
+    body: parts.map((p) => p.html).join("") + `<div class="hits">${m.rows.map(hitRow).join("") || '<p class="meta">No cards were left to draw.</p>'}</div>`,
+    focus: [...parts.flatMap((p) => p.focus), ...m.focus],
+    lines: [...parts.flatMap((p) => p.lines), ...m.lines],
+    close: true,
+    min: !parts.length,
+  };
+}
+
+// Forecast: arranged in a panel on the board, with the cities numbered on the map.
+function forecastContent(fc) {
+  const ui = S.ui;
+  const key = fc.cards.join();
+  if (ui.fc?.key !== key) ui.fc = { key, order: [...fc.cards] };
+  const order = ui.fc.order;
+  const sent = ui.sent?.key === `fc:${key}`;
+  const rows = order
+    .map((id, i) => {
+      const m = cubesAt(id);
+      const cubes = DCOLS.filter((c) => m[c]).map((c) => `${glyph(c, 10)} ${m[c]}`).join(" ") || '<span class="meta">no cubes</span>';
+      const risk = (m[CITIES[id].color] || 0) >= 3 ? `<span class="boom">${icon("warn", 14)}outbreak</span>` : "";
+      return `<li><span class="fc-n">${i + 1}</span>${ichip(id)}<span class="fc-cubes">${cubes}${risk}</span>
+        <button class="icon-btn" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${cityName(id)} up">${icon("up")}</button>
+        <button class="icon-btn" data-down="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move ${cityName(id)} down">${icon("down")}</button></li>`;
+    })
+    .join("");
+  return {
+    key: `fc:${key}`,
+    fc: true,
+    icon: '<span class="bio">☣︎</span>',
+    title: "Forecast",
+    sub: `The top ${order.length} infection cards, numbered on the map. Put them back in any order: 1 is drawn first.`,
+    minSub: "Numbered on the map: 1 is drawn first",
+    body: `<ol class="fc-list">${rows}</ol><p class="meta">A city with 3 cubes of its colour has an outbreak when its card comes up.</p>`,
+    foot: `<button class="btn primary" id="fc-ok" ${sent ? "disabled" : ""}>Put the cards back</button>`,
+    focus: [...order],
+    lines: [],
+    marks: Object.fromEntries(order.map((id, i) => [id, i + 1])),
+  };
+}
+
 function renderResolve() {
   const el = $("#resolve");
   if (!el) return;
   const game = g();
   const ui = S.ui;
-  let html = "";
-  let focus = [];
-  let lines = [];
-  let epi = false;
-  const resolving = !game.result && (game.step === "epidemic" || game.step === "infect");
-  if (resolving) {
-    const t = splitTurn(game.turn_end);
-    const parts = t.blocks.map((b) => epidemicHtml(b, game));
-    for (const p of parts) {
-      focus.push(...p.focus);
-      lines.push(...p.lines);
-    }
-    epi = game.step === "epidemic";
-    const cur = game.current;
-    const waiting = game.waiting_for;
-    let foot;
-    const evBtns = myEvents()
-      .filter((e) => eventPlayable(e.card).ok)
-      .map((e) => `<button class="btn" data-event="${e.card}">${icon("event")}Play ${cardName(e.card)}</button>`)
-      .join("");
-    if (game.over_limit != null) {
-      foot = `<span class="note">${game.over_limit === mySeat() ? "Discard down to 7 cards first." : `Waiting for ${esc(seatName(game.over_limit))} to discard down to 7 cards.`}</span>`;
-    } else if (game.forecast) {
-      foot = `<span class="note">${game.forecast.seat === mySeat() ? "Arrange the Forecast cards." : `${esc(seatName(game.forecast.seat))} is arranging the Forecast cards.`}</span>`;
-    } else if (waiting === mySeat() && cur === mySeat()) {
-      const label = game.step === "epidemic" ? "Continue: Intensify" : game.quiet_night ? "Continue: One Quiet Night, no infection" : `Continue: infect ${infectionRate()} cities`;
-      foot = `<span class="note">${eventNote()}</span>${evBtns}<button class="btn primary" id="continue-btn">${label}</button>`;
-    } else {
-      const bot = S.state.seats[cur]?.bot || S.state.seats[cur]?.autoplay;
-      foot = `<span class="note">${eventNote()} ${bot ? `${esc(seatName(cur))} continues in a moment.` : `Waiting for ${esc(seatName(cur))} to continue.`}</span>${evBtns}`;
-    }
-    const title = epi ? "Epidemic!" : game.quiet_night ? "Cards drawn · One Quiet Night" : "Cards drawn";
-    const sub = epi ? `Drawn by ${whoLower(cur)}. The ringed cities on the map were hit.` : `Next: infect ${infectionRate()} cities${game.quiet_night ? " (skipped tonight)" : ""}.`;
-    html = `<div class="res-head">${epi ? '<span class="bio">☣︎</span>' : icon("cards", 24)}<div><h2>${title}</h2><div class="sub">${sub}</div></div></div>
-      <div class="res-body">${drawSection(t.draw)}${parts.map((p) => p.html).join("")}</div>
-      <div class="res-foot">${foot}</div>`;
-  } else if (ui.infectPanel && !game.result) {
-    const t = splitTurn(ui.infectPanel.events);
-    const seat = ui.infectPanel.seat;
-    if (t.infect?.start.kind === "quiet_night") {
-      html = `<div class="res-head">${icon("event", 24)}<div><h2>One Quiet Night</h2><div class="sub">No cities were infected after ${seat === mySeat() ? "your" : `${esc(seatName(seat))}'s`} turn.</div></div></div>
-        <div class="res-foot"><button class="btn primary" id="ok-btn">OK</button></div>`;
-    } else if (t.infect) {
-      const m = hitModel(t.infect.hits);
-      focus = m.focus;
-      lines = m.lines;
-      const n = t.infect.start.rate;
-      html = `<div class="res-head"><span class="bio">☣︎</span><div><h2>Infected cities · ${plural(n, "card")}</h2><div class="sub">At the end of ${seat === mySeat() ? "your" : `${esc(seatName(seat))}'s`} turn.</div></div></div>
-        <div class="res-body" style="gap:6px">${m.rows.map(hitRow).join("") || '<p class="meta">No cards were left to draw.</p>'}</div>
-        <div class="res-foot"><button class="btn primary" id="ok-btn">OK</button></div>`;
-    }
-  }
   const fx = ui.fx;
-  fx.focus = focus;
-  fx.lines = lines;
-  if (!html) {
+  const seat = mySeat();
+  const fc = game.forecast;
+  let c = null;
+  if (!game.result && fc && fc.seat === seat && fc.cards.length && !S.state.seats[seat]?.autoplay) c = forecastContent(fc);
+  else if (!game.result && (game.step === "epidemic" || game.step === "infect")) c = resolvingContent(game);
+  else if (ui.infectPanel && !game.result) c = recapContent(game);
+  fx.marks = c?.marks || {};
+  const reveal = staging(); // while cards are being turned over the reveal leads: the panel waits folded
+  if (!c) {
+    ui.resFocus = [];
+    if (!reveal) Object.assign(fx, { focus: [], lines: [] });
     el.classList.add("hidden");
     setHtml(el, "");
     placeFeed();
     return;
   }
+  if (ui.resMin?.key !== c.key) ui.resMin = { key: c.key, min: !!c.min };
+  const min = ui.resMin.min || (reveal && !c.fc);
+  // a folded recap doesn't ring its cities for the whole next turn
+  const focus = min && c.close ? [] : c.focus;
+  ui.resFocus = c.focus;
+  if (!reveal) Object.assign(fx, { focus, lines: min && c.close ? [] : c.lines });
+  const html = `<div class="res-head">${c.icon}<div class="rh"><h2>${c.title}</h2><div class="sub">${min && c.minSub ? c.minSub : c.sub}</div></div>
+      <button class="icon-btn" id="res-min" aria-expanded="${!min}" aria-label="${min ? "Show the details" : "Fold the panel to look at the map"}" title="${min ? "Show the details" : "Fold to look at the map"}">${icon(min ? "down" : "up")}</button>
+      ${c.close ? `<button class="icon-btn" id="ok-btn" aria-label="Close" title="Close">${icon("close")}</button>` : ""}</div>
+    ${c.body ? `<div class="res-body">${c.body}</div>` : ""}${c.foot ? `<div class="res-foot">${c.foot}</div>` : ""}`;
+  const keep = focusKey(el); // it folds and unfolds as a reveal starts and ends
   setHtml(el, html);
+  refocus(el, keep);
   el.classList.remove("hidden");
-  el.classList.toggle("epi", epi);
+  el.classList.toggle("epi", !!c.epi);
+  el.classList.toggle("min", min);
   placeResolve();
   const on = (sel, fn) => {
     const b = el.querySelector(sel);
     if (b) b.onclick = fn;
   };
   on("#continue-btn", () => act({ type: "continue" }));
+  on("#res-min", () => {
+    ui.resMin.min = !min;
+    if (reveal && min) skipStage(); // unfolding during a reveal: show it all now
+    renderGame();
+  });
   on("#ok-btn", () => {
     ui.infectPanel = null;
+    renderGame();
+  });
+  on("#fc-ok", () => {
+    ui.sent = { key: `fc:${fc.cards.join()}` };
+    act({ type: "forecast_order", order: [...ui.fc.order] });
+    renderResolve();
+  });
+  const swap = (i, j, dir) => {
+    const o = ui.fc.order;
+    [o[i], o[j]] = [o[j], o[i]];
     renderResolve();
     renderMap();
-  });
+    el.querySelector(`[data-${dir}="${j}"]`)?.focus();
+  };
+  for (const b of el.querySelectorAll("[data-up]")) b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1, "up");
+  for (const b of el.querySelectorAll("[data-down]")) b.onclick = () => swap(+b.dataset.down, +b.dataset.down + 1, "down");
   for (const b of el.querySelectorAll("[data-event]")) b.onclick = () => playEvent(b.dataset.event);
   for (const b of el.querySelectorAll("[data-id]")) {
     const id = b.dataset.id;
@@ -1131,7 +1313,7 @@ function renderResolve() {
 function placeResolve() {
   const el = $("#resolve");
   if (el && !el.classList.contains("hidden")) {
-    const focus = S.ui.fx.focus || [];
+    const focus = S.ui.resFocus || [];
     const vb = viewBox();
     const avg = focus.length ? focus.reduce((a, id) => a + CITIES[id].x, 0) / focus.length : 0;
     el.classList.toggle("left", avg > vb.x + vb.w / 2);
@@ -1140,7 +1322,7 @@ function placeResolve() {
   placeFeed();
 }
 
-// The feed sits centred over the map, or beside the resolve panel when that panel reaches up to it.
+// The feed sits centred over the map, or beside the resolve panel or the piles when those reach up to it.
 function placeFeed() {
   const feedEl = $("#feed");
   const res = $("#resolve");
@@ -1148,18 +1330,89 @@ function placeFeed() {
   const board = $("#board").getBoundingClientRect();
   let lo = 12;
   let hi = board.width - 12;
-  if (!res.classList.contains("hidden") && !res.classList.contains("picking")) {
-    const r = res.getBoundingClientRect();
+  let top = "";
+  const beside = (el) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.top - board.top >= 60) return true;
     const left = r.left - board.left - 10;
     const right = r.right - board.left + 10;
-    const room = Math.max(left - lo, hi - right);
-    if (r.width && r.top - board.top < 60 && room >= 240) {
-      if (left - lo > hi - right) hi = left;
-      else lo = right;
-    }
+    if (Math.max(left - lo, hi - right) < 220) return false;
+    if (left - lo > hi - right) hi = Math.min(hi, left);
+    else lo = Math.max(lo, right);
+    return true;
+  };
+  if (!res.classList.contains("hidden") && !res.classList.contains("picking")) beside(res);
+  const piles = $("#piles");
+  // a phone: the piles sit in the top corner and the feed goes under them
+  if (piles && !beside(piles)) {
+    const bottom = Math.max(...[piles, $("#stage-skip")].filter(Boolean).map((el) => el.getBoundingClientRect().bottom));
+    top = `${bottom - board.top + 8}px`;
   }
+  feedEl.style.top = top;
   feedEl.style.left = `${(lo + hi) / 2}px`;
   feedEl.style.width = `${Math.min(460, hi - lo)}px`;
+}
+
+/* ================================================================ piles */
+function pileClick(id) {
+  if (id === "stage-skip") return skipStage();
+  const r = readyPile();
+  if (id === "pdeck" && r?.pile === "pdeck") {
+    hidePilePop();
+    return act({ type: "draw" });
+  }
+  if (id === "ideck" && r?.pile === "ideck") {
+    hidePilePop();
+    return act({ type: "continue" });
+  }
+  const pp = $("#pile-pop");
+  if (!pp.classList.contains("hidden") && pp.dataset.id === id) return hidePilePop();
+  pp.dataset.id = id;
+  pp.classList.remove("hidden");
+  renderPilePop();
+}
+
+function hidePilePop() {
+  $("#pile-pop")?.classList.add("hidden");
+}
+
+// What a pile holds: the discard piles face up, the decks as counts (as at the table).
+function renderPilePop() {
+  const pp = $("#pile-pop");
+  if (!pp || pp.classList.contains("hidden") || !g()) return;
+  const game = g();
+  const v = pileView();
+  const id = pp.dataset.id;
+  let html = "";
+  if (id === "pdeck") {
+    html = `<p><b>Player deck · ${plural(v.pdeck, "card")}</b>, about ${Math.floor(v.pdeck / 2)} turns. You lose when someone has to draw and the deck is empty.</p>
+      <p><b>Epidemics: ${game.epidemics_drawn} of ${game.epidemics} drawn.</b> At setup the deck was split into ${game.epidemics} piles of about the same size, with one Epidemic shuffled into each.</p>`;
+  } else if (id === "ideck") {
+    html = `<p><b>Infection deck · ${plural(v.ideck, "card")}.</b> At the end of every turn ${infectionRate()} cards are turned over and each city gets one cube.</p>
+      <p>An Epidemic infects the <b>bottom</b> card with 3 cubes, then puts the shuffled discard pile back <b>on top</b>: those cities come up again first.</p>`;
+  } else if (id === "pdisc") {
+    const cards = [...v.pdisc].reverse();
+    html = `<p><b>Player discard · ${plural(cards.length, "card")}</b>, newest first.</p>
+      <div class="chips">${cards.map((c) => (c === "epidemic" ? `<span class="chip epi">☣︎ Epidemic</span>` : chip(c))).join("") || '<span class="meta">Empty</span>'}</div>
+      ${game.removed.length ? `<p class="meta">Out of the game: ${game.removed.map(cardName).join(", ")}</p>` : ""}`;
+  } else {
+    const cards = [...v.idisc].reverse();
+    const picking = S.ui.mode === "resilient";
+    html = `<p><b>Infection discard · ${plural(cards.length, "card")}</b>, newest first.${picking ? " Click the card Resilient Population removes." : " They can't come up again until the next Epidemic puts them back on top."}</p>
+      <div class="chips big">${cards.map(ichip).join("") || '<span class="meta">Empty: everything went back on top of the deck.</span>'}</div>`;
+  }
+  setHtml(pp, `<button class="icon-btn" id="pp-close" aria-label="Close">${icon("close")}</button>${html}`);
+  $("#pp-close").onclick = hidePilePop;
+  for (const b of $$("#pile-pop .ichip")) {
+    const cid = b.dataset.id;
+    b.onmouseenter = b.onfocus = () => highlightCity(cid, true);
+    b.onmouseleave = b.onblur = () => highlightCity(cid, false);
+    b.onclick = () => {
+      if (S.ui.mode === "resilient") hidePilePop();
+      ensureVisible(cid);
+      onCityClick(cid, true);
+    };
+  }
 }
 
 /* ================================================================ events */
@@ -1217,20 +1470,10 @@ function playEvent(card) {
     return;
   }
   if (card === "resilient") {
-    const inf = [...g().infection_discard].reverse();
-    modal(
-      `<div class="modal-head"><h2>Resilient Population</h2><div class="sub">${EVENTS.resilient.text} The card leaves the game for good.</div></div>
-      <div class="modal-body"><div class="chips big">${inf.map((id) => `<button class="ichip" data-id="${id}">${glyph(CITIES[id].color, 10)}${CITIES[id].name}</button>`).join("")}</div></div>
-      <div class="modal-foot"><button class="btn" data-close>Cancel</button></div>`,
-      "narrow",
-      true,
-    );
-    for (const b of $$("#modal-root [data-id]")) {
-      b.onclick = () => {
-        closeModal();
-        act({ type: "resilient", city: b.dataset.id });
-      };
-    }
+    // picked on the map, among the cities of the infection discard pile
+    ui.flow = true;
+    ui.mode = "resilient";
+    renderGame();
   }
 }
 
@@ -1266,25 +1509,6 @@ function confirmModal(title, text, label, fn) {
     closeModal();
     fn();
   };
-}
-
-function stationPick(title, text, fn) {
-  const st = stations();
-  modal(
-    `<div class="modal-head"><h2>${title}</h2><div class="sub">${text}</div></div>
-    <div class="modal-body"><div class="pawn-list">${st
-      .map((id) => `<button class="move-opt" data-st="${id}">${glyph(CITIES[id].color, 14)}<span class="mt"><b>${cityName(id)}</b><small>${cubeCount(id) ? plural(cubeCount(id), "cube") : "No cubes"}</small></span></button>`)
-      .join("")}</div></div>
-    <div class="modal-foot"><button class="btn" data-close>Cancel</button></div>`,
-    "narrow",
-    true,
-  );
-  for (const b of $$("#modal-root [data-st]")) {
-    b.onclick = () => {
-      closeModal();
-      fn(b.dataset.st);
-    };
-  }
 }
 
 // Pick exactly `count` cards. `onDone(cards)` runs on confirm.
@@ -1323,7 +1547,6 @@ function pickCards({ title, sub, text, cards, count, confirm, onDone, extra = ""
     for (const b of $$("#modal-root [data-event]")) {
       b.onclick = () => {
         closeModal();
-        S.ui.forced = "paused";
         playEvent(b.dataset.event);
       };
     }
@@ -1436,96 +1659,6 @@ function cureModal(col) {
     extra: `<p style="margin-top:14px">After the cure, treating ${o.col} removes <b>all</b> ${o.col} cubes in a city. Once no ${o.col} cubes are left on the board, ${o.col} is <b>eradicated</b> and its infection cards do nothing.</p>${switcher}`,
   });
   for (const b of $$("#modal-root [data-col]")) b.onclick = () => cureModal(b.dataset.col);
-}
-
-// The hand limit and Forecast dialogs open by themselves and stay until the game moves on.
-function syncForced(force = false) {
-  const game = g();
-  const ui = S.ui;
-  const seat = mySeat();
-  let want = null;
-  if (game && seat != null && !game.result && !S.state.seats[seat]?.autoplay) {
-    if (game.forecast?.seat === seat && game.forecast.cards.length) want = `forecast:${game.forecast.cards.join()}`;
-    else if (game.over_limit === seat) want = `discard:${game.players[seat].hand.join()}`;
-  }
-  if (ui.sent) {
-    const hand = seat != null && game ? game.players[seat].hand || [] : [];
-    const pending = want && (want.startsWith("forecast") ? want === ui.sent.key : ui.sent.cards.some((c) => hand.includes(c)));
-    if (pending) return;
-    ui.sent = null;
-  }
-  if (!want) {
-    if (ui.forced && ui.forced !== "paused") closeModal();
-    ui.forced = null;
-    return;
-  }
-  if (ui.flow && !force) return;
-  if (ui.forced === "paused" && !force && $("#modal-root").innerHTML) return;
-  if (ui.forced === want && !force) return;
-  ui.forced = want;
-  if (want.startsWith("forecast")) forecastModal(game.forecast.cards);
-  else discardModal();
-}
-
-function discardModal() {
-  const self = me();
-  const hand = self.hand;
-  const count = hand.length - CFG.hand;
-  const evs = myEvents().filter((e) => eventPlayable(e.card).ok);
-  pickCards({
-    title: `Hand limit: discard ${count}`,
-    sub: `You hold ${plural(hand.length, "card")}; the limit is ${CFG.hand}.`,
-    text: `Click <b>${count}</b> ${count === 1 ? "card" : "cards"} to discard. You can also play an event card instead of discarding it.`,
-    cards: hand,
-    count,
-    dismiss: false,
-    confirm: () => `Discard ${plural(count, "card")}`,
-    onDone: (cards) => {
-      S.ui.forced = null;
-      S.ui.sent = { cards };
-      act(...cards.map((card) => ({ type: "discard", card })));
-    },
-    extra: evs.length ? `<div class="row" style="margin-top:12px">${evs.map((e) => `<button class="btn" data-event="${e.card}">${icon("event")}Play ${cardName(e.card)} instead</button>`).join("")}</div>` : "",
-  });
-}
-
-function forecastModal(cards) {
-  let order = [...cards];
-  const draw = () => {
-    modal(
-      `<div class="modal-head"><h2>Forecast</h2><div class="sub">The top ${order.length} infection cards. Put them back in any order: the first card is drawn first.</div></div>
-      <div class="modal-body"><ol class="fc-list">${order
-        .map((id, i) => {
-          const m = cubesAt(id);
-          const cubes = DCOLS.filter((c) => m[c]).map((c) => `${glyph(c, 10)} ${m[c]}`).join(" ") || '<span class="meta">no cubes</span>';
-          return `<li><span class="fc-n">${i + 1}</span>${ichip(id)}<span class="fc-cubes">${cubes}</span>
-            <button class="icon-btn" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${cityName(id)} up">${icon("up")}</button>
-            <button class="icon-btn" data-down="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move ${cityName(id)} down">${icon("down")}</button></li>`;
-        })
-        .join("")}</ol><p class="meta">Top of the deck first. Cards further down come up in later turns.</p></div>
-      <div class="modal-foot"><button class="btn primary" id="fc-ok">Put the cards back</button></div>`,
-      "narrow",
-    );
-    const swap = (i, j) => {
-      [order[i], order[j]] = [order[j], order[i]];
-      draw();
-      $(`#modal-root [data-${j < i ? "up" : "down"}="${j}"]`)?.focus();
-    };
-    for (const b of $$("#modal-root [data-up]")) b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1);
-    for (const b of $$("#modal-root [data-down]")) b.onclick = () => swap(+b.dataset.down, +b.dataset.down + 1);
-    for (const b of $$("#modal-root .ichip")) {
-      const id = b.dataset.id;
-      b.onmouseenter = () => highlightCity(id, true);
-      b.onmouseleave = () => highlightCity(id, false);
-    }
-    $("#fc-ok").onclick = () => {
-      closeModal();
-      S.ui.forced = null;
-      S.ui.sent = { key: `forecast:${cards.join()}`, cards: [] };
-      act({ type: "forecast_order", order });
-    };
-  };
-  draw();
 }
 
 /* ================================================================ sheet, bubble, menu, help */
@@ -1747,6 +1880,7 @@ export function onDocClick(e) {
   if (!e.target.closest("#bubble")) $("#bubble").classList.add("hidden");
   if (!e.target.closest("#menu, #menu-btn")) $("#menu").classList.add("hidden");
   if (!e.target.closest("#legend, #legend-btn")) $("#legend")?.classList.add("hidden");
+  if (!e.target.closest("#pile-pop, #piles, #side")) hidePilePop();
   if (!e.target.closest("#react, #react-btn")) $("#react")?.classList.add("hidden");
   if (!e.target.closest("#sheet, .pl, #role-chip")) closeSheet();
 }
@@ -1760,11 +1894,9 @@ export function onKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const modalOpen = !!$("#modal-root").innerHTML;
   if (e.key === "Escape") {
-    if (modalOpen) {
-      if (!S.ui.forced) closeModal();
-      return;
-    }
+    if (modalOpen) return closeModal();
     if (!$("#menu").classList.contains("hidden")) return $("#menu").classList.add("hidden");
+    if (!$("#pile-pop").classList.contains("hidden")) return hidePilePop();
     if (!$("#bubble").classList.contains("hidden")) return $("#bubble").classList.add("hidden");
     if (!$("#sheet").classList.contains("hidden")) return closeSheet();
     if (!$("#pop").classList.contains("hidden")) {
@@ -1775,6 +1907,7 @@ export function onKey(e) {
     }
     if (S.ui.mode) return setMode(null);
     if ($("#side").classList.contains("open")) return toggleSide(false);
+    if (skipStage()) return; // show the cards being turned over at once
     if (S.ui.passArm) {
       S.ui.passArm = false;
       renderDock();
@@ -1813,9 +1946,8 @@ export function unreadChat() {
   renderStatus();
 }
 
-// The server refused a request: let the forced dialogs come back.
+// The server refused a request: a discard or Forecast order that was on its way can be sent again.
 export function onError() {
   S.ui.sent = null;
-  S.ui.forced = null;
   if ($("#game") && g()) renderGame();
 }

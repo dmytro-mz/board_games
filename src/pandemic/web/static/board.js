@@ -1,7 +1,7 @@
 // The world map: cities, routes, cubes, stations, pawns; zoom and pan; label placement in screen pixels.
 import { CITIES, COLORS, DCOLS, DNAME, EDGES, FULL, H, HOME, ROLES, W } from "./data.js";
 import { modeTargets, movingPawn } from "./rules.js";
-import { S, cubeCount, cubesAt, g, myTurn, players, stations, viewSeat } from "./store.js";
+import { S, cubesAt, g, myTurn, players, stations, viewSeat } from "./store.js";
 import { $, $$, clamp, reduced } from "./ui.js";
 
 let vb = { ...HOME };
@@ -86,7 +86,17 @@ function setVB() {
   $("#map")?.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 }
 
-const riskCities = () => Object.keys(CITIES).filter((id) => Object.values(cubesAt(id)).some((v) => v >= 3));
+// The cubes on the map: the game's, minus those a card reveal hasn't reached yet (they appear when their card lands).
+function shownCubes(id) {
+  const m = cubesAt(id);
+  const p = S.ui.fx.pending?.[id];
+  if (!p) return m;
+  const out = {};
+  for (const k in m) out[k] = Math.max(0, m[k] - (p[k] || 0));
+  return out;
+}
+const shownCount = (id) => Object.values(shownCubes(id)).reduce((a, b) => a + b, 0);
+const riskCities = () => Object.keys(CITIES).filter((id) => Object.values(shownCubes(id)).some((v) => v >= 3));
 
 /* label placement in screen pixels; important cities always keep a label */
 function segHits([x1, y1, x2, y2], [a, b, c, d]) {
@@ -123,7 +133,7 @@ function computeLabels(u, tier) {
   for (const id of ids) {
     const c = CITIES[id];
     node[id] = [c.x - 9 * u, c.y - 9 * u, c.x + 9 * u, c.y + 9 * u];
-    const n = cubeCount(id);
+    const n = shownCount(id);
     if (n) {
       const hw = n * 4.5 + 1;
       cubeB[id] = [c.x - hw * u, c.y - 22 * u, c.x + hw * u, c.y - 11 * u];
@@ -189,7 +199,7 @@ function labelTiers(targets) {
   const at = new Set(players().map((p) => p.at));
   for (const id in CITIES) {
     t[id] = 3;
-    if (cubeCount(id)) t[id] = 2;
+    if (shownCount(id)) t[id] = 2;
     if (risk.has(id) || st.includes(id) || hand.has(id)) t[id] = 1;
     if (at.has(id) || targets.has(id) || focus.has(id)) t[id] = 0;
   }
@@ -262,10 +272,11 @@ export function renderMap() {
   const ghost = fx.ghost;
   const newSt = fx.newStation && now - fx.newStation.at < 500 ? fx.newStation.id : null;
   const rovId = focusedId || ring;
+  const marks = fx.marks || {};
   let nodes = "";
   for (const id in CITIES) {
     const c = CITIES[id];
-    const m = cubesAt(id);
+    const m = shownCubes(id);
     const isT = targets.has(id);
     const dim = mode && !isT && id !== ring;
     const list = [];
@@ -292,6 +303,9 @@ export function renderMap() {
     const fl = flash.includes(id)
       ? `<circle class="flash ${fx.flashKind || ""}" style="animation-delay:${flash.indexOf(id) * 180 - fAge}ms" cx="${c.x}" cy="${c.y}" r="${12 * u}" stroke-width="${3 * u}"/>`
       : "";
+    const mark = marks[id]
+      ? `<g class="mark"><circle cx="${c.x - 13 * u}" cy="${c.y - 13 * u}" r="${7.5 * u}" fill="var(--infect)" stroke="#08111f" stroke-width="${1.2 * u}"/><text x="${c.x - 13 * u}" y="${c.y - 9.4 * u}" font-size="${10.5 * u}" text-anchor="middle">${marks[id]}</text></g>`
+      : "";
     const youRing = id === ring ? `<circle cx="${c.x}" cy="${c.y}" r="${11 * u}" fill="none" stroke="var(--you)" stroke-width="${2.4 * u}"/>` : "";
     const lab = L[id];
     const desc = [
@@ -311,7 +325,7 @@ export function renderMap() {
       <circle class="fring" cx="${c.x}" cy="${c.y}" r="${18 * u}" fill="none" stroke="#fff" stroke-width="${2 * u}"/>
       ${danger}${youRing}
       <circle class="node" cx="${c.x}" cy="${c.y}" r="${7 * u}" fill="${COLORS[c.color]}" stroke="${c.color === "black" ? "#c2cad8" : "#08111f"}" stroke-width="${1.5 * u}"/>
-      ${stn}${cubes}${ghosts}${fl}
+      ${stn}${cubes}${ghosts}${fl}${mark}
       <text class="label ${lab.off ? "off" : ""}" x="${lab.x}" y="${lab.y}" text-anchor="${lab.a}" font-size="${12 * u}" stroke-width="${3 * u}">${c.name}</text>
     </g>`;
   }
@@ -386,11 +400,22 @@ function underButton(c) {
   pt.x = c.x;
   pt.y = c.y;
   const p = pt.matrixTransform(svg.getScreenCTM());
-  return $$(".map-tools button, #mode-hint button, #feed button").some((b) => {
+  return $$(".map-tools button, #mode-hint button, #feed button, #piles .pile").some((b) => {
     const r = b.getBoundingClientRect();
     return r.width && p.x > r.left - 12 && p.x < r.right + 12 && p.y > r.top - 12 && p.y < r.bottom + 12;
   });
 }
+// A city's position on screen, kept inside the board (a card flies towards a city that is scrolled out of view).
+export function cityScreen(id) {
+  const svg = $("#map");
+  const pt = svg.createSVGPoint();
+  pt.x = CITIES[id].x;
+  pt.y = CITIES[id].y;
+  const p = pt.matrixTransform(svg.getScreenCTM());
+  const b = $("#board").getBoundingClientRect();
+  return { x: clamp(p.x, b.left + 24, b.right - 24), y: clamp(p.y, b.top + 24, b.bottom - 24) };
+}
+
 export function ensureVisible(id) {
   const c = CITIES[id];
   const m = vb.w * 0.08;

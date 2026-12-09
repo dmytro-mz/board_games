@@ -33,8 +33,18 @@ alwaysApply: false
   engine only to enable buttons and explain; never adds advice or risk.
 - `board.js` the SVG map: zoom/pan, labels in tiers by zoom, Pacific wrap labels, cubes, stations, pawns,
   highlights for map modes. `game.js` status bar, dock (actions + hand), side panel (team, discards, log, chat),
-  city popover, resolve panel (draw → epidemic → infection), dialogs, forced dialogs (`syncForced`: hand limit,
-  Forecast), menu, help. `app.js` home, lobby, connection, routing. `sound.js` synthesised effects.
+  city popover, resolve panel (draw → epidemic → infection, the Forecast, the last turn's recap; folds to its title
+  bar), dialogs, menu, help. `table.js` the card piles on the board and the reveal queue. `app.js` home, lobby,
+  connection, routing. `sound.js` synthesised effects.
+- Nothing that needs the map opens a blocking dialog: the hand limit is picked in the dock hand, the Forecast is
+  arranged in the resolve panel with its cities numbered on the map (`fx.marks`), Resilient Population and the
+  station that moves when all 6 are built are map modes (`resilient`, `station`).
+- Reveal (`table.js`): a live state with draw / epidemic / intensify / infect events is queued and played card by
+  card. The state is already final, so the map hides cubes not revealed yet (`fx.pending`), the dock hides drawn
+  cards still in flight (`fx.pendHand`) and the piles show the counts of the moment (`stage.view`). Their
+  sounds and flashes come from the reveal, not `playEffects`; this move's feed lines are dropped (the cards show
+  them). A backlog plays faster and is skipped beyond two batches; Skip / Esc, a hidden tab, reduced motion or a
+  fresh page show the result at once. The result dialog waits for the queue (`whenIdle`).
 - Action buttons show no keyboard letters; shortcuts are listed only in Help.
 - Layout: ≤1279px the side panel becomes a slide-over; portrait or ≤760px wide stacks the dock; ≤600px is the
   phone layout (compact status, scrollable dock capped at 42dvh, popover/resolve as bottom sheets); a short
@@ -43,7 +53,9 @@ alwaysApply: false
   a tap elsewhere goes to the nearest city within 22px (`nearestCity`). Drag pans, two fingers pinch-zoom, and
   the click that ends a drag or pinch is swallowed. Floating things on the map (event feed, mode hint) let taps
   through except for their buttons; the resolve panel hides while a map pick (move mode, Airlift, Grant) is on.
-  The feed moves beside the resolve panel when the panel reaches the top of the map (`placeFeed`).
+  The feed moves beside the resolve panel when the panel reaches the top of the map, and below the piles on a
+  phone, where they sit in the top-left corner (`placeFeed`). Things the reveal rebuilds (dock, resolve panel)
+  keep keyboard focus on the same card or button (`focusKey` / `refocus`).
   The view can pan past the right edge by the map-button column and past the bottom edge by the mode hint, so
   no city stays stuck under them; the home view leaves room for the buttons.
 - Handlers: never `el.onkeydown = (e) => cond && fn()` — a handler returning `false` cancels the event (that's
