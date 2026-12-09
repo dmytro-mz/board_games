@@ -39,7 +39,6 @@ Plan = tuple[float, Callable[[], None]]
 class Settings:
     turn_timer: int = 0  # seconds per human turn, 0 = off
     bot_speed: str = "normal"
-    hints: bool = False
     doubles_all: bool = False  # house rule: both tracks of double routes open in 2-3 player games
     map: str = DEFAULT_MAP
 
@@ -51,7 +50,7 @@ class Settings:
                 self.turn_timer = int(value)
             elif key == "bot_speed" and value in BOT_SPEEDS:
                 self.bot_speed = str(value)
-            elif key in ("hints", "doubles_all") and isinstance(value, bool):
+            elif key == "doubles_all" and isinstance(value, bool):
                 setattr(self, key, value)
             else:
                 raise RoomError(f"invalid setting {key}={value!r}")
@@ -172,8 +171,6 @@ class Room(Table):
                 self._human_action(member, msg.get("action"))
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
-            case "hint":
-                return self._hint(member)
             case _:
                 raise RoomError(f"unknown request {kind!r}")
         return None
@@ -378,19 +375,6 @@ class Room(Table):
         scores = ", ".join(f"{s.name} {r.total}" for s, r in zip(self.seats, res.players, strict=True))
         log.info("table %s: game %d won by %s (%s)", self.id, self.game_no, winners, scores)
         self._say(f"🏆 {winners} won! Final scores: {scores}")
-
-    # ------------------------------------------------------------------ hints
-    def _hint(self, member: Member) -> dict[str, Any]:
-        if not self.settings.hints:
-            raise RoomError("Hints are turned off at this table")
-        seat = self.seat_of(member.id)
-        if seat is None:
-            raise RoomError("You are watching this game")
-        game = self._game()
-        if not self._waiting_on(seat):
-            raise RoomError("It's not your turn")
-        action = self._autopilot.act(game.view(seat))
-        return {"type": "hint", "action": actions.to_json(action)}
 
     def _waiting_on(self, seat: int) -> bool:
         game = self.game

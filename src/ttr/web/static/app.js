@@ -2,6 +2,7 @@ import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "
 import { Board } from "./board.js";
 import { CARD_ORDER, COLOR_NAMES, PLAYER_FILL, cardBack, chip, paymentChips, richText, setMapSize, ticketBack, ticketCard, trainCard } from "./cards.js";
 import { copyText, h, openDialog, s, toast } from "/static/shared/dom.js";
+import { icon } from "./icons.js";
 import { getVolume, isMuted, setMuted, setVolume, sfx, unlockAudio } from "./sound.js";
 
 // The turn timer only draws frames while a timer is running (`tickTimer`, kicked after every render).
@@ -50,10 +51,9 @@ function freshUi() {
     offerKey: "",
     offerHidden: false,
     hover: null,
-    pinned: new Set(),
+    open: null, // the ticket whose map card is open (opened with a click on its strip)
     handColor: null,
-    hint: null,
-    sideOpen: false,
+    chatOpen: false, // the chat and log drawer: closed until someone asks for it
     unread: 0,
     menu: false,
     summaryHidden: false,
@@ -169,7 +169,6 @@ function send(msg) {
 }
 
 function act(action) {
-  S.ui.hint = null;
   S.ui.pending = true;
   closePopover();
   send({ type: "action", action });
@@ -194,7 +193,7 @@ function onMessage(msg) {
       appendFeed(msg.entry);
       if (msg.entry.kind === "chat" && msg.entry.member !== S.me) {
         sfx.chat();
-        if (!S.ui.sideOpen && window.matchMedia("(max-width: 1100px)").matches) {
+        if (!S.ui.chatOpen) {
           S.ui.unread++;
           renderTop();
         }
@@ -202,9 +201,6 @@ function onMessage(msg) {
       break;
     case "react":
       showReaction(msg);
-      break;
-    case "hint":
-      showHint(msg.action);
       break;
     case "error":
       S.ui.pending = false;
@@ -272,7 +268,7 @@ function applyState(next) {
   }
   if (next.event?.kind === "game_start") {
     S.board?.clearTrains();
-    S.ui.pinned = new Set();
+    S.ui.open = null;
     S.ui.focusSeat = null;
   }
   const events = next.event?.kind === "move" ? next.event.events : [];
@@ -308,7 +304,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function seatTarget(st, seat) {
-  if (seat === st.you.seat) return $(".dock .hand") || $(".dock");
+  if (seat === st.you.seat) return $("#mine .hand") || $("#mine");
   return $(`.pl-row[data-seat="${seat}"]`);
 }
 
@@ -398,11 +394,12 @@ function buildShell() {
       { class: "shell" },
       h("header", { class: "topbar", id: "topbar" }),
       h("main", { class: "main", id: "main" }, h("div", { class: "center-msg" }, h("p", {}, "Connecting…"))),
+      h("aside", { class: "side", id: "side" }, h("div", { class: "players", id: "players" }), h("div", { class: "mine", id: "mine" })),
+      // The chat and the log live in a drawer that stays closed until someone opens it with the 💬 button.
       h(
         "aside",
-        { class: "side", id: "side" },
-        h("div", { class: "players", id: "players" }),
-        h("div", { class: "side-head" }, "Table talk", h("button", { class: "icon-btn only-narrow", onclick: toggleSide, title: "Close" }, "✕")),
+        { class: "chat", id: "chat", "aria-label": "Chat and table log" },
+        h("div", { class: "side-head" }, "Chat & log", h("button", { class: "icon-btn", onclick: toggleChat, title: "Close the chat" }, "✕")),
         h("div", { class: "feed", id: "feed" }),
         h(
           "div",
@@ -422,11 +419,15 @@ function renderConn() {
   $("#conn")?.classList.toggle("hidden", S.connected || !!S.fatal || !S.code);
 }
 
-function toggleSide() {
-  S.ui.sideOpen = !S.ui.sideOpen;
-  if (S.ui.sideOpen) S.ui.unread = 0;
-  $("#side")?.classList.toggle("open", S.ui.sideOpen);
+function toggleChat(open = !S.ui.chatOpen) {
+  S.ui.chatOpen = open === true || open === false ? open : !S.ui.chatOpen;
+  if (S.ui.chatOpen) S.ui.unread = 0;
+  $("#chat")?.classList.toggle("open", S.ui.chatOpen);
   renderTop();
+  if (S.ui.chatOpen) {
+    const feed = $("#feed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }
 }
 
 function feedEntry(entry) {
@@ -513,23 +514,29 @@ function renderTop() {
   const g = st?.game;
   let info = "";
   if (st?.status === "lobby") info = "Lobby";
-  else if (g) info = `Turn ${Math.floor(g.turn / Math.max(1, st.seats.length)) + 1} · ${plural(g.tickets_left, "ticket")} left in the pile`;
+  else if (g) info = `Turn ${Math.floor(g.turn / Math.max(1, st.seats.length)) + 1}`;
   const before = [
     h("span", { class: "brand" }, "🚂 Ticket to Ride", h("small", {}, ` ${S.map?.name ?? ""}`)),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
-    h("span", { class: "round-info" }, info),
-    h("span", { class: "spacer" }),
+    // In a game the turn status sits in the middle of the bar (it used to float over the map).
+    g && st.status !== "lobby" ? h("div", { class: "status-slot" }, h("div", { class: "status", id: "status" })) : null,
+    g && st.status !== "lobby" ? null : h("span", { class: "round-info" }, info),
+    g && st.status !== "lobby" ? null : h("span", { class: "spacer" }),
+    g && st.status !== "lobby" ? h("span", { class: "round-info" }, info) : null,
     st?.status === "lobby" ? h("button", { class: "btn primary small invite-btn", title: `Copy the invite link (${inviteUrl()})`, onclick: copyInvite }, "🔗 Copy invite link") : null,
-    g ? iconBtn("📊", "Scores", showScores) : null,
     iconBtn("❓", "How to play", showRules),
   ].filter(Boolean);
-  const after = [iconBtn("💬", "Chat & players", toggleSide, "only-narrow", S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
+  const after = [iconBtn("💬", "Chat & log (hidden until you open it)", toggleChat, S.ui.chatOpen ? "on" : "", S.ui.unread), iconBtn("⋯", "Menu", toggleMenu)];
   if (volumeControl.parentNode !== top) top.append(volumeControl);
   for (const el of [...top.children]) if (el !== volumeControl) el.remove();
   volumeControl.before(...before);
   volumeControl.after(...after);
   document.getElementById("menu")?.remove();
   if (S.ui.menu) document.body.append(renderMenu());
+  if (g && st.status !== "lobby") {
+    renderStatus(st); // the status line is part of the bar, which was just rebuilt
+    kickTimer();
+  }
 }
 
 function toggleMenu() {
@@ -673,7 +680,7 @@ function rulesUK() {
       "ul",
       {},
       h("li", {}, "Click face-up cards or the deck to draw; click a route to claim it. Hover your cards to see where you can build with them."),
-      h("li", {}, "Scroll or pinch to zoom the map, drag to pan. Keys: ", h("b", {}, "D"), " deck, ", h("b", {}, "1–5"), " face-up cards, ", h("b", {}, "T"), " tickets, ", h("b", {}, "H"), " hint, ", h("b", {}, "0"), " reset zoom."),
+      h("li", {}, "Scroll or pinch to zoom the map, drag to pan. Keys: ", h("b", {}, "D"), " deck, ", h("b", {}, "1–5"), " face-up cards, ", h("b", {}, "T"), " tickets, ", h("b", {}, "0"), " reset zoom."),
     ),
     h("p", {}, h("small", {}, "Not included: the Right of Way card and the advanced technologies of the printed expansion.")),
   );
@@ -734,63 +741,10 @@ function showRules() {
           "ul",
           {},
           h("li", {}, "Click face-up cards or the deck to draw; click a route or a city to build. Hover your cards to see where you can build with them."),
-          h("li", {}, "Scroll or pinch to zoom the map, drag to pan. Keys: ", h("b", {}, "D"), " deck, ", h("b", {}, "1–5"), " face-up cards, ", h("b", {}, "T"), " tickets, ", h("b", {}, "H"), " hint, ", h("b", {}, "0"), " reset zoom."),
+          h("li", {}, "Scroll or pinch to zoom the map, drag to pan. Keys: ", h("b", {}, "D"), " deck, ", h("b", {}, "1–5"), " face-up cards, ", h("b", {}, "T"), " tickets, ", h("b", {}, "0"), " reset zoom."),
         ),
       ),
       h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => close() }, "Got it")),
-    ),
-  );
-}
-
-function showScores() {
-  const st = S.state;
-  if (!st?.game) return;
-  let close = null;
-  close = openDialog(
-    h(
-      "div",
-      { class: "modal wide" },
-      h("h2", {}, st.game.result ? "Final scores" : "Scoreboard"),
-      st.game.result ? resultTable(st) : liveTable(st),
-      h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => close() }, "Close")),
-    ),
-  );
-}
-
-function liveTable(st) {
-  const g = st.game;
-  return h(
-    "table",
-    { class: "scores" },
-    h(
-      "thead",
-      {},
-      h(
-        "tr",
-        {},
-        ["Player", "Route points", "Trains", "Routes", g.rules.express ? "Longest" : null, g.rules.stations ? "Stations" : null, g.rules.technologies ? "Techs" : null, "Cards", "Tickets"]
-          .filter(Boolean)
-          .map((t) => h("th", {}, t)),
-      ),
-    ),
-    h(
-      "tbody",
-      {},
-      g.players.map((p, seat) =>
-        h(
-          "tr",
-          {},
-          h("td", { class: "pl" }, swatch(st, seat), st.seats[seat].name, seat === st.you.seat ? " (you)" : ""),
-          h("td", {}, p.points),
-          h("td", {}, p.trains),
-          h("td", {}, p.routes),
-          g.rules.express ? h("td", {}, p.longest) : null,
-          g.rules.stations ? h("td", {}, g.rules.stations - p.stations.length) : null,
-          g.rules.technologies ? h("td", {}, p.techs.length) : null,
-          h("td", {}, p.hand),
-          h("td", {}, p.tickets),
-        ),
-      ),
     ),
   );
 }
@@ -857,6 +811,7 @@ function renderView(opts = {}) {
   const st = S.state;
   const main = $("#main");
   if (!st || !main) return;
+  $(".shell")?.classList.toggle("in-game", st.status !== "lobby" && !!st.game);
   if (st.status === "lobby") {
     renderPlayers(st);
     renderLobby(st, main);
@@ -972,7 +927,6 @@ function renderLobby(st, main) {
       { class: "settings" },
       row("Turn timer", "The autopilot moves when time runs out", select("turn_timer", [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [180, "3 min"]])),
       row("Bot speed", "How fast bots play their moves", select("bot_speed", [["slow", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"]])),
-      row("Hints", "Players may ask the Expert bot for advice", toggle("hints")),
       row("Both double tracks", "House rule: use both tracks of double routes with 2–3 players", toggle("doubles_all")),
     ),
   );
@@ -1026,10 +980,9 @@ function ensureBoard(st, main) {
   main.replaceChildren(
     h(
       "section",
-      { class: "game" },
-      h("div", { class: "board-wrap", id: "board-wrap" }, S.board.el, zoom, h("div", { class: "status", id: "status" }), h("div", { id: "panel" })),
+      { class: `game ${S.map.height > S.map.width ? "tall" : ""}` },
+      h("div", { class: "board-wrap", id: "board-wrap" }, S.board.el, zoom, h("div", { id: "panel" })),
       h("div", { class: "market", id: "market" }),
-      h("div", { class: "dock", id: "dock" }),
     ),
   );
 }
@@ -1038,11 +991,10 @@ function renderGame(st, main, opts) {
   ensureBoard(st, main);
   const g = st.game;
   S.board.update(g, st.seats, { freshRoute: opts.freshRoute });
+  renderMine(st); // first: it drops a stale ticket hover that renderBoardHighlights would still draw
   renderBoardHighlights(st);
   renderPlayers(st);
   renderMarket(st);
-  renderDock(st);
-  renderStatus(st);
   renderPanel(st);
 }
 
@@ -1065,16 +1017,14 @@ function renderBoardHighlights(st) {
     if (ui.handColor) for (const rid of myColorRoutes(st, ui.handColor)) routes[rid] = "claimable";
   }
   if (g.tunnel) routes[g.tunnel.route] = "focus";
-  const hint = ui.hint;
-  if (hint?.type === "claim") routes[hint.route] = "hint";
   const focus = ui.hover?.ticket != null ? [ui.hover.ticket] : [];
-  for (const tid of [...ui.pinned, ...focus]) {
+  for (const tid of [ui.open, ...focus]) {
+    if (tid == null) continue;
     const t = ticket(tid);
     if (!t) continue;
     cities[t.a] = "hl";
     cities[t.b] = "hl";
   }
-  if (hint?.type === "station") cities[hint.city] = "hint";
   S.board.setRouteClasses(routes);
   S.board.setCityClasses(cities);
   S.board.setDim(ui.focusSeat);
@@ -1089,27 +1039,27 @@ function renderPlayers(st) {
     return;
   }
   const isHost = st.host === S.me;
+  const lead = Math.max(...g.players.map((q) => q.longest));
   box.replaceChildren(
     ...st.seats.map((s, seat) => {
       const p = g.players[seat];
       const current = g.current === seat;
       const bot = s.bot ? botInfo(s.bot) : null;
-      const badges = [];
-      if (bot && !s.name.startsWith(bot.label)) badges.push(bot.label);
-      if (s.autoplay) badges.push("autopilot");
-      if (!s.bot && !s.connected) badges.push("offline");
-      const lead = Math.max(...g.players.map((q) => q.longest));
+      // One small note after the name, most important first (the row keeps its height).
+      const last = g.final_turns != null && current;
+      // (offline shows on the avatar's dot)
+      const note = last ? ["last", "last", "Last turn"] : p.choosing ? ["✎", "", "Choosing tickets"] : s.autoplay ? ["auto", "", "Played by the autopilot"] : null;
       const takeOver =
         isHost && st.status === "playing" && !s.bot && !s.connected && !s.autoplay
           ? h("button", { class: "btn small", onclick: () => send({ type: "autoplay", seat, on: true }) }, "🤖 Let a bot play")
           : null;
-      const flag = current ? (g.final_turns != null ? "Last turn" : "Playing") : p.choosing ? "Choosing tickets" : null;
+      const stat = (name, label, value, cls = "") => h("span", { class: `stat ${cls}`, title: label }, icon(name), h("b", {}, value));
       return h(
         "div",
         {
           class: `pl-row ${current ? "current" : ""} ${S.ui.focusSeat === seat ? "focus" : ""}`,
           "data-seat": seat,
-          title: "Click to highlight this player's routes",
+          title: `${bot ? `${bot.label} bot · ` : ""}click to highlight this player's routes`,
           onclick: () => {
             S.ui.focusSeat = S.ui.focusSeat === seat ? null : seat;
             render();
@@ -1117,23 +1067,22 @@ function renderPlayers(st) {
         },
         h(
           "div",
-          { class: "pl-top" },
+          { class: "pl-line" },
           avatar(st, seat, s, s.connected),
-          h("span", { class: "pl-name" }, s.name, seat === st.you.seat ? h("small", {}, " (you)") : null),
-          badges.length ? h("span", { class: "pbadge" }, badges.join(" · ")) : null,
-          flag ? h("span", { class: `turn-flag ${g.final_turns != null && current ? "last" : ""}` }, flag) : null,
+          h("span", { class: `pl-name ${seat === st.you.seat ? "me" : ""}`, title: seat === st.you.seat ? `${s.name} (you)` : s.name }, s.name),
+          note ? h("span", { class: `pl-note ${note[1]}`, title: note[2] }, note[0]) : null,
+          h(
+            "span",
+            { class: "pl-stats" },
+            stat("train", "Trains left", p.trains, p.trains <= 6 ? "warn" : ""),
+            stat("cards", "Train cards in hand", p.hand),
+            stat("ticket", "Destination tickets", p.tickets),
+            g.rules.stations ? stat("station", "Stations left", g.rules.stations - p.stations.length) : null,
+            g.rules.express ? stat("path", "Longest continuous path", p.longest, p.longest && p.longest === lead ? "lead" : "") : null,
+          ),
           g.result
             ? h("span", { class: "pl-score", title: "Final score" }, g.result.players[seat].total)
             : h("span", { class: "pl-score", title: "Route points so far (tickets are scored at the end)" }, p.points),
-        ),
-        h(
-          "div",
-          { class: "pl-stats" },
-          h("span", { title: "Trains left", class: p.trains <= 6 ? "warn" : "" }, "🚃 ", p.trains),
-          h("span", { title: "Train cards in hand" }, "🂠 ", p.hand),
-          h("span", { title: "Destination tickets" }, "🎫 ", p.tickets),
-          g.rules.stations ? h("span", { title: "Stations left" }, "🏠 ", g.rules.stations - p.stations.length) : null,
-          g.rules.express ? h("span", { title: "Longest continuous path", class: p.longest && p.longest === lead ? "lead" : "" }, "⟿ ", p.longest) : null,
         ),
         g.rules.technologies ? techStrip(p.techs) : null,
         takeOver,
@@ -1157,21 +1106,20 @@ function renderMarket(st) {
   const g = st.game;
   const me = g.me;
   const myTurn = me?.my_turn && !S.ui.pending;
-  const hint = S.ui.hint;
   const ticketPile = h(
     "div",
     {
-      class: `pile tickets-pile ${myTurn && me.can_tickets ? "clickable" : ""} ${hint?.type === "draw_tickets" ? "hint" : ""}`,
+      class: `pile tickets-pile ${myTurn && me.can_tickets ? "clickable" : ""}`,
       "data-fly": "tickets",
       title: "Draw 3 destination tickets (T)",
       onclick: () => myTurn && me.can_tickets && act({ type: "draw_tickets" }),
     },
     g.tickets_left ? ticketBack() : h("div", { class: "ticket empty" }, "empty"),
-    h("span", { class: "plabel" }, `Destination tickets · ${g.tickets_left}`),
+    h("span", { class: "plabel" }, `Tickets · ${g.tickets_left}`),
   );
   const faceUp = g.face_up.map((c, i) => {
     const ok = myTurn && me.face_up_ok[i];
-    const cls = `${ok ? "clickable" : ""} ${hint?.type === "draw_card" && hint.slot === i ? "hint" : ""} ${myTurn && !me.face_up_ok[i] && c ? "blocked" : ""}`;
+    const cls = `${ok ? "clickable" : ""} ${myTurn && !me.face_up_ok[i] && c ? "blocked" : ""}`;
     if (!c) return h("div", { class: "tcard empty", "data-fly": `fu-${i}` });
     return trainCard(c, { cls, "data-fly": `fu-${i}`, onclick: () => ok && act({ type: "draw_card", slot: i }) });
   });
@@ -1179,7 +1127,7 @@ function renderMarket(st) {
   const deck = h(
     "div",
     {
-      class: `pile deck-pile ${canBlind ? "clickable" : ""} ${hint?.type === "draw_card" && hint.slot == null ? "hint" : ""}`,
+      class: `pile deck-pile ${canBlind ? "clickable" : ""}`,
       "data-fly": "deck",
       title: "Draw from the deck (D)",
       onclick: () => canBlind && act({ type: "draw_card", slot: null }),
@@ -1187,140 +1135,178 @@ function renderMarket(st) {
     g.deck ? h("div", { class: "deck-stack" }, cardBack(), cardBack(), cardBack()) : h("div", { class: "tcard empty" }, "empty"),
     h("span", { class: "plabel" }, `Deck · ${g.deck}`, g.discard ? h("small", {}, ` · discard ${g.discard}`) : null),
   );
-  box.replaceChildren(deck, h("div", { class: "face-up" }, faceUp), ticketPile);
+  const pass = myTurn && me.can_pass ? h("button", { class: "btn small", onclick: () => act({ type: "pass" }) }, "Pass") : null;
+  const myTurnTech = myTurn && me && Object.keys(me.tech_options).length;
+  const tech =
+    g.rules.technologies && me
+      ? h(
+          "div",
+          { class: "pile tech-pile" },
+          h("span", { class: "plabel" }, "Technology"),
+          techStrip(me.techs, "none yet"),
+          h(
+            "button",
+            {
+              class: `btn small ${myTurnTech ? "primary" : ""}`,
+              title: "Buy a technology with locomotives (once per turn, before your action)",
+              onclick: showTech,
+            },
+            "🔧 Technologies",
+          ),
+        )
+      : null;
+  box.replaceChildren(
+    ...[
+      deck,
+      h("div", { class: "msep" }),
+      h("div", { class: "pile face-up-pile" }, h("div", { class: "face-up" }, faceUp), h("span", { class: "plabel" }, "Face-up cards")),
+      h("div", { class: "msep" }),
+      ticketPile,
+      tech ? h("div", { class: "msep" }) : null,
+      tech,
+      pass ? h("div", { class: "tools" }, pass) : null,
+    ].filter(Boolean),
+  );
 }
 
-function renderDock(st) {
-  const box = $("#dock");
+// The ticket's map card, enlarged next to the side panel while the pointer is on its strip.
+function showTicketPreview(tid, row, done) {
+  hideTicketPreview();
+  const card = ticketCard(ticket(tid), S.cityPos, { done, cls: "preview" });
+  const wrap = h("div", { id: "tpreview", class: "tpreview" }, card);
+  document.body.append(wrap);
+  const r = row.getBoundingClientRect();
+  const side = $("#side")?.getBoundingClientRect();
+  const hgt = wrap.offsetHeight;
+  if (side && side.left < 300) {
+    // Narrow screen: the panel is under the map, so the card stands above it.
+    wrap.style.left = "50%";
+    wrap.style.transform = "translateX(-50%)";
+    wrap.style.top = `${Math.max(8, side.top - hgt - 8)}px`;
+    return;
+  }
+  // Left of the side panel; on a portrait map the pile column stands there too, so the card goes left of it.
+  const col = $(".game.tall #market")?.getBoundingClientRect();
+  wrap.style.right = `${window.innerWidth - (col ? col.left : side ? side.left : r.left) + 10}px`;
+  wrap.style.top = `${Math.max(8, Math.min(window.innerHeight - hgt - 8, r.top + r.height / 2 - hgt / 2))}px`;
+}
+
+// While a ticket is hovered, the floating message over the map steps aside so the pulsing cities show.
+const fadePanel = (on) => $("#panel")?.classList.toggle("faded", on);
+
+function hideTicketPreview() {
+  document.getElementById("tpreview")?.remove();
+}
+
+// The player's own cards and tickets. Every slot is always there (a ghost when empty) and the ticket list has a fixed
+// height, so nothing moves when the hand changes.
+function renderMine(st) {
+  const box = $("#mine");
   if (!box) return;
+  hideTicketPreview();
+  fadePanel(false);
+  S.ui.hover = null;
   const g = st.game;
   const me = g.me;
   if (!me) {
     box.replaceChildren(h("div", { class: "watching" }, "👀 You're watching this game. You'll get a seat when the host returns to the lobby."));
     return;
   }
-  const cards = CARD_ORDER.filter((c) => me.hand[c]).map((c) =>
-    trainCard(c, {
-      count: me.hand[c],
-      cls: S.ui.handColor === c ? "active" : "",
-      onpointerenter: () => {
-        S.ui.handColor = c;
-        renderBoardHighlights(st);
-      },
-      onpointerleave: () => {
-        S.ui.handColor = null;
-        renderBoardHighlights(st);
-      },
-    }),
+  const slots = CARD_ORDER.map((c) =>
+    me.hand[c]
+      ? trainCard(c, {
+          count: me.hand[c],
+          cls: S.ui.handColor === c ? "active" : "",
+          onpointerenter: () => {
+            S.ui.handColor = c;
+            renderBoardHighlights(st);
+          },
+          onpointerleave: () => {
+            S.ui.handColor = null;
+            renderBoardHighlights(st);
+          },
+        })
+      : trainCard(c, { cls: "ghost" }),
   );
   const total = Object.values(me.hand).reduce((a, b) => a + b, 0);
-  const hand = h(
-    "div",
-    { class: `hand ${cards.length > 4 ? "two-rows" : ""}`, style: { "--cols": Math.ceil(cards.length / 2) } },
-    cards.length ? cards : h("span", { class: "empty-note" }, "No train cards yet"),
-  );
+  const hover = (tid) => ({
+    onpointerenter: () => {
+      S.ui.hover = { ticket: tid };
+      renderBoardHighlights(st);
+      fadePanel(true);
+    },
+    onpointerleave: () => {
+      S.ui.hover = null;
+      renderBoardHighlights(st);
+      fadePanel(false);
+    },
+  });
+  const strip = (tid, { done = false, cls = "", title, onclick }) => {
+    const t = ticket(tid);
+    return h(
+      "div",
+      { class: `trow ${t.long ? "long" : ""} ${done ? "done" : ""} ${cls}`, "data-ticket": tid, title, onclick, ...hover(tid) },
+      h("span", { class: "tmark" }, done ? "✓" : ""),
+      h("span", { class: "tname" }, t.a, h("i", {}, "→"), t.b),
+      h("span", { class: "tval" }, t.value),
+    );
+  };
   const sorted = [...me.tickets].sort((a, b) => Number(a.done) - Number(b.done));
-  const tickets = sorted.map((t) =>
-    ticketCard(ticket(t.id), S.cityPos, {
+  // Offered tickets while the chooser is hidden: still in the list, framed as undecided.
+  const pending =
+    me.offer.length && S.ui.offerHidden
+      ? me.offer.map((tid) =>
+          strip(tid, {
+            cls: S.ui.selected.has(tid) ? "offered picked" : "offered",
+            title: "Not chosen yet — click to choose your tickets",
+            onclick: () => {
+              S.ui.offerHidden = false;
+              hideTicketPreview();
+              S.ui.hover = null;
+              render();
+            },
+          }),
+        )
+      : [];
+  const rows = sorted.map((t) =>
+    strip(t.id, {
       done: t.done,
-      cls: S.ui.pinned.has(t.id) ? "pinned" : "",
-      title: `${ticket(t.id).a} – ${ticket(t.id).b} · ${ticket(t.id).value} points${t.done ? " · completed" : ""} (click to pin on the map)`,
-      onpointerenter: () => {
-        S.ui.hover = { ticket: t.id };
-        renderBoardHighlights(st);
-      },
-      onpointerleave: () => {
-        S.ui.hover = null;
-        renderBoardHighlights(st);
-      },
+      cls: S.ui.open === t.id ? "pinned" : "",
+      title: `${ticket(t.id).a} – ${ticket(t.id).b} · ${ticket(t.id).value} points${t.done ? " · completed" : ""} (click to open its map card)`,
       onclick: () => {
-        if (S.ui.pinned.has(t.id)) S.ui.pinned.delete(t.id);
-        else S.ui.pinned.add(t.id);
+        S.ui.open = S.ui.open === t.id ? null : t.id;
         render();
       },
     }),
   );
-  // Offered tickets while the chooser is hidden: still visible (and hoverable) here, framed as undecided.
-  const pending =
-    me.offer.length && S.ui.offerHidden
-      ? me.offer.map((tid) =>
-          h(
-            "div",
-            { class: "offered-wrap", title: "Not chosen yet — click to choose your tickets" },
-            ticketCard(ticket(tid), S.cityPos, {
-              cls: S.ui.selected.has(tid) ? "offered picked" : "offered",
-              onpointerenter: () => {
-                S.ui.hover = { ticket: tid };
-                renderBoardHighlights(st);
-              },
-              onpointerleave: () => {
-                S.ui.hover = null;
-                renderBoardHighlights(st);
-              },
-              onclick: () => {
-                S.ui.offerHidden = false;
-                S.ui.hover = null;
-                render();
-              },
-            }),
-          ),
-        )
-      : [];
   const doneValue = me.tickets.filter((t) => t.done).reduce((a, t) => a + ticket(t.id).value, 0);
   const openValue = me.tickets.filter((t) => !t.done).reduce((a, t) => a + ticket(t.id).value, 0);
   const myTurn = me.my_turn && !S.ui.pending;
-  const tools = h(
-    "div",
-    { class: "tools" },
-    st.settings.hints && st.status === "playing" && (myTurn || me.offer.length)
-      ? h("button", { class: "btn small", title: "Ask the Expert bot (H)", onclick: () => send({ type: "hint" }) }, "💡 Hint")
-      : null,
-    myTurn && me.can_pass ? h("button", { class: "btn small", onclick: () => act({ type: "pass" }) }, "Pass") : null,
-  );
-  const techSec = g.rules.technologies
-    ? h(
-        "div",
-        { class: "dock-sec tech-sec" },
-        h("div", { class: "dock-title" }, "Technology"),
-        techStrip(me.techs, "none yet"),
-        h(
-          "button",
-          {
-            class: `btn small ${myTurn && Object.keys(me.tech_options).length ? "primary" : ""}`,
-            title: "Buy a technology with locomotives (once per turn, before your action)",
-            onclick: showTech,
-          },
-          "🔧 Technologies",
-        ),
-      )
-    : null;
-  const scroll = { dock: box.scrollLeft, tickets: box.querySelector(".my-tickets")?.scrollLeft ?? 0, ticketsY: box.querySelector(".my-tickets")?.scrollTop ?? 0 };
+  const scroll = box.querySelector(".my-tickets")?.scrollTop ?? 0;
   box.replaceChildren(
-    ...[h("div", { class: "dock-sec hand-sec" }, h("div", { class: "dock-title" }, `Your train cards · ${total}`), hand),
-    techSec,
-    h(
-      "div",
-      { class: "dock-sec tickets-sec" },
+    ...[
+      h("div", { class: "mine-sec" }, h("div", { class: "mine-title" }, `Your train cards · ${total}`), h("div", { class: "hand" }, slots)),
       h(
         "div",
-        { class: "dock-title" },
-        `Your tickets · `,
-        h("span", { class: "ok" }, `✓ ${doneValue}`),
-        " ",
-        h("span", { class: "bad" }, `○ ${openValue}`),
-        pending.length ? h("span", { class: "pending-note" }, ` · ⚠ choose at least ${me.offer_min} of the framed ones`) : null,
+        { class: "mine-sec tickets-sec" },
+        h(
+          "div",
+          { class: "mine-title" },
+          `Your tickets · ${me.tickets.length}`,
+          h("span", { class: "ok", title: "Points of completed tickets" }, `✓ ${doneValue}`),
+          h("span", { class: "bad", title: "Points of tickets still open" }, `○ ${openValue}`),
+          pending.length ? h("span", { class: "pending-note" }, `⚠ choose at least ${me.offer_min} of the framed ones`) : null,
+        ),
+        h("div", { class: "my-tickets" }, pending, rows.length || pending.length ? rows : h("span", { class: "empty-note" }, "No tickets yet")),
       ),
-      h("div", { class: "my-tickets" }, pending, tickets.length || pending.length ? tickets : h("span", { class: "empty-note" }, "No tickets yet")),
-    ),
-    tools,
-  ].filter(Boolean));
-  // The dock is rebuilt on every update; keep the player's scroll position instead of jumping back to the start.
-  box.scrollLeft = scroll.dock;
+    ].filter(Boolean),
+  );
   const list = box.querySelector(".my-tickets");
-  if (list) {
-    list.scrollLeft = scroll.tickets;
-    list.scrollTop = scroll.ticketsY;
-  }
+  if (list) list.scrollTop = scroll;
+  // An opened ticket keeps its map card beside the panel until it is clicked again.
+  const openRow = S.ui.open != null ? list?.querySelector(`.trow[data-ticket="${S.ui.open}"]:not(.offered)`) : null;
+  if (openRow) showTicketPreview(S.ui.open, openRow, openRow.classList.contains("done"));
+  else S.ui.open = null;
 }
 
 // UK map: when a payment needs cards to stand in for locomotives, let the player pick which ones.
@@ -1755,45 +1741,6 @@ function onBoardHover(target, e) {
   tip.style.top = `${e.clientY + 14}px`;
 }
 
-function showHint(action) {
-  const st = S.state;
-  S.ui.hint = action;
-  let text = "";
-  switch (action.type) {
-    case "claim": {
-      const r = route(action.route);
-      text = `Claim ${r.a} – ${r.b}`;
-      break;
-    }
-    case "draw_card":
-      text = action.slot == null ? "Draw from the deck" : `Take the face-up ${COLOR_NAMES[st.game.face_up[action.slot]].toLowerCase()} card`;
-      break;
-    case "draw_tickets":
-      text = "Draw new destination tickets";
-      break;
-    case "keep_tickets":
-      S.ui.selected = new Set(action.tickets);
-      text = `Keep ${plural(action.tickets.length, "ticket")} (selected for you)`;
-      break;
-    case "station":
-      text = `Build a station in ${action.city}`;
-      break;
-    case "tech":
-      text = `Buy ${techOf(action.tech).name}`;
-      break;
-    case "tunnel_pay":
-      text = "Pay for the tunnel";
-      break;
-    case "tunnel_decline":
-      text = "Give up this tunnel";
-      break;
-    default:
-      text = "Pass";
-  }
-  toast(`💡 ${text}`);
-  render();
-}
-
 // ------------------------------------------------------------------ game over overlay
 function renderOverlay() {
   const st = S.state;
@@ -1903,7 +1850,6 @@ document.addEventListener("keydown", (e) => {
   const me = st.game.me;
   if (!me) return;
   const k = e.key.toLowerCase();
-  if (k === "h" && st.settings.hints && (me.my_turn || me.offer.length)) send({ type: "hint" });
   if (!me.my_turn || S.ui.pending) return;
   if (k === "d" && me.can_blind) act({ type: "draw_card", slot: null });
   else if (/^[1-5]$/.test(k) && me.face_up_ok[Number(k) - 1]) act({ type: "draw_card", slot: Number(k) - 1 });

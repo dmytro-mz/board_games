@@ -1,4 +1,4 @@
-// The SVG game board: map art, route spaces, cities, score track, claimed trains and stations.
+// The SVG game board: map art, route spaces, cities, claimed trains and stations.
 import { h, s } from "/static/shared/dom.js";
 import { PLAYER_FILL, ROUTE_FILL, flagEl } from "./cards.js";
 
@@ -6,7 +6,7 @@ const GAP = 2.6; // between cars
 const CAR_W = 8.6;
 const CITY_R = 10.5; // keep cars this far from a city centre
 const TRACK_OFF = 5.1; // half distance between the two tracks of a double route
-const RING = 30; // score track thickness around the map
+const MARGIN = 6; // the frame around the map
 const COMMIT_MS = 140; // gesture idle time before the zoom is re-rendered crisply
 const SEA = "#c2cbd3";
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
@@ -123,25 +123,6 @@ export function layoutRoutes(map) {
     };
   }
   return out;
-}
-
-// The 100 score cells run around the map, in proportion to its sides.
-function trackCells(W, H) {
-  const top = Math.round((50 * W) / (W + H));
-  return { top, right: 50 - top, bottom: top, left: 50 - top };
-}
-
-function trackCell(i, W, H) {
-  const cells = trackCells(W, H);
-  const { top, right, bottom } = cells;
-  const c = RING / 2;
-  if (i < top) return { x: ((i + 0.5) * W) / top, y: -c };
-  i -= top;
-  if (i < right) return { x: W + c, y: ((i + 0.5) * H) / right };
-  i -= right;
-  if (i < bottom) return { x: W - ((i + 0.5) * W) / bottom, y: H + c };
-  i -= bottom;
-  return { x: -c, y: H - ((i + 0.5) * H) / cells.left };
 }
 
 // Deterministic randomness so every client paints the same map.
@@ -484,7 +465,7 @@ export class Board {
     this.H = map.height;
     this.city = Object.fromEntries(map.cities.map((c) => [c.name, c]));
     this.layout = layoutRoutes(map);
-    this.full = { x: -RING - 6, y: -RING - 6, w: this.W + 2 * RING + 12, h: this.H + 2 * RING + 12 };
+    this.full = { x: -MARGIN, y: -MARGIN, w: this.W + 2 * MARGIN, h: this.H + 2 * MARGIN };
     this.view = { ...this.full }; // what the user sees (may be ahead of the committed viewBox mid-gesture)
     this.shown = { ...this.full }; // what the SVG viewBox currently renders
     this.drawn = new Map(); // route id -> owner seat currently drawn
@@ -508,8 +489,6 @@ export class Board {
     g.setTransform(k, 0, 0, k, -f.x * k, -f.y * k);
     g.fillStyle = "#2f4f77";
     g.fillRect(f.x, f.y, f.w, f.h);
-    g.fillStyle = "#3b6390";
-    g.fillRect(-RING, -RING, this.W + 2 * RING, this.H + 2 * RING);
     if (this.mapCanvas) g.drawImage(this.mapCanvas, 0, 0, this.W, this.H);
     for (const r of this.map.routes) {
       const lay = this.layout[r.id];
@@ -596,18 +575,8 @@ export class Board {
     const frame = s(
       "g",
       { class: "frame" },
-      s("rect", { x: -RING - 6, y: -RING - 6, width: W + 2 * RING + 12, height: H + 2 * RING + 12, rx: 10, class: "frame-outer" }),
-      s("rect", { x: -RING, y: -RING, width: W + 2 * RING, height: H + 2 * RING, rx: 6, class: "frame-ring" }),
+      s("rect", { x: -MARGIN, y: -MARGIN, width: W + 2 * MARGIN, height: H + 2 * MARGIN, rx: 5, class: "frame-outer" }),
     );
-    const track = s("g", { class: "score-track" });
-    for (let i = 0; i < 100; i++) {
-      const p = trackCell(i, W, H);
-      const five = i % 5 === 0;
-      track.append(
-        s("ellipse", { cx: p.x, cy: p.y, rx: 15.5, ry: 11.5, class: `cell ${five ? "five" : ""}` }),
-        s("text", { x: p.x, y: p.y + 3.6, class: "cell-num" }, i),
-      );
-    }
 
     const mapArt = s("image", { x: 0, y: 0, width: W, height: H, class: "map-art", preserveAspectRatio: "none" });
     const scale = Math.min(4, Math.max(3, Math.ceil(window.devicePixelRatio || 1) * 2));
@@ -625,14 +594,12 @@ export class Board {
     this.labelsG = s("g", { class: "labels" });
     for (const c of this.map.cities) for (const at of sitesOf(c)) this.labelsG.append(this.labelEl(c, at));
     this.stationsG = s("g", { class: "stations" });
-    this.markersG = s("g", { class: "markers" });
 
     return s(
       "svg",
       { class: "board-svg", viewBox: this.viewBoxStr(this.shown), preserveAspectRatio: "xMidYMid meet" },
       defs,
       frame,
-      track,
       mapArt,
       this.bedsG,
       this.routesG,
@@ -640,7 +607,6 @@ export class Board {
       this.trainsG,
       this.labelsG,
       this.stationsG,
-      this.markersG,
     );
   }
 
@@ -776,15 +742,6 @@ export class Board {
     }
     for (const g of this.routesG.children) g.classList.toggle("owned", g.dataset.route in owners);
     this.stationsG.replaceChildren(...Object.entries(game.stations).map(([city, seat]) => this.stationEl(city, seats[seat].color)));
-    this.markersG.replaceChildren(
-      ...game.players.map((p, seat) => {
-        const points = game.result ? game.result.players[seat].total : p.points;
-        const cell = trackCell(((points % 100) + 100) % 100, this.W, this.H);
-        const [light, dark] = PLAYER_FILL[seats[seat].color];
-        const k = seat - (game.players.length - 1) / 2;
-        return s("circle", { cx: cell.x + k * 4.5, cy: cell.y - 2 + Math.abs(k) * 2, r: 6.2, fill: light, stroke: dark, "stroke-width": 1.6, class: "marker" });
-      }),
-    );
   }
 
   clearTrains() {
@@ -795,9 +752,9 @@ export class Board {
   }
 
   setRouteClasses(map) {
-    // map: route id -> space-separated classes (claimable, hint, ...)
+    // map: route id -> space-separated classes (claimable, focus, ...)
     for (const g of this.routesG.children) {
-      g.classList.remove("claimable", "hint", "dim", "focus");
+      g.classList.remove("claimable", "dim", "focus");
       const cls = map[g.dataset.route];
       if (cls) g.classList.add(...cls.split(" "));
     }
@@ -806,7 +763,7 @@ export class Board {
   setCityClasses(map) {
     for (const group of [this.citiesG, this.labelsG]) {
       for (const g of group.children) {
-        g.classList.remove("hl", "hint", "buildable", "done");
+        g.classList.remove("hl", "buildable", "done");
         const cls = map[g.dataset.city];
         if (cls) g.classList.add(...cls.split(" "));
       }
