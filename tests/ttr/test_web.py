@@ -160,23 +160,6 @@ def test_illegal_actions_are_rejected_without_changing_state() -> None:
         room.handle(inboxes[0].member_id, {"type": "action", "action": {"type": "nonsense"}})
 
 
-def test_hints_are_off_unless_the_host_enables_them() -> None:
-    room, inboxes = _room()
-    room.handle(inboxes[0].member_id, {"type": "start"})
-    with pytest.raises(RoomError):
-        room.handle(inboxes[0].member_id, {"type": "hint"})
-
-
-def test_hint_suggests_a_legal_action() -> None:
-    room, inboxes = _room()
-    room.handle(inboxes[0].member_id, {"type": "settings", "changes": {"hints": True}})
-    room.handle(inboxes[0].member_id, {"type": "start"})
-    reply = room.handle(inboxes[0].member_id, {"type": "hint"})
-    assert reply is not None and reply["type"] == "hint"
-    assert reply["action"]["type"] == "keep_tickets"
-    room.handle(inboxes[0].member_id, {"type": "action", "action": reply["action"]})
-
-
 def test_http_and_websocket_smoke() -> None:
     with GameClient("ttr", delay_scale=0.0) as client:
         assert client.get("/").status_code == 200

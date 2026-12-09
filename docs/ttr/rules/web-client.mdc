@@ -20,14 +20,15 @@ alwaysApply: false
 
 - `dom.js` `h()` / `s()` build HTML / SVG and skip `null` children — but native `replaceChildren` /
   `append` do NOT (they print "null"): filter first.
-- `board.js` draws the map: score track frame, the printed map art (painted once into one canvas
+- `board.js` draws the map: a thin frame, the printed map art (no score track: scores are in the player rows) (painted once into one canvas
   bitmap — no tiled patterns, they show seams), routes as car rectangles along each route's traced
   `path` (offset by `side` for doubles), cities, labels, trains (raised pieces; the spaces underneath
-  are hidden), stations, score markers.
+  are hidden), stations.
 - Pan/zoom/pinch only change a CSS transform while the gesture runs; the viewBox is committed after
   a short idle. Keep SVG filters, image patterns and infinite animations off the board — every
   re-raster pays for them and the map flashes.
 - `cards.js` train cards, ticket cards (mini map uses `<use href="#land-sym">`), colour chips.
-- `app.js` home, lobby, game layout (board · market · dock · side panel), popovers and dialogs.
+- `app.js` home, lobby, game layout (top bar with the turn status · board with the draw piles under it (in a column beside it on the portrait UK map) · side panel with the player rows, your 3×3 card slots and your ticket strips · chat drawer), popovers and dialogs.
+  The side panel has fixed slots (empty card colours are ghosts, the ticket list has a fixed height) so nothing moves when your hand changes; a ticket is a name strip: hovering makes its two cities pulse on the map (and steps the floating message aside), a click opens its map card beside the panel. On the portrait UK map the technologies (icons and the Technologies button) live in the pile column too. `icons.js` has the stat icons of the player rows.
 - Avoid generic class names that collide with layout classes (`.game`, `.board`, `.panel`...).
 - After UI changes: `uv run python scripts/ttr/demo.py ...` and look at the PNG; then `scripts/ttr/ui_check.py`.

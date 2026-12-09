@@ -55,11 +55,7 @@ class Checker:
         await self.shot("rules")
         await page.keyboard.press("Escape")
         await self.settle()
-        await page.get_by_title("Scores").click()
-        await self.settle()
-        await self.shot("scores")
-        await page.keyboard.press("Escape")
-        await self.settle()
+        assert await page.get_by_title("Scores").count() == 0, "the scoreboard button is gone"
 
     async def my_turn(self) -> bool:
         page = self.page
@@ -80,7 +76,7 @@ class Checker:
             return False
         claimable = page.locator(".route.claimable")
         # Routes light up while the pointer rests on a hand card of a colour that can pay for them.
-        cards = page.locator(".hand-sec .tcard")
+        cards = page.locator("#mine .hand .tcard:not(.ghost)")
         for i in range(await cards.count()):
             if await claimable.count():
                 break
@@ -111,7 +107,6 @@ async def run(args: argparse.Namespace) -> int:
     shots = Path(args.shots)
     shots.mkdir(parents=True, exist_ok=True)
     room = prepare("tickets", bots=args.bots, seed=args.seed, delay_scale=0.02, map_key=args.map)
-    room.settings.hints = True
     app = game_app("ttr", delay_scale=0.02)
     async with serving(app, room, port=args.port) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME, headless=not args.headed)
@@ -121,9 +116,6 @@ async def run(args: argparse.Namespace) -> int:
         await page.goto(url)
         await page.wait_for_selector(".board-svg")
         await check.smoke_dialogs()
-        await page.get_by_role("button", name="Hint").click()
-        await check.settle()
-        await check.shot("hint")
         deadline = time.monotonic() + args.timeout
         while room.status == "playing" and time.monotonic() < deadline:
             if room.game and room.game.turn > args.max_turns:

@@ -17,7 +17,7 @@ fill empty seats.
 - **2–5 players** (UK map: 2–4): any mix of humans and bots, with three bot levels from beginner to strong.
 - **Multiplayer in the browser**: invite friends over your Wi-Fi or with a public link. Players can reconnect,
   move their seat to another device, or hand it to a bot if they drop out.
-- **Table extras**: chat and emoji reactions, sounds, hints, an optional turn timer, and keyboard shortcuts.
+- **Table extras**: chat and emoji reactions (a drawer that stays closed until you open it with 💬), sounds, an optional turn timer, and keyboard shortcuts.
 - **Fair play**: the server holds the game state and checks every move. Clients only send what a player wants
   to do and never see other players' hidden cards.
 
@@ -59,10 +59,10 @@ Run `uv run bg serve --help` for all options (host, port, and so on).
 Hover a ticket to see its cities on the map, and click it to keep them highlighted. Click a player to
 highlight their trains.
 
-**Keyboard:** `D` draws from the deck, `1`–`5` take a face-up card, `T` draws tickets, `H` asks for a hint,
+**Keyboard:** `D` draws from the deck, `1`–`5` take a face-up card, `T` draws tickets,
 `+`/`−`/`0` zoom, and `Esc` closes dialogs.
 
-**Table options (host only):** turn timer (when it runs out, the autopilot plays your turn), bot speed, hints,
+**Table options (host only):** turn timer (when it runs out, the autopilot plays your turn), bot speed,
 and the house rule "both double tracks with 2–3 players".
 
 If a friend drops out, the host can let a bot play for them. **⋯ → Continue on another device** gives you a
