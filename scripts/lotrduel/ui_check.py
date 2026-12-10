@@ -204,6 +204,16 @@ async def play(args: argparse.Namespace, seed: int) -> int:
         over = await page.locator(".over-bd .modal").count()
         title = await page.locator(".over-bd h2").inner_text() if over else "-"
         reason = await page.locator(".over-bd .sub").inner_text() if over else "-"
+        if over and not errors:
+            # Play again must clear the summary at once; then the supply of Alliance tokens opens from its chip
+            await page.get_by_role("button", name="Play again").click()
+            await page.wait_for_timeout(1200)
+            if await page.locator(".over-bd .modal").count():
+                errors.append("Play again left the game-over window open")
+            await page.locator(".tk-pile").click()
+            if await page.locator(".tks .tks-tok").count() != 18:
+                errors.append("the token supply should list all 18 tokens")
+            await page.keyboard.press("Escape")
         await browser.close()
     status = "ok" if over and not errors else "FAILED"
     print(f"seed {seed}: {status} · {steps} clicks · {title}: {reason} · {kinds}")

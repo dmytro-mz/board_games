@@ -554,3 +554,31 @@ svg { display: block; }
 .table.portrait .area.opp { order: 0; } .table.portrait .mid { order: 1; } .table.portrait .area.me { order: 2; }
 .card.mini .nm { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.05; font-size: .62em; }
 @media (max-width: 560px) { .brand { display: none; } }
+
+/* Alliance token hover: one clean panel (no native tooltip); the supply dialog and the Grey Havens list */
+.zoom .token { width: calc(var(--w) * 1.5); padding: .9em 1em 1em; background: linear-gradient(#2a2217, #1b150d); border: 1px solid var(--gold-d); border-radius: .9em; filter: none; }
+.zoom .token .tk-text { margin-top: .5em; font-size: .95em; font-weight: 700; color: var(--gold); letter-spacing: .02em; }
+.zoom .token .tk-full { margin-top: .35em; font-size: .88em; line-height: 1.35; color: var(--ink); }
+.tk-pile { cursor: pointer; font: inherit; }
+.tk-pile:hover { border-color: var(--gold); }
+.tk-pile .ic { width: 15px; height: 18px; }
+.tk-pile small { font-size: 11px; }
+.tks { width: min(640px, 94vw); }
+.tks-grid { display: grid; gap: 6px; margin: 8px 0 12px; }
+.tks-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: #0003; }
+.tks-race { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.tks-race .ic-race { width: 34px; height: 34px; background: #1f4a2c; border-radius: 50%; padding: 5px; }
+.tks-race small, .tks-tok small { color: var(--dim); font-size: 11px; }
+.tks-toks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tks-tok { display: flex; flex-direction: column; align-items: center; gap: 2px; --w: 74px; text-align: center; }
+.tks-tok .token { width: 46px; }
+.tks-tok .tk-text { display: none; }
+.tks-name { font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.tks-tok.taken .token { opacity: .42; filter: grayscale(.5); }
+.tks-tok.taken small { color: var(--gold); }
+.race-pick small { color: var(--dim); font-size: 11px; }
+.race-pick .rp-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 11.5px; line-height: 1.3; color: var(--ink); text-align: center; max-width: 150px; }
+.race-pick .rp-list li + li { margin-top: 2px; }
+@media (max-width: 560px) { .tks-row { grid-template-columns: 76px 1fr; } .tks-tok .token { width: 46px; } }
+.race-row:has(.rp-list) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.race-pick .rp-list { max-width: none; }

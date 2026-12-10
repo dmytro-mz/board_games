@@ -153,13 +153,15 @@ const SHORT = {
   wiz_discard: "Play a card from the discard",
 };
 
+export const tokenShort = (tokenId) => SHORT[tokenId.split(":")[1]];
+
 // An Alliance token: an embossed shield in the Race's colour, its crest and a pictogram of the effect (token-art.js).
 export function tokenFace(tokenId, catalog, opts = {}) {
   const [race, effect] = tokenId.split(":");
   const info = catalog.tokens[race].find((t) => t.effect === effect);
   const el = h(
     "div",
-    { class: `token ${opts.cls || ""} t-${race}`, "data-key": opts.key ?? `token:${tokenId}`, "data-token": tokenId, title: `${RACE_NAMES[race]}: ${info.text}` },
+    { class: `token ${opts.cls || ""} t-${race}`, "data-key": opts.key ?? `token:${tokenId}`, "data-token": tokenId, "aria-label": `${RACE_NAMES[race]}: ${info.text}` },
     s("svg", { class: "shield", viewBox: "0 0 60 70", "aria-hidden": "true" }, s("use", { href: `#tk-${race}-${effect}` })),
     h("div", { class: "tk-text" }, SHORT[effect]),
   );

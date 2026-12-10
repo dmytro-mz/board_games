@@ -1,6 +1,6 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
-import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
-import { ROMAN, RUNES, RACE_NAMES, SKILL_NAMES, art, cardFace, ic, installArt, tileFace, tokenFace } from "./art.js";
+import { copyText, h, morph, openDialog, s, toast } from "/static/shared/dom.js";
+import { ROMAN, RUNES, RACE_NAMES, SKILL_NAMES, art, cardFace, ic, installArt, tileFace, tokenFace, tokenShort } from "./art.js";
 import { SIDE_COLOR, buildMap, buildTrack } from "./board.js";
 import { pieceSvg } from "./pieces.js";
 import { rulesDialog } from "./rules.js";
@@ -1060,7 +1060,7 @@ function tilesRow(st, fresh) {
     return el;
   });
   const left = g.tiles_left;
-  return [h("div", { class: "tile-list", "data-key": "tl" }, tiles, g.tiles_shown.length === 0 ? h("span", { class: "none" }, "no Landmark tiles") : null), h("div", { class: "piles", "data-key": "piles" }, h("div", { class: "pile", title: `${left} Landmark tiles face down` }, ic("tile"), h("b", {}, left)), h("div", { class: "pile", id: "discard", title: "The discard pile (face down)" }, h("span", { class: "dback" }, "✕"), h("b", {}, g.discard_n)))];
+  return [h("div", { class: "tile-list", "data-key": "tl" }, tiles, g.tiles_shown.length === 0 ? h("span", { class: "none" }, "no Landmark tiles") : null), h("div", { class: "piles", "data-key": "piles" }, h("div", { class: "pile", title: `${left} Landmark tiles face down` }, ic("tile"), h("b", {}, left)), h("button", { class: "pile tk-pile", title: "Alliance tokens still in their stacks. Click to see them all", onclick: () => tokenSupplyDialog(st) }, s("svg", { class: "ic", viewBox: "0 0 60 70", "aria-hidden": "true" }, s("use", { href: "#tk-hobbits-eagle" })), h("b", {}, tokenCount(g)), h("small", {}, "tokens")), h("div", { class: "pile", id: "discard", title: "The discard pile (face down)" }, h("span", { class: "dback" }, "✕"), h("b", {}, g.discard_n)))];
 }
 
 function pyramidNodes(st, fresh, prev) {
@@ -1336,7 +1336,7 @@ function renderOverlay() {
     content = watchTokens(st, p);
   }
   if (!content) {
-    if (S.ui.promptKey) overlay.replaceChildren();
+    if (S.ui.promptKey || overlay.firstChild) overlay.replaceChildren(); // a new game resets promptKey, the old dialog must still go
     S.ui.promptKey = "";
     return;
   }
@@ -1349,6 +1349,33 @@ function modal(title, sub, body, cls = "") {
   return h("div", { class: "backdrop prompt-bd" }, h("div", { class: `modal prompt ${cls}` }, h("h2", {}, title), sub ? h("p", { class: "sub" }, sub) : null, body));
 }
 
+// Alliance tokens still in their stacks (the three of a Race are public: 18 in all, minus those kept by a player).
+function tokensLeft(g) {
+  const owned = new Set(g.tokens_owned.flat());
+  const out = {};
+  for (const r of RACES) out[r] = S.cfg.tokens[r].map((t) => `${r}:${t.effect}`).filter((id) => !owned.has(id));
+  return out;
+}
+const tokenCount = (g) => 18 - g.tokens_owned[0].length - g.tokens_owned[1].length;
+
+function tokenSupplyDialog(st) {
+  const g = st.game;
+  const left = tokensLeft(g);
+  const holder = (id) => g.tokens_owned.findIndex((t) => t.includes(id));
+  const rows = RACES.map((r) =>
+    h("div", { class: "tks-row" },
+      h("div", { class: "tks-race" }, ic(r, "ic-race"), h("b", {}, RACE_NAMES[r]), h("small", {}, `${left[r].length} of 3 left`)),
+      h("div", { class: "tks-toks" }, S.cfg.tokens[r].map((t) => {
+        const id = `${r}:${t.effect}`;
+        const who = holder(id);
+        return h("div", { class: `tks-tok ${who >= 0 ? "taken" : ""}` }, tokenFace(id, S.cfg, { key: `tks:${id}` }), h("span", { class: "tks-name" }, tokenShort(id)), h("small", {}, who >= 0 ? (who === st.you.seat ? "You hold it" : `${seatName(st, who)} holds it`) : "in the stack"));
+      })),
+    ),
+  );
+  let close = null;
+  close = openDialog(h("div", { class: "modal tks" }, h("h2", {}, "Alliance tokens"), h("p", { class: "sub" }, "There are 3 tokens for each Race. Alliances (and the Grey Havens) reveal tokens from the top of a Race's stack and you keep 1."), h("div", { class: "tks-grid" }, rows), h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => close?.() }, "Close"))));
+}
+
 function promptDialog(st, p) {
   const g = st.game;
   const me = st.you.seat;
@@ -1356,7 +1383,10 @@ function promptDialog(st, p) {
     return modal("The Free Peoples answer", "Choose 1 Alliance token to place in front of you. The others go back, face down, on top of their stacks.", h("div", { class: "token-row" }, p.options.map((id) => h("button", { class: "token-pick", onclick: () => act({ type: "choose", value: id }) }, tokenFace(id, S.cfg, { full: true, key: `pick:${id}` })))));
   }
   if (p.kind === "race") {
-    return modal("Grey Havens", "Take the top 2 tokens of any Race, reveal them and keep 1.", h("div", { class: "race-row" }, p.options.map((r) => h("button", { class: "race-pick", onclick: () => act({ type: "choose", value: r }) }, ic(r, "ic-race"), h("b", {}, RACE_NAMES[r])))));
+    return modal("Grey Havens", "Take the top 2 tokens of any Race, reveal them and keep 1.", h("div", { class: "race-row" }, p.options.map((r) => {
+      const left = tokensLeft(g)[r];
+      return h("button", { class: "race-pick", onclick: () => act({ type: "choose", value: r }) }, ic(r, "ic-race"), h("b", {}, RACE_NAMES[r]), h("small", {}, `${left.length} of 3 left`), h("ul", { class: "rp-list" }, left.map((id) => h("li", {}, tokenShort(id)))));
+    })), "wide");
   }
   if (p.kind === "choice") {
     const labels = { remove: ["Remove 1 enemy Unit", h("span", { class: "eff-remove" }, ic("unit", "ic-eff ic-unit-x"), ic("cross", "ic-eff-x"))], coin: ["Your opponent loses 1 Coin", ic("mask_x")], move: ["Complete 1 movement", ic("move")] };
