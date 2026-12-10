@@ -16,7 +16,7 @@
   --radius: 14px;
   --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --side-w: 380px;
+  --side-w: clamp(380px, 22vw, 460px);
   --top-h: 52px;
 }
 
@@ -155,7 +155,7 @@ aside.chat.open { visibility: visible; transform: none; transition: transform 0.
 .chat-form input { flex: 1; }
 
 /* ---------------------------------------------------------------- players (side) */
-.players { display: grid; gap: 4px; flex: none; }
+.players { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; flex: none; }
 .players:empty { display: none; }
 .pl-row {
   border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 0 10px 0 8px; cursor: pointer; position: relative;
@@ -167,14 +167,18 @@ aside.chat.open { visibility: visible; transform: none; transition: transform 0.
 .pl-row.focus { outline: 2px solid var(--accent-2); }
 .pl-line { display: flex; align-items: center; gap: 6px; min-width: 0; height: 38px; }
 .pl-line .avatar { width: 24px; height: 24px; font-size: 0.74rem; }
-.pl-name { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; }
+.pl-name { font-weight: 800; min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; }
 .pl-name.me { color: var(--accent); }
-.pl-note { font-size: 0.58rem; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; white-space: nowrap; flex: none; }
+/* The status pill ("last", "auto", ✎) sits on the row's top border, so it never takes room from the name. */
+.pl-note {
+  position: absolute; top: -8px; left: 38px; z-index: 1; font-size: 0.58rem; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--muted); background: #3a2716; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; line-height: 14px; white-space: nowrap; pointer-events: none;
+}
 .pl-note.last { background: #ff9f6b; border-color: #ff9f6b; color: #3a1600; }
-.pl-line .pl-stats { margin-left: auto; }
 /* Every stat sits in a column of its own, the same width in every row, so the numbers line up from row to row. */
 .pl-stats { display: flex; gap: 0; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.stat { display: inline-flex; align-items: center; gap: 3px; width: 37px; font-size: 0.78rem; }
+.stat { display: inline-flex; align-items: center; gap: 3px; width: 34px; font-size: 0.78rem; }
+@media (max-width: 420px) { .stat { width: 31px; gap: 2px; font-size: 0.72rem; } .pl-line { gap: 4px; } }
 .stat b { font-weight: 700; }
 .ico { width: 14px; height: 14px; flex: none; fill: currentColor; opacity: 0.85; }
 .ico .cut { stroke: rgba(20, 12, 6, 0.9); stroke-width: 1; stroke-dasharray: 1.4 1.2; fill: none; }

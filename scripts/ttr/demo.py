@@ -1,7 +1,7 @@
 """Serve a pre-played table and screenshot it (visual checks during development).
 
 uv run python scripts/demo.py [--moves 60] [--bots 3] [--stage play|tickets|over|lobby] [--size 1440x900]
-                              [--out shots/game.png] [--serve] [--map uk]
+                              [--out shots/game.png] [--serve] [--map uk] [--long-names] [--last]
 """
 
 from __future__ import annotations
@@ -22,6 +22,13 @@ from ttr.web.room import Room
 
 TOKEN = "d" * 32
 PORT = 8765
+LONG_NAMES = [
+    "Maximilian-Alexander",
+    "Wolfgang Amadeus Mozart",
+    "Ludwig van Beethoven",
+    "Hippopotamus Rex",
+    "Bartholomew",
+]
 
 
 def prepare(
@@ -73,6 +80,11 @@ async def serving(app: Starlette, room: Room, port: int = PORT) -> AsyncIterator
 
 async def run(args: argparse.Namespace) -> None:
     room = prepare(args.stage, args.moves, args.bots, args.seed, map_key=args.map)
+    if args.long_names:  # stress the player rows: very long names
+        for seat, long in zip(room.seats, LONG_NAMES, strict=False):
+            seat.name = long
+    if args.last and room.game is not None:  # the last round: the current player's row carries the "last" label
+        room.game.final_turns = room.game.n
     app = game_app("ttr")
     async with serving(app, room) as url:
         w, h = args.size.split("x")
@@ -94,6 +106,8 @@ def main() -> None:
     ap.add_argument("--out", default="shots/game.png")
     ap.add_argument("--serve", action="store_true", help="keep serving after the screenshot")
     ap.add_argument("--seed", type=int, default=3)
+    ap.add_argument("--long-names", action="store_true", help="give every seat a very long name")
+    ap.add_argument("--last", action="store_true", help="show the last round (the current row's label)")
     ap.add_argument("--map", default="europe", help="europe | uk")
     asyncio.run(run(ap.parse_args()))
 
