@@ -45,8 +45,17 @@ async ([part, ids, w, raw]) => {
     for (const t of cfg.tiles.filter((t) => want(t.id))) { const box = mk("div", `--w:${w || 130}px`); box.append(art.tileFace(t)); wrap.append(box); }
     if (!ids.length) for (const race of Object.keys(cfg.tokens)) for (const t of cfg.tokens[race]) { const box = mk("div", "--w:110px"); box.append(art.tokenFace(t.id, cfg)); wrap.append(box); }
   } else {
-    const names = [...document.querySelectorAll("#lotr-art symbol")].map((s) => s.id).filter((i) => i.startsWith("i-"));
-    for (const n of names) { const box = mk("div", "width:64px;text-align:center;font-size:9px"); const svg = art.ic(n.slice(2)); svg.style.cssText = "width:48px;height:48px;margin:auto"; box.append(svg, n.slice(2)); wrap.append(box); }
+    // icons: --ids filters, --w is the big size (default 48 px); each also shows at 24 and 16 px to judge legibility
+    const names = [...document.querySelectorAll("#lotr-art symbol")].map((s) => s.id).filter((i) => i.startsWith("i-") && want(i.slice(2)));
+    const big = w || 48;
+    for (const n of names) {
+      const tall = n.startsWith("i-tab-") || n === "i-stand";
+      const box = mk("div", `width:${big + 16}px;text-align:center;font-size:10px;padding:4px;background:#241c14;border-radius:6px`);
+      const svg = art.ic(n.slice(2)); svg.style.cssText = `width:${big}px;height:${tall ? big * 1.375 : big}px;margin:auto;display:block`;
+      const small = mk("div", "display:flex;gap:6px;justify-content:center;align-items:center;margin:4px 0");
+      for (const px of [24, 16]) { const sv = art.ic(n.slice(2)); sv.style.cssText = `width:${px}px;height:${tall ? px * 1.375 : px}px`; small.append(sv); }
+      box.append(svg, small, n.slice(2)); wrap.append(box);
+    }
   }
   document.body.append(wrap);
 }

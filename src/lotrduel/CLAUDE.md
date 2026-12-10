@@ -74,7 +74,7 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
 
 - `Room` follows `boardgames.table.Table`, driven by `plan()`: bot steps (`think`), the turn timer hands the turn to
   the autopilot (`_timeout` plays it out with the Ranger). Sides are drawn at the start unless "as seated".
-- Client: `icons.js` (skills, races, 17 chaining symbols, banners, pieces as `<symbol>`s), `scenes.js` + `scenes/` (one painted scene per
+- Client: `icons.js` collects the `<symbol>`s of `icons/` (one module per family: `skills`, `races`, `chains` (17 chaining symbols, square and hanging tab), `regions` (banners), `misc` (coin, Ring, Unit, Fortress, arrows, portraits); each exports its own `DEFS` with a page-unique id prefix), `scenes.js` + `scenes/` (one painted scene per
   card and tile, built lazily on first use: `kit.js` shared helpers, `red|green|blue|grey|coin.js` cards by colour,
   `tiles.js`; cards are 100 x 110, tiles 100 x 74; page-unique ids via `ids()`, no feTurbulence; `legacy.js` is the old flat set, only a fallback), `art.js` (card / tile / token builders; sizes follow `--w`; `token-art.js` the 18 token pictograms), `pieces.js` (the Unit standee and the Fortress tower as SVG, like the real pieces), `texts.js` (what a card or tile does, in words), `board.js` (map: `map-art.svg` backdrop + HTML plaques, Unit stacks and
   Fortresses; the Quest of the Ring: Frodo's road with the Nazgûl's sliding glass, drawn as one SVG, its four Bonus medallions from `mapgen/bonus.py`),
