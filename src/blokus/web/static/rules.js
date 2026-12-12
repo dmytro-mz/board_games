@@ -36,7 +36,7 @@ export function showRules() {
         "Placing a piece",
         h("ul", {}, h("li", {}, "Blue goes first, then yellow, red and green."), h("li", {}, "Your first piece must cover one of the four corner squares of the board."), h("li", {}, "Every new piece must touch one of your own pieces, but only at the corners. Two pieces of one colour never share an edge."), h("li", {}, "Pieces of different colours may touch in any way. Pieces never move once they are placed.")),
         h("div", { class: "examples" }, yes, no),
-        h("p", {}, "Choose a piece in the tray, then move over the board and click. R turns the piece, F flips it, Esc puts it back. On a phone, drag on the board and press Place."),
+        h("p", {}, "Choose a piece in the tray, then move over the board and click. R turns the piece, F flips it, Esc puts it back. On a phone, drag on the board and press Place. + and − (or the buttons above the board, Ctrl + wheel, a pinch) zoom the board, 0 shows it whole; drag to move a zoomed view (with a piece in hand: right mouse button, or two fingers)."),
       ),
       section("The end and the score", h("p", {}, "When a colour cannot place anything it sits out for good; the game ends when all four are blocked. Every square left in your tray is −1. If you placed all 21 pieces you earn +15, and +5 more if the last one was the single square.")),
       section(

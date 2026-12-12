@@ -1,6 +1,6 @@
 import { frameLoop, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, s, toast } from "/static/shared/dom.js";
-import { banner, confirmPlace, deselect, flip, passText, rotate } from "./board.js";
+import { banner, confirmPlace, deselect, flip, passText, resetZoom, rotate, zoomBy } from "./board.js";
 import { renderOverlay, showReaction } from "./final.js";
 import { renderLobby } from "./lobby.js";
 import { showRules } from "./rules.js";
@@ -255,6 +255,9 @@ document.addEventListener("keydown", (e) => {
   } else if (k === "f") flip();
   else if (k === "escape") deselect();
   else if (k === "enter") confirmPlace();
+  else if (k === "+" || k === "=") zoomBy(1.4);
+  else if (k === "-") zoomBy(1 / 1.4);
+  else if (k === "0") resetZoom();
 });
 
 // ------------------------------------------------------------------ shell

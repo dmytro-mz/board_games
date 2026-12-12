@@ -11,6 +11,10 @@ let built = null; // { key, w, h } of the svg that exists
 let parts = null; // the layers of the svg
 let occ = new Set(); // squares with a piece on them
 let bannerTimer = 0;
+const view = { z: 1, x: 0, y: 0 }; // the zoom: 1 shows the whole board; x, y is the top-left of what is shown
+const touches = new Map(); // fingers on the board (pinch and two-finger pan)
+let gesture = null;
+let drag = null; // a pan with the mouse
 
 export const boardWrap = () => h("div", { class: "board-wrap", id: "board-wrap" }, h("div", { class: "board-banner", id: "banner" }));
 
@@ -44,9 +48,15 @@ function build(v) {
   hit.addEventListener("pointermove", onMove);
   hit.addEventListener("pointerdown", onDown);
   hit.addEventListener("pointerleave", onLeave);
+  hit.addEventListener("pointerup", onUp);
+  hit.addEventListener("pointercancel", onUp);
+  hit.addEventListener("contextmenu", (e) => e.preventDefault());
   hit.addEventListener("click", onClick);
   hit.addEventListener("wheel", onWheel, { passive: false });
   built = { key: `${w}x${rows}`, w, h: rows, svg };
+  Object.assign(view, { z: 1, x: -0.25, y: -0.25 });
+  touches.clear();
+  gesture = drag = null;
   return svg;
 }
 
@@ -153,18 +163,68 @@ function shake() {
   parts.ghost.classList.add("shake");
 }
 
-function cellFrom(e) {
+// ------------------------------------------------------------------ zoom and pan
+const bounds0 = () => ({ x: -0.25, y: -0.25, w: built.w + 0.5, h: built.h + 0.5 });
+export const getZoom = () => view.z;
+
+function applyView() {
+  if (!built) return;
+  const b = bounds0();
+  const w = b.w / view.z;
+  const h = b.h / view.z;
+  view.x = Math.min(Math.max(view.x, b.x), b.x + b.w - w);
+  view.y = Math.min(Math.max(view.y, b.y), b.y + b.h - h);
+  built.svg.setAttribute("viewBox", `${view.x} ${view.y} ${w} ${h}`);
+  built.svg.classList.toggle("zoomed", view.z > 1);
+  const label = $("#zoom-label");
+  if (label) label.textContent = `${Math.round(view.z * 100)}%`;
+}
+
+// Zoom by `factor`, keeping the board point (px, py) where it is on the screen.
+function zoomAt(factor, px, py) {
+  const z = Math.min(6, Math.max(1, view.z * factor));
+  if (z === view.z) return;
+  const k = view.z / z;
+  view.x = px - (px - view.x) * k;
+  view.y = py - (py - view.y) * k;
+  view.z = z;
+  applyView();
+}
+
+export function zoomBy(factor) {
+  if (!built) return;
+  const b = bounds0();
+  zoomAt(factor, view.x + b.w / view.z / 2, view.y + b.h / view.z / 2);
+}
+
+export function resetZoom() {
+  if (!built) return;
+  Object.assign(view, { z: 1, x: -0.25, y: -0.25 });
+  applyView();
+}
+
+const unitsPerPixel = () => 1 / built.svg.getScreenCTM().a;
+
+function panBy(dxPx, dyPx) {
+  const k = unitsPerPixel();
+  view.x -= dxPx * k;
+  view.y -= dyPx * k;
+  applyView();
+}
+
+// ------------------------------------------------------------------ the ghost follows the pointer
+function toBoard(clientX, clientY) {
   const svg = built.svg;
   const pt = svg.createSVGPoint();
-  pt.x = e.clientX;
-  pt.y = e.clientY;
+  pt.x = clientX;
+  pt.y = clientY;
   const p = pt.matrixTransform(svg.getScreenCTM().inverse());
   return [p.x, p.y]; // in squares, fractions included
 }
 
 function aim(e) {
   if (S.ui.sel == null || !S.ui.shape) return;
-  const [px, py] = cellFrom(e);
+  const [px, py] = toBoard(e.clientX, e.clientY);
   const b = bounds(S.ui.shape);
   // A finger would hide the piece, so the ghost hangs above it; near the bottom edge the lift fades out, so that the
   // last rows can still be reached.
@@ -178,35 +238,93 @@ function aim(e) {
   hooks.dock();
 }
 
+function pinch() {
+  const [a, b] = [...touches.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+}
+
 function onMove(e) {
-  if (e.pointerType === "touch" && e.buttons === 0) return;
+  if (e.pointerType === "touch") {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture && touches.size === 2) {
+      const now = pinch();
+      const [bx, by] = toBoard(now.mx, now.my);
+      zoomAt(now.d / gesture.d, bx, by);
+      panBy(now.mx - gesture.mx, now.my - gesture.my);
+      gesture = now;
+      return;
+    }
+    if (e.buttons === 0) return;
+  }
+  if (drag) {
+    panBy(e.clientX - drag.x, e.clientY - drag.y);
+    drag = { x: e.clientX, y: e.clientY, moved: true };
+    return;
+  }
   aim(e);
 }
 
 function onDown(e) {
   S.ui.touch = e.pointerType === "touch";
-  if (e.pointerType === "touch") aim(e);
+  if (e.pointerType === "touch") {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      gesture = pinch();
+      S.ui.pos = null; // two fingers move the view, not the piece
+      drawGhost();
+      return;
+    }
+    if (view.z > 1 && S.ui.sel == null) return;
+    aim(e);
+    return;
+  }
+  if (e.button === 1 || e.button === 2 || (S.ui.sel == null && view.z > 1)) {
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+    e.target.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  }
+}
+
+function onUp(e) {
+  touches.delete(e.pointerId);
+  if (touches.size < 2) gesture = null;
+  if (drag) {
+    drag = null;
+    S.ui.skipClick = true;
+  }
 }
 
 function onLeave(e) {
-  if (e.pointerType === "touch" || S.ui.touch) return;
+  if (e.pointerType === "touch" || S.ui.touch || drag) return;
   S.ui.pos = null;
   drawGhost();
   hooks.dock();
 }
 
 function onClick(e) {
-  if (S.ui.sel == null) return;
+  if (S.ui.skipClick) {
+    S.ui.skipClick = false;
+    return;
+  }
+  if (S.ui.sel == null || e.button !== 0) return;
   if (S.ui.touch) return; // a finger positions the ghost; the Place button confirms
   aim(e);
   confirmPlace();
 }
 
 function onWheel(e) {
-  if (S.ui.sel == null) return;
-  e.preventDefault();
-  if (e.deltaY > 0) rotate();
-  else rotate(true);
+  if (e.ctrlKey || e.metaKey) {
+    // a pinch on a trackpad, or Ctrl + wheel: zoom where the pointer is
+    e.preventDefault();
+    const [bx, by] = toBoard(e.clientX, e.clientY);
+    zoomAt(Math.exp(-e.deltaY * 0.01), bx, by);
+  } else if (S.ui.sel != null) {
+    e.preventDefault();
+    rotate(e.deltaY < 0);
+  } else if (view.z > 1) {
+    e.preventDefault();
+    panBy(-e.deltaX, -e.deltaY);
+  }
 }
 
 // ------------------------------------------------------------------ choosing and turning the piece

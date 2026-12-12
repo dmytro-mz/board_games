@@ -1,7 +1,7 @@
 // The table: the players on the left, the status line and the board in the middle, the tray of pieces on the right.
 
 import { h, morph } from "/static/shared/dom.js";
-import { boardWrap, canChoose, choosePiece, confirmPlace, deselect, flip, ghostState, renderBoard, rotate } from "./board.js";
+import { boardWrap, canChoose, choosePiece, confirmPlace, deselect, flip, getZoom, ghostState, renderBoard, resetZoom, rotate, zoomBy } from "./board.js";
 import { pieceSvg, piece } from "./pieces.js";
 import { sfx } from "./sound.js";
 import { $, act, botInfo, colorName, hooks, plural, S, variantOf } from "./state.js";
@@ -146,6 +146,13 @@ function renderStage(st) {
     h("span", { class: `st-dot${color == null ? " none" : ` c${color}`}` }),
     h("span", { class: "st-text" }, statusText(st)),
     h("span", { class: "st-sub" }, v().puzzle ? v().blurb : ""),
+    h(
+      "span",
+      { class: "zoombar", "data-key": "zoom" },
+      h("button", { class: "btn small", title: "Zoom out (−)", onclick: () => zoomBy(1 / 1.4) }, "−"),
+      h("button", { class: "btn small", id: "zoom-label", title: "Show the whole board (0)", onclick: () => resetZoom() }, `${Math.round(getZoom() * 100)}%`),
+      h("button", { class: "btn small", title: "Zoom in (+). Ctrl + wheel or a pinch also zoom; drag to move the view", onclick: () => zoomBy(1.4) }, "+"),
+    ),
     S.timer.endAt ? h("span", { class: "timer", "data-key": "timer" }, h("i", { id: "timerbar" })) : null,
   ]);
 }

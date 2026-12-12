@@ -214,7 +214,8 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 
 /* ---------------------------------------------------------------- the table */
 .table {
-  height: 100%; display: grid; grid-template-columns: clamp(230px, 20vw, 290px) minmax(0, 1fr) clamp(280px, 23vw, 340px); gap: 12px; padding: 10px 12px;
+  height: 100%; display: grid; grid-template-columns: clamp(230px, 20vw, 290px) minmax(0, 1fr) clamp(280px, 23vw, 340px);
+  grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 10px 12px;
 }
 .rail {
   min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; scrollbar-width: thin; display: grid;
@@ -267,22 +268,25 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .st-dot { width: 14px; height: 14px; border-radius: 4px; background: var(--pc); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
 .st-dot.none { background: rgba(255, 255, 255, 0.25); }
 .st-sub { font-family: var(--font); font-size: 0.82rem; color: var(--muted); font-weight: 700; }
-.timer { margin-left: auto; width: 140px; height: 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.zoombar { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+.zoombar .btn { min-width: 34px; justify-content: center; padding: 3px 9px; font-size: 0.85rem; }
+.timer { margin-left: 12px; width: 140px; height: 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
 .timer i { display: block; height: 100%; width: 100%; background: var(--good); }
 .timer i.low { background: var(--bad); }
 .board-wrap {
-  position: relative; min-height: 0; display: grid; place-items: center; padding: 6px; border-radius: 22px;
+  position: relative; min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 6px; border-radius: 22px;
   background: radial-gradient(600px 420px at 50% 40%, rgba(120, 160, 255, 0.14), transparent 70%), linear-gradient(180deg, #17275a, #0d173a);
   border: 2px solid var(--line); box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.3);
 }
 .board-wrap::after { content: ""; position: absolute; inset: -2px; border-radius: 23px; border: 3px solid var(--accent); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 .board-wrap.mine::after { opacity: 0.55; }
-.board-svg { display: block; width: 100%; height: 100%; max-height: 100%; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: none; }
+.board-svg { display: block; width: 100%; height: 100%; max-height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
 .board-svg.tiny { width: auto; height: auto; touch-action: auto; }
 .board-bg { fill: #0a1331; stroke: #2d4287; stroke-width: 0.08; }
 .board-svg .sq { fill: #22335f; }
 .board-svg .start { fill: rgba(255, 255, 255, 0.16); }
 .board-svg .hit { cursor: crosshair; }
+.board-svg.zoomed .hit { cursor: grab; }
 .board-svg .hint { fill: #fff; opacity: 0.55; pointer-events: none; }
 .board-svg .hint.c0 { fill: #8ab6ff; } .board-svg .hint.c1 { fill: #ffe066; } .board-svg .hint.c2 { fill: #ff9a89; } .board-svg .hint.c3 { fill: #7fe898; }
 .board-svg .pc .blk .bk-in { transform-box: fill-box; transform-origin: center; }
@@ -416,6 +420,12 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 @media (max-width: 1100px) {
   .table { grid-template-columns: 200px minmax(0, 1fr) 250px; gap: 8px; padding: 8px; }
   .crow .cmeta { display: none; }
+}
+@media (max-height: 820px) and (min-width: 861px) {
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 6px; }
+  .slot small { display: none; }
+  .dock p.hint { min-height: 0; font-size: 0.8rem; }
+  .tray-foot { display: none; }
 }
 @media (max-width: 860px) {
   :root { --top-h: 50px; }

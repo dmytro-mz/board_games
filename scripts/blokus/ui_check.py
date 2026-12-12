@@ -226,6 +226,22 @@ async def run(args: argparse.Namespace) -> int:
         await click(page, ".btn.big", "start")
         await page.wait_for_selector("#board .pc, #board .sq")
         await page.wait_for_timeout(800)
+        # zoom in with the button and the keyboard, move the view by dragging, then show the whole board again
+        await click(page, ".zoombar .btn:last-child", "zoom in")
+        await page.keyboard.press("+")
+        box = await page.locator("#board .hit").bounding_box()
+        assert box is not None
+        await page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        await page.mouse.down()
+        await page.mouse.move(box["x"] + box["width"] / 3, box["y"] + box["height"] / 3, steps=4)
+        await page.mouse.up()
+        SEEN.add("pan zoomed board")
+        if args.shots:
+            await page.screenshot(path=str(Path("shots/blokus") / "ui-zoomed.png"))
+        await page.keyboard.press("0")
+        label = await page.locator("#zoom-label").inner_text()
+        if label != "100%":
+            errors.append(f"the zoom did not reset: {label}")
         await click(page, '.icon-btn[title="Rule book"]', "rule book")
         await page.wait_for_selector(".modal.rules")
         await page.keyboard.press("Escape")

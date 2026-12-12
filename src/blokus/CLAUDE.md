@@ -74,4 +74,7 @@ apart. It sees only `Game.view(seat)` (everything is public in Blokus). The auto
   ghost, pointer/touch input), `table.js` (players, status, tray, dock), `lobby.js`, `final.js`, `rules.js`, `sound.js`, `app.js`.
 - Input: mouse hover shows the ghost, click places; R / wheel turn, F flips, Esc cancels, Enter places. A finger drags the ghost
   (shown above the finger) and the Place button confirms.
+- The whole board always fits the window (the table grid has explicit `minmax(0, 1fr)` rows, so the tall tray cannot push it out).
+  Zoom (1×–6×, `viewBox` of the svg): buttons above the board, + / − / 0, Ctrl+wheel or a trackpad pinch, two fingers on a phone; drag
+  pans (mouse: with no piece in hand, or the right/middle button; wheel pans when zoomed). The svg clips (`overflow: hidden`).
 - Placed pieces pop in block by block with a ring (one-off, ends); an idle table draws no frames and nothing loops.
