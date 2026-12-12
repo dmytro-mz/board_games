@@ -90,7 +90,7 @@ lotrduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + 
 - Clicking a card or a Landmark tile (in the pyramid, the tiles row or a pile) opens it big in the middle of the screen (`pickDialog`, `S.ui.sel`):
   its effect in words, its cost and, only on your turn and for a card that is not covered, Play / Play free / Discard / Take. Esc,
   a click outside or Close dismisses it. There is no "take a card" panel and the table shows no per-stack token counts; a "tokens" chip by the Landmark piles
-  (`tokenSupplyDialog`) lists all 18 tokens (3 per Race) with who holds each, and the Grey Havens prompt lists what is left per Race. Mordor's and Arnor's Unit groups stand off the volcano and the plaque.
+  (`tokenSupplyDialog`) lists all 18 tokens (3 per Race) with who holds each, and the Grey Havens prompt lists what is left per Race. Mordor's, Arnor's and Lindon's Unit groups stand off the volcano and the neighbouring plaques; pieces always paint above every plaque (`.rgn` is placed with margins, not a transform, so a region is no stacking context).
 - The log, the chat and the emoji reactions are one drawer ("Chat & log", as in Harmonies): closed by default and never
   remembered, opened by the 💬 button (it may cover the table); a new message only adds an unread count to the button.
   An emoji sends a reaction that pops up big over the map on every other screen (a small echo by your own name on yours).

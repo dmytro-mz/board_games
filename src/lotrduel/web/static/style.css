@@ -288,8 +288,8 @@ svg { display: block; }
 .map-wrap { width: var(--mapw, 520px); aspect-ratio: 1000 / 680; flex: none; }
 .map { position: relative; width: 100%; height: 100%; font-size: calc(var(--mapw, 520px) / 54); border-radius: .5em; overflow: visible; box-shadow: 0 .3em 1.2em #000b, 0 0 0 .15em #5a4018, 0 0 0 .25em #2a1c0c; }
 .map-bg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: .5em; user-select: none; pointer-events: none; }
-.rgn { position: absolute; width: 10.8em; height: 10.2em; transform: translate(-50%, -67.6%); pointer-events: none; padding: 0; border: 0; background: transparent; cursor: default; color: inherit; font: inherit; }
-.rgn-plaque { position: absolute; left: 0; top: 1.4em; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .45em; padding: .28em .95em .22em .55em; background: #1b140c; border: .1em solid #c9a94a; border-radius: .15em; box-shadow: 0 .15em .4em #000a, inset 0 0 0 .22em #1b140c, inset 0 0 0 .27em #c9a94a66; white-space: nowrap; color: #c9a94a; font: 800 1.05em/1.1 var(--font-h); letter-spacing: .1em; text-transform: uppercase; transition: transform .12s, color .12s, border-color .12s; }
+.rgn { position: absolute; width: 10.8em; height: 10.2em; margin: -6.9em 0 0 -5.4em; pointer-events: none; padding: 0; border: 0; background: transparent; cursor: default; color: inherit; font: inherit; }
+.rgn-plaque { position: absolute; z-index: 1; left: 0; top: 1.4em; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .45em; padding: .28em .95em .22em .55em; background: #1b140c; border: .1em solid #c9a94a; border-radius: .15em; box-shadow: 0 .15em .4em #000a, inset 0 0 0 .22em #1b140c, inset 0 0 0 .27em #c9a94a66; white-space: nowrap; color: #c9a94a; font: 800 1.05em/1.1 var(--font-h); letter-spacing: .1em; text-transform: uppercase; transition: transform .12s, color .12s, border-color .12s; }
 .rgn-plaque .rgn-sym { flex: none; width: 1.9em; height: 1.9em; margin: -.45em 0; color: initial; filter: drop-shadow(0 .08em .1em #000a); }
 .rgn-plaque::before, .rgn-plaque::after { content: ""; position: absolute; top: 0; bottom: 0; width: .7em; background: #4a3320; border: .08em solid #120c07; }
 .rgn-plaque::before { right: 100%; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 70% 50%); margin-right: -.05em; }
@@ -327,7 +327,7 @@ svg { display: block; }
 .grp .pws:has(> .pw:nth-child(6)) > .pw:nth-child(5) { --x: .58em; --y: .95em; --z: 7; }
 .grp .pws:has(> .pw:nth-child(6)) > .pw:nth-child(6) { --x: 0em; --y: 1.9em; --z: 5; }
 .pw.pop { animation: pop .45s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: var(--d, 0ms); }
-.rfort { position: absolute; top: .2em; width: 2.3em; height: 2.88em; transform: translate(-50%, -88%); display: none; filter: drop-shadow(0 .1em .15em #000c); }
+.rfort { position: absolute; z-index: 10; top: .2em; width: 2.3em; height: 2.88em; transform: translate(-50%, -88%); display: none; filter: drop-shadow(0 .1em .15em #000c); }
 .rfort.on { display: block; }
 .rfort.drop { animation: drop .5s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: var(--d, 0ms); }
 .rgn.target, .rgn.source { cursor: pointer; }
