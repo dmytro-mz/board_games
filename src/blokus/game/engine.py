@@ -46,10 +46,6 @@ class Variant:
     puzzle: bool = False  # one player, free choice of colour, no opponents
     descending: bool = False  # puzzle: biggest pieces first, across all colours
 
-    @property
-    def colors(self) -> tuple[int, ...]:
-        return (0, 1, 2, 3)
-
 
 _ALL = tuple(range(N_PIECES))
 _FOUR = ((0, 1, 2, 3),)
@@ -286,9 +282,6 @@ class Game:
             if c in colors:
                 return seat
         raise AssertionError(c)
-
-    def seat_of_color(self, color: int) -> int:
-        return self.controller(color)
 
     def colors_of(self, seat: int) -> tuple[int, ...]:
         return self.v.seat_colors[seat]
@@ -570,9 +563,6 @@ class Game:
             "done": done,
             "mono_last": done and self.last_piece[c] == MONOMINO,
         }
-
-    def scoring_colors(self, seat: int) -> tuple[int, ...]:
-        return self.v.seat_colors[seat]
 
     def group_scores(self) -> list[dict[str, Any]]:
         out = []

@@ -53,7 +53,7 @@ CELL = """
   const svg = document.querySelector("#board");
   const hit = svg.querySelector(".hit");
   const pt = svg.createSVGPoint();
-  pt.x = x + 0.5; pt.y = y + 0.5;
+  pt.x = x; pt.y = y;
   const p = pt.matrixTransform(svg.getScreenCTM());
   return [p.x, p.y];
 }
@@ -124,7 +124,7 @@ async def turn_to(page: Page, piece: int, cells: list[list[int]]) -> bool:
     return info["shape"] == want
 
 
-async def place_with_ui(page: Page, action: dict, touch: bool, color_tab: bool = True) -> bool:
+async def place_with_ui(page: Page, action: dict, touch: bool, rows: int, color_tab: bool = True) -> bool:
     piece = action["piece"]
     if "color" in action and color_tab:
         await click(page, f".tab:nth-child({action['color'] + 1})", "colour tab")
@@ -143,10 +143,17 @@ async def place_with_ui(page: Page, action: dict, touch: bool, color_tab: bool =
     y0 = min(c[1] for c in cells)
     w = max(c[0] for c in shape) + 1
     h = max(c[1] for c in shape) + 1
-    aim = [x0 + (w - 1) // 2, y0 + (h - 1) // 2]
+    ax = x0 + (w - 1) // 2 + 0.5
+    ay = y0 + (h - 1) // 2
     if touch:
-        aim[1] += (h + 1) // 2 + 1  # a finger: the ghost hangs above it
-    px, py = await page.evaluate(CELL, aim)
+        lift = (h + 1) // 2 + 1  # a finger: the ghost hangs above it, less so near the bottom edge
+        fy = ay + 0.5 + lift
+        if fy > rows - lift:
+            fy = (ay + 0.5 + rows) / 2
+        aim_xy = [ax, fy]
+    else:
+        aim_xy = [ax, ay + 0.5]
+    px, py = await page.evaluate(CELL, aim_xy)
     await page.mouse.move(px, py)
     await page.wait_for_timeout(30)
     if touch:
@@ -278,7 +285,7 @@ async def run(args: argparse.Namespace) -> int:
                 await page.wait_for_timeout(100)
                 taken = next(idx for color in game.snapshot()["placed"] for _, idxs in color for idx in idxs)
                 bx, by = taken % game.v.w, taken // game.v.w
-                px, py = await page.evaluate(CELL, [bx, by])
+                px, py = await page.evaluate(CELL, [bx + 0.5, by + 0.5])
                 await page.mouse.move(px, py)
                 await page.mouse.click(px, py)
                 await page.wait_for_selector(".toast.err", timeout=3000)
@@ -293,7 +300,7 @@ async def run(args: argparse.Namespace) -> int:
                 await click(page, f".tab:nth-child({game.current + 1})", "back to own colour")
             action = rng.choice(acts)
             before = game.moves
-            ok = await place_with_ui(page, action, args.touch)
+            ok = await place_with_ui(page, action, args.touch, game.v.h)
             if not ok:
                 await page.keyboard.press("Escape")
                 await page.wait_for_timeout(200)

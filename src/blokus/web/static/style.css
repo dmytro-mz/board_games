@@ -294,7 +294,7 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .board-svg .ghost { pointer-events: none; }
 .board-svg .ghost.ok { opacity: 0.82; }
 .board-svg .ghost.bad { opacity: 0.6; }
-.board-svg .ghost.bad .bk-top { fill: #c9cfe6; }
+.board-svg .ghost.bad .bk-top { fill: #f0a29a; }
 .board-svg .ghost.bad .bk-base { fill: #b13a36; }
 .board-svg .ghost.bad .bk-shine { opacity: 0.2; }
 .board-svg .ghost.shake { animation: shake 0.34s; }

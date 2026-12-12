@@ -22,15 +22,12 @@ export function renderOverlay(force = false) {
   showFinal(st);
 }
 
-function colorLines(g, colors, st) {
-  const bonusRows = [];
+function colorLines(g, colors) {
   const rows = colors.map((c) => {
     const sc = g.result.colors[c];
     const note = sc.done ? (sc.mono_last ? "all placed, single square last (+20)" : "all placed (+15)") : sc.left ? `${plural(sc.left, "square")} left` : "";
-    bonusRows.push(sc);
     return h("tr", { class: `c${c}` }, h("td", { class: "lbl" }, h("i", { class: "cdot" }), colorName(c)), h("td", { class: "note" }, note), h("td", { class: "n" }, minus(sc.total)));
   });
-  void st;
   return h("table", { class: "final-colors" }, h("tbody", {}, rows));
 }
 
@@ -64,7 +61,7 @@ function showFinal(st) {
           "div",
           { class: `result${res.winners.includes(i) ? " win" : ""}` },
           h("div", { class: "r-head" }, h("span", { class: "rank" }, rank + 1), grp.seats.map((s) => avatar(st.seats[s], true, !!st.seats[s].bot)), h("b", {}, grp.seats.map((s) => st.seats[s].name).join(" & ")), h("span", { class: "r-total" }, res.winners.includes(i) ? "👑 " : "", minus(grp.total))),
-          colorLines(g, grp.colors, st),
+          colorLines(g, grp.colors),
         ),
       ),
       v.shared >= 0 ? h("p", { class: "muted" }, `The shared ${colorName(v.shared)} is not scored.`) : null,

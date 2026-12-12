@@ -86,13 +86,6 @@ export const variantOf = (st) => S.config.variants[st.variant] || S.config.varia
 export const colorName = (c) => cap(S.config.colors[c] || "");
 export const seatName = (st, seat) => st.seats[seat]?.name || "?";
 
-// The seat that owns a colour for good (null: the shared colour of a three-player game).
-export function ownerOf(st, color) {
-  const v = variantOf(st);
-  const i = v.seat_colors.findIndex((cs) => cs.includes(color));
-  return i < 0 ? null : i;
-}
-
 export function saveName(name) {
   name = (name || "").trim().slice(0, 20);
   if (!name) return S.name;

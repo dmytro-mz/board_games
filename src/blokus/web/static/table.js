@@ -4,7 +4,7 @@ import { h, morph } from "/static/shared/dom.js";
 import { boardWrap, canChoose, choosePiece, confirmPlace, deselect, flip, ghostState, renderBoard, rotate } from "./board.js";
 import { pieceSvg, piece } from "./pieces.js";
 import { sfx } from "./sound.js";
-import { $, act, botInfo, colorName, hooks, ownerOf, plural, S, variantOf } from "./state.js";
+import { $, act, botInfo, colorName, hooks, plural, S, variantOf } from "./state.js";
 
 export function avatar(seat, online, bot, color = null) {
   const label = bot ? "🤖" : (seat.name || "?").trim().charAt(0).toUpperCase();

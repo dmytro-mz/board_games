@@ -159,15 +159,19 @@ function cellFrom(e) {
   pt.x = e.clientX;
   pt.y = e.clientY;
   const p = pt.matrixTransform(svg.getScreenCTM().inverse());
-  return [Math.floor(p.x), Math.floor(p.y)];
+  return [p.x, p.y]; // in squares, fractions included
 }
 
 function aim(e) {
   if (S.ui.sel == null || !S.ui.shape) return;
-  const [cx, cy] = cellFrom(e);
+  const [px, py] = cellFrom(e);
   const b = bounds(S.ui.shape);
-  const lift = e.pointerType === "touch" ? Math.ceil(b.h / 2) + 1 : 0; // a finger would hide the piece
-  const pos = { x: cx - Math.floor((b.w - 1) / 2), y: cy - Math.floor((b.h - 1) / 2) - lift };
+  // A finger would hide the piece, so the ghost hangs above it; near the bottom edge the lift fades out, so that the
+  // last rows can still be reached.
+  const lift = e.pointerType === "touch" ? Math.min(Math.ceil(b.h / 2) + 1, Math.max(0, built.h - py)) : 0;
+  const cx = Math.floor(px);
+  const cy = Math.floor(py - lift);
+  const pos = { x: cx - Math.floor((b.w - 1) / 2), y: cy - Math.floor((b.h - 1) / 2) };
   if (S.ui.pos && S.ui.pos.x === pos.x && S.ui.pos.y === pos.y) return;
   S.ui.pos = pos;
   drawGhost();

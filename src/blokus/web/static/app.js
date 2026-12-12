@@ -5,8 +5,8 @@ import { renderOverlay, showReaction } from "./final.js";
 import { renderLobby } from "./lobby.js";
 import { showRules } from "./rules.js";
 import { getVolume, isMuted, setMuted, setVolume, sfx, unlockAudio } from "./sound.js";
-import { $, BASE, calm, colorName, eventMs, freshUi, hooks, plural, S, saveName, URL_TOKEN, variantOf } from "./state.js";
-import { ensureTableLayout, renderDock, renderTable, renderTray, statusText, tickTimer } from "./table.js";
+import { $, BASE, calm, eventMs, freshUi, hooks, plural, S, saveName, URL_TOKEN, variantOf } from "./state.js";
+import { ensureTableLayout, renderDock, renderTable, renderTray, tickTimer } from "./table.js";
 
 // The turn timer only draws frames while a timer is running (`tickTimer`, kicked after every render).
 const kickTimer = frameLoop(tickTimer, () => S.timer.endAt && S.state?.status === "playing");
@@ -391,7 +391,6 @@ function renderTop() {
   const top = $("#topbar");
   if (!top) return;
   const st = S.state;
-  const inGame = st && st.status !== "lobby";
   const before = [
     h("span", { class: "brand" }, brandMark("brand-mark-top"), h("span", { class: "brand-word" }, "Blokus")),
     h("span", { class: "chip code", title: "Copy table code", onclick: copyCode }, "📋 ", S.code),
@@ -408,7 +407,6 @@ function renderTop() {
   if (!S.ui.menu) menu?.remove();
   else if (menu) morph(menu, [...renderMenu().childNodes]);
   else document.body.append(renderMenu());
-  void inGame;
 }
 
 function toggleMenu() {
@@ -551,4 +549,3 @@ async function boot() {
 }
 
 boot();
-export { colorName, statusText };
