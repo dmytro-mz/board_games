@@ -139,8 +139,24 @@ def test_snapshots_say_what_the_player_may_do():
     assert g["me"]["my_turn"] and g["me"]["color"] == 0 and g["variant"] == "classic"
     zone = g["me"]["zones"]["0"]
     assert len(zone["forbid"]) == 400 and zone["touch"].count("1") == 4  # the four corners
-    assert sorted(zone["playable"]) == [p for p in range(21) if p != 18]  # the X cannot cover a corner
+    assert "playable" not in zone  # the helpers are off by default: nothing says what fits, as in the box
     assert g["current"] == 0 and g["controller"] == 0 and g["left"] == [89] * 4
+
+
+def test_the_table_helpers_are_off_until_the_host_turns_them_on():
+    room, (host,) = _room()
+    assert room.settings.assist is False
+    room.handle(host.member_id, {"type": "settings", "changes": {"assist": True}})
+    assert host.last_state["settings"]["assist"] is True
+    with pytest.raises(RoomError):
+        room.handle(host.member_id, {"type": "settings", "changes": {"assist": "yes"}})
+    room.handle(host.member_id, {"type": "start"})
+    zone = host.last_state["game"]["me"]["zones"]["0"]
+    assert sorted(zone["playable"]) == [p for p in range(21) if p != 18]  # the X cannot cover a corner
+    # a brainteaser gets them too, for every colour
+    puzzle, (solo,) = _room(bots=0, puzzle="tetro", assist=True)
+    puzzle.handle(solo.member_id, {"type": "start"})
+    assert all("playable" in z for z in solo.last_state["game"]["me"]["zones"].values())
 
 
 def test_other_players_get_no_move_options():

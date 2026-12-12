@@ -40,6 +40,7 @@ def event_seconds(events: list[Event]) -> float:
 class Settings:
     teams: bool = False  # four players: two teams of two
     puzzle: str = "all84"  # one player: which brainteaser
+    assist: bool = False  # helpers for everybody: dots where the next piece may start, pieces that fit nowhere dimmed
     turn_timer: int = 0  # seconds per human move, 0 = off
     bot_speed: str = "normal"
 
@@ -49,6 +50,8 @@ class Settings:
         for key, value in changes.items():
             if key == "teams" and isinstance(value, bool):
                 trial.teams = value
+            elif key == "assist" and isinstance(value, bool):
+                trial.assist = value
             elif key == "puzzle" and value in PUZZLES:
                 trial.puzzle = str(value)
             elif key == "turn_timer" and value in TURN_TIMERS and not isinstance(value, bool):
@@ -525,7 +528,7 @@ class Room(Table):
             me["can_undo"] = bool(game.log)
             if game.phase == "playing":
                 me["my_turn"] = True
-                me["zones"] = {str(c): self._zone(game, c) for c in range(4) if game.remaining[c]}
+                me["zones"] = {str(c): self._zone(game, c, self.settings.assist) for c in range(4) if game.remaining[c]}
             return me
         if game.phase != "playing" or game.controller() != you or self._is_auto(you):
             me["my_turn"] = False
@@ -533,19 +536,22 @@ class Room(Table):
         c = game.current
         me["my_turn"] = True
         me["color"] = c
-        me["zones"] = {str(c): self._zone(game, c)}
+        me["zones"] = {str(c): self._zone(game, c, self.settings.assist)}
         return me
 
     @staticmethod
-    def _zone(game: Game, color: int) -> dict[str, Any]:
+    def _zone(game: Game, color: int, assist: bool) -> dict[str, Any]:
         """Where the colour may put squares now: `forbid` squares are never legal, a piece also has to cover a
-        `touch` square (None: any square will do)."""
+        `touch` square (None: any square will do; the client colours the ghost with these). With the table's helpers
+        on, `playable` lists the pieces that fit anywhere (the others are dimmed) and the client draws the dots."""
         touch = game.touch(color)
-        return {
+        zone: dict[str, Any] = {
             "forbid": _bitstring(game.forbidden(color), game),
             "touch": None if touch is None else _bitstring(touch, game),
-            "playable": game.playable_pieces(color),
         }
+        if assist:
+            zone["playable"] = game.playable_pieces(color)
+        return zone
 
 
 __all__ = ["MAX_SEATS", "SIZES", "Room", "RoomError", "bots_public", "catalogue"]

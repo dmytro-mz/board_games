@@ -29,14 +29,6 @@ export function takeTokenFromUrl() {
 }
 export const URL_TOKEN = takeTokenFromUrl();
 
-const readHints = () => {
-  try {
-    return localStorage.getItem("blokus.hints") !== "0";
-  } catch {
-    return true;
-  }
-};
-
 export function freshUi() {
   return {
     menu: false, // the ⋯ menu
@@ -47,7 +39,6 @@ export function freshUi() {
     shape: null, // its cells in the way it is turned now
     pos: null, // where the ghost hangs on the board: its top-left square
     touch: false, // the last pointer on the board was a finger
-    hints: readHints(), // little dots on the squares where the next piece may go
     pending: false, // an action is on its way to the server
     summaryHidden: false,
     summaryAt: 0,

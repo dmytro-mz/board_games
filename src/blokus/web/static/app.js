@@ -165,7 +165,7 @@ function process(next, skip = false) {
   }
   const fresh = next.event?.kind === "game_start";
   if (fresh) {
-    S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread, hints: S.ui.hints };
+    S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread };
     S.layout = ""; // a new game: a fresh board
   }
   syncUi(prev, next);
@@ -436,15 +436,6 @@ function renderMenu() {
     "div",
     { class: "menu", id: "menu" },
     item("📖 Rule book", () => showRules()),
-    item(S.ui.hints ? "🔘 Hide the corner dots" : "⚪ Show the corner dots", () => {
-      S.ui.hints = !S.ui.hints;
-      try {
-        localStorage.setItem("blokus.hints", S.ui.hints ? "1" : "0");
-      } catch {
-        /* a private window: the choice lasts until the page closes */
-      }
-      render();
-    }),
     item("📱 Continue on another device", async () => {
       const url = `${inviteUrl()}?me=${S.token}`;
       const ok = await copyText(url);

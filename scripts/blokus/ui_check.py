@@ -189,7 +189,15 @@ async def run(args: argparse.Namespace) -> int:
         room.handle(me.id, {"type": "add_bot", "bot": "tactician"})
     room.handle(
         me.id,
-        {"type": "settings", "changes": {"teams": args.teams, "puzzle": args.puzzle or "all84", "bot_speed": "fast"}},
+        {
+            "type": "settings",
+            "changes": {
+                "teams": args.teams,
+                "puzzle": args.puzzle or "all84",
+                "bot_speed": "fast",
+                "assist": args.assist,
+            },
+        },
     )
     errors: list[str] = []
     app = game_app("blokus", delay_scale=args.delay)
@@ -242,6 +250,12 @@ async def run(args: argparse.Namespace) -> int:
         label = await page.locator("#zoom-label").inner_text()
         if label != "100%":
             errors.append(f"the zoom did not reset: {label}")
+        dots = await page.locator("#board .hint").count()
+        dimmed = await page.locator(".slot.dim").count()
+        if args.assist and not dots:
+            errors.append("helpers are on but there are no corner dots")
+        if not args.assist and (dots or dimmed):
+            errors.append(f"helpers are off but the board shows {dots} dots and {dimmed} dimmed pieces")
         await click(page, '.icon-btn[title="Rule book"]', "rule book")
         await page.wait_for_selector(".modal.rules")
         await page.keyboard.press("Escape")
@@ -360,6 +374,7 @@ def main() -> None:
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--assist", action="store_true", help="the table's helpers: corner dots and dimmed pieces")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--delay", type=float, default=0.1, help="the room's delay scale (bots' pauses)")
     ap.add_argument("--port", type=int, default=8782)

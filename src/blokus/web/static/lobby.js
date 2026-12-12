@@ -123,6 +123,7 @@ export function renderLobby(st, main) {
     h(
       "div",
       { class: "settings" },
+      row("Helpers for everybody", "Dots show where your next piece may start, and pieces that fit nowhere are dimmed. Off, as in the box: think for yourself", toggle(set.assist, !isHost, () => change("assist", !set.assist), "Helpers")),
       row("Turn timer", "The autopilot plays your move when time runs out", select("turn_timer", (S.config.turn_timers || [0]).map((x) => [x, x ? `${x} s` : "Off"]))),
       row("Bot speed", "How quickly the bots play", select("bot_speed", [["slow", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"]])),
     ),

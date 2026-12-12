@@ -68,8 +68,11 @@ apart. It sees only `Game.view(seat)` (everything is public in Blokus). The auto
 - `Room` follows `boardgames.table.Table`, driven by `plan()`: bot moves and timeouts. After each event the next bot waits for
   the browsers' animation time (`EVENT_SECONDS` = `MS` in `state.js`).
 - A snapshot is public (`game.snapshot()`) plus `me` for the player on turn: per colour the `forbid` squares (taken or edge-next
-  to the colour's own pieces), the `touch` squares a piece must also cover (None in the tiling brainteasers) and the pieces that
-  fit anywhere. The client colours the ghost from these and explains a refusal; legality lives only in the engine.
+  to the colour's own pieces) and the `touch` squares a piece must also cover (None in the tiling brainteasers). The client colours
+  the ghost from these and explains a refusal; legality lives only in the engine.
+- **Helpers** (lobby setting `assist`, off by default, for everybody at the table): dots on the squares where the next piece may
+  start, and the tray dims pieces that fit nowhere (`zone.playable`, sent only when on). Without them the game is as in the box:
+  you find your corners and your pieces yourself (the ghost still turns red and the server still explains a refusal).
 - Client (vanilla ES modules): `state.js`, `pieces.js` (turning/flipping shapes, blocks), `board.js` (svg board, pieces, dots,
   ghost, pointer/touch input), `table.js` (players, status, tray, dock), `lobby.js`, `final.js`, `rules.js`, `sound.js`, `app.js`.
 - Input: mouse hover shows the ghost, click places; R / wheel turn, F flips, Esc cancels, Enter places. A finger drags the ghost

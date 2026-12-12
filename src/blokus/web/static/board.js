@@ -119,7 +119,7 @@ function renderHints(st) {
   const z = zone(st);
   const v = variantOf(st);
   const dots = [];
-  if (z && z.touch && S.ui.hints) {
+  if (z && z.touch && st.settings.assist) {
     for (let i = 0; i < z.touch.length; i++) {
       if (z.touch[i] === "1" && z.forbid[i] === "0") dots.push(s("circle", { class: `hint c${S.ui.tray}`, cx: (i % v.w) + 0.5, cy: Math.floor(i / v.w) + 0.5, r: 0.14 }));
     }

@@ -186,12 +186,12 @@ export function renderTray() {
     ),
   );
   const have = new Set(vr.pieces.filter((id) => !g.placed[tray].some(([p]) => p === id)));
-  const playable = new Set(zone?.playable || []);
+  const playable = zone?.playable ? new Set(zone.playable) : null; // only with the table's helpers on
   const slots = vr.pieces.map((id) => {
     const p = piece(id);
     if (!have.has(id)) return h("span", { class: "slot used", "data-key": `s${id}`, title: `${p.name} is on the board` }, pieceSvg(p.cells, tray, { cell: 10, box: 5 }));
     const sel = S.ui.sel === id;
-    const dim = zone && !playable.has(id);
+    const dim = zone && playable && !playable.has(id);
     return h(
       "button",
       { class: `slot${sel ? " sel" : ""}${dim ? " dim" : ""}${live ? " live" : ""}`, "data-key": `s${id}`, disabled: !live, title: dim ? `${p.name} (${p.size}): fits nowhere right now` : `${p.name} (${p.size} squares)`, onclick: () => choosePiece(id) },
@@ -213,7 +213,7 @@ export function hintText(st) {
   if (g.phase === "over") return g.result?.puzzle && !g.result.solved ? "Take pieces back with Undo to try again." : "";
   if (!g.me?.my_turn) return v().puzzle ? "" : "Wait for your turn. You can look at every colour's pieces above.";
   if (!v().puzzle && S.ui.tray !== g.me.color) return `You are looking at ${colorName(S.ui.tray)}'s pieces. Click ${colorName(g.me.color)} above to play.`;
-  if (S.ui.sel == null) return v().puzzle ? "Pick a colour and a piece, then put it on the board." : "Pick a piece, then put it on the board." + (S.ui.hints && g.me.zones?.[String(S.ui.tray)]?.touch ? " Dots show where your colour may grow." : "");
+  if (S.ui.sel == null) return v().puzzle ? "Pick a colour and a piece, then put it on the board." : "Pick a piece, then put it on the board." + (st.settings.assist && g.me.zones?.[String(S.ui.tray)]?.touch ? " Dots show where your colour may grow." : "");
   const { cells, bad } = ghostState();
   if (!cells) return S.ui.touch ? "Touch the board to place the ghost, then press Place." : "Move over the board. R turns the piece, F flips it.";
   if (bad) return bad;
