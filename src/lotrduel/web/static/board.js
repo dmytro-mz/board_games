@@ -12,7 +12,7 @@ const CITY = { lindon: [112, 262], arnor: [292, 214], rhovanion: [742, 186], ene
 const MAP_W = 1000;
 const MAP_H = 680;
 // Where the two sides' Unit stacks stand next to a city (map units from the city): Fellowship left, Sauron right.
-const STACK = { arnor: [[126, 34], [126, 34]], mordor: [[-96, 6], [-96, 6]] }; // (only one side has Units in a region at a time)
+const STACK = { arnor: [[126, 34], [126, 34]], mordor: [[-96, 6], [-96, 6]], lindon: [[-84, 4], [-84, 4]] }; // (only one side has Units in a region at a time)
 const STACK_DEFAULT = [[-84, 4], [84, 4]];
 export const SIDE_COLOR = ["#eef3fb", "#c4321f"]; // Fellowship, Sauron
 const MAX_PAWNS = 6;
