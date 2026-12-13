@@ -86,6 +86,10 @@ async def check(base: str, games: list[str], size: tuple[int, int], shots: Path)
         for p in (ann, bob):
             await p.page.click('.seg:has-text("Any")')
         await ann.page.wait_for_selector('[data-key="tile-codenames"]')
+        # the tiles are sorted by BGG rating, best first, by default
+        tiles = await ann.page.locator(".tiles .tile .fact:has-text('/ 10')").all_inner_texts()
+        ratings = [float(t.split()[1]) for t in tiles]
+        assert len(ratings) == len(GAME_KEYS) and ratings == sorted(ratings, reverse=True), ratings
 
         for i, key in enumerate(games):
             # level 2: Bob votes for the game, Ann votes for another one first (a tie), then for the same one

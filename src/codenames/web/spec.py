@@ -68,6 +68,7 @@ GAME = GameSpec(
     kind="teams",
     minutes="15–30",
     weight=1.25,
+    rating=7.52,
     static=Path(__file__).parent / "static",
     backend=Backend,
     error=RoomError,

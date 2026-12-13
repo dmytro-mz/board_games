@@ -11,7 +11,8 @@ with its invariants; read it before touching that game.
 
 Reference for adding a game, the layout, the plug-in contract and the commands: [docs/platform.md](docs/platform.md).
 **Technical rules every game follows** (engine, server, bots, client, assets, verification): [tech_rules.md](tech_rules.md).
-The BGG complexity weight on a tile is looked up with the `bgg-weight` skill.
+The BGG complexity weight and average rating on a tile are looked up with the `bgg-weight` skill. Tiles are sorted by
+rating, best first, unless the player picks another order.
 
 ## Product rules (from the owner — keep them true)
 

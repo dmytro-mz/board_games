@@ -30,6 +30,7 @@ GAME = GameSpec(
     kind="versus",
     minutes="20–40",
     weight=2.01,
+    rating=8.04,
     static=Path(__file__).parent / "static",
     backend=Backend,
     error=RoomError,
