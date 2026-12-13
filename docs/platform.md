@@ -19,7 +19,7 @@ src/boardgames/          the platform (one package)
   static/                the room page (index.html, app.js, style.css, thumbs/<game>.avif)
   static/shared/         modules games import: platform.js (identity, URLs, leaveRoom, frameLoop),
                          dom.js (h/s/morph/toast/dialog)
-src/<game>/              one top-level package per game: avenue cascadia codenames harmonies karak lostcities lotrduel
+src/<game>/              one top-level package per game: avenue blokus cascadia codenames harmonies karak lostcities lotrduel
                          pandemic phase10 catan skyjo skyteam sumo toybattle ttr. Inside: game/ (pure rules engine), bots/, web/room.py, web/spec.py,
                          web/static/ (vanilla JS client), cli.py (bot tools), plus game-specific bits (rl/, nn/…).
                          Each has its own CLAUDE.md with the game's invariants.

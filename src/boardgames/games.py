@@ -29,6 +29,7 @@ GAME_KEYS = (
     "cascadia",
     "harmonies",
     "lotrduel",
+    "blokus",
 )
 
 

@@ -1,7 +1,7 @@
 [project]
 name = "boardgames"
 version = "0.1.0"
-description = "Board game night in the browser: one server, one room, fifteen games with bots"
+description = "Board game night in the browser: one server, one room, sixteen games with bots"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -27,6 +27,7 @@ build-backend = "uv_build"
 module-name = [
     "boardgames",
     "avenue",
+    "blokus",
     "cascadia",
     "catan",
     "codenames",

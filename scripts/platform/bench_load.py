@@ -199,7 +199,7 @@ async def main() -> None:
     ap.add_argument("--secs", type=float, default=30)
     ap.add_argument(
         "--games",
-        default="ttr,pandemic,karak,skyjo,phase10,lostcities,toybattle,sumo,catan,avenue,cascadia,harmonies,lotrduel",
+        default="ttr,pandemic,karak,skyjo,phase10,lostcities,toybattle,sumo,catan,avenue,cascadia,harmonies,lotrduel,blokus",
     )
     ap.add_argument("--delay-scale", type=float, default=1.0)
     ap.add_argument("--json", type=Path, default=None)

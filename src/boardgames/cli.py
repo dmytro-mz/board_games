@@ -20,6 +20,7 @@ GAME_TOOLS = {
     "avenue": "Agent Avenue: bot matches",
     "cascadia": "Cascadia: bot matches",
     "harmonies": "Harmonies: bot matches",
+    "blokus": "Blokus: bot matches",
     "karak": "Karak: bot matches and AI training",
     "lotrduel": "Duel for Middle-earth: bot matches",
     "lostcities": "Lost Cities: bot matches",

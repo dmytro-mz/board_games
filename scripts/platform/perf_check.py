@@ -47,6 +47,7 @@ SERVER_GAMES = (
     "cascadia",
     "harmonies",
     "lotrduel",
+    "blokus",
 )  # fast, deterministic bots
 
 
