@@ -53,7 +53,13 @@ def prepare(
     target = 10_000 if stage == "over" else turns
     while room.status == "playing" and game.turn < target:
         room.plan()[1]()  # type: ignore[index]
-    wanted = {"combat": Phase.COMBAT, "place": Phase.PLACE, "curse": Phase.CURSE, "heal": Phase.TURN}.get(stage)
+    wanted = {
+        "combat": Phase.COMBAT,
+        "place": Phase.PLACE,
+        "curse": Phase.CURSE,
+        "heal": Phase.TURN,
+        "token": Phase.CHOOSE_TOKEN,
+    }.get(stage)
     if wanted:
 
         def ready() -> bool:
@@ -103,7 +109,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--turns", type=int, default=30)
     ap.add_argument("--bots", type=int, default=3)
-    stages = ["play", "combat", "place", "curse", "heal", "over", "lobby", "home"]
+    stages = ["play", "combat", "place", "curse", "heal", "token", "over", "lobby", "home"]
     ap.add_argument("--stage", default="play", choices=stages)
     ap.add_argument("--size", default="1440x900")
     ap.add_argument("--out", default="shots/game.png")
