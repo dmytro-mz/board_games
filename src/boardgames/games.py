@@ -30,6 +30,7 @@ GAME_KEYS = (
     "harmonies",
     "lotrduel",
     "blokus",
+    "wizard",
 )
 
 

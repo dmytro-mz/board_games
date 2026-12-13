@@ -42,6 +42,7 @@ module-name = [
     "sumo",
     "toybattle",
     "ttr",
+    "wizard",
 ]
 
 [dependency-groups]

@@ -1,0 +1,210 @@
+// The choreography of a move: the events of a state (deal, bid, play, trick, round end) replayed as flights, pops and
+// sweeps. The state itself is drawn in its final form at once; this only decorates it, and every animation ends.
+// The middle of the felt is the exception: it shows `S.stage` (the cards of the trick still on the table), which the
+// events fill and empty in turn.
+
+import { h } from "/static/shared/dom.js";
+import { backEl } from "./cards.js";
+import { sfx } from "./sound.js";
+import { $, calm, hooks, MS, S, signed } from "./state.js";
+import { renderCentre } from "./table.js";
+
+const fx = () => document.getElementById("fx");
+const timers = new Set();
+
+function later(ms, fn) {
+  const id = setTimeout(() => {
+    timers.delete(id);
+    fn();
+  }, Math.max(0, ms));
+  timers.add(id);
+}
+
+// A new state (or leaving) while a choreography is still running: drop what was planned.
+export function cancelAnim() {
+  for (const id of timers) clearTimeout(id);
+  timers.clear();
+  fx().replaceChildren();
+}
+
+const rectOf = (el) => el?.getBoundingClientRect() ?? null;
+const seatPlate = (seat) => document.querySelector(`.seat[data-seat="${seat}"] .plate`);
+const deckRect = () => rectOf(document.querySelector("#deck .pile .card.back")) || rectOf($("#felt"));
+const centreOf = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+const EASE = "cubic-bezier(.2,.8,.25,1)";
+
+// The rectangle of a hand card, kept before the next render takes it out of the hand.
+export function captureHand(events, mySeat) {
+  const out = {};
+  for (const ev of events) {
+    if (ev.kind === "play" && ev.seat === mySeat) {
+      const el = document.querySelector(`#hand .card[data-card="${ev.card}"]`);
+      if (el) out[ev.card] = rectOf(el);
+    }
+  }
+  return out;
+}
+
+function flyIn(el, from, { duration = 430, delay = 0, grow = 1 } = {}) {
+  const to = el.getBoundingClientRect();
+  const a = centreOf(from);
+  const b = centreOf(to);
+  const s = (from.width * grow) / to.width;
+  return el.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${s})` }, { transform: "none" }], { duration, delay, easing: EASE, fill: "backwards" }).finished.catch(() => {});
+}
+
+function ghostBack(from, to, { delay = 0, duration = 430, fade = false } = {}) {
+  const g = h("div", { class: "flyer" }, backEl());
+  g.style.setProperty("--gw", `${to.width}px`);
+  g.style.transformOrigin = "0 0";
+  fx().append(g);
+  const s0 = Math.max(0.2, from.width / to.width);
+  const end = fade ? "0.55" : "1";
+  const frames = [
+    { transform: `translate(${from.left}px, ${from.top}px) scale(${s0})`, opacity: 1 },
+    { transform: `translate(${to.left}px, ${to.top}px) scale(${fade ? 0.5 : 1})`, opacity: fade ? 0 : 1 },
+  ];
+  const anim = g.animate(frames, { duration, delay, easing: "cubic-bezier(.25,.7,.3,1)", fill: "both" });
+  void end;
+  anim.finished.then(() => g.remove(), () => g.remove());
+}
+
+export function pop(el, scale = 1.35, duration = 380) {
+  if (!el || calm.matches) return;
+  el.animate([{ transform: "scale(1)" }, { transform: `scale(${scale})`, offset: 0.4 }, { transform: "scale(1)" }], { duration, easing: "ease-out" });
+}
+
+function bubble(seat, text, good) {
+  const plate = seatPlate(seat);
+  if (!plate || calm.matches) return;
+  const r = plate.getBoundingClientRect();
+  const b = h("div", { class: "bubble", style: { color: good ? "#8ddc9a" : "#ff8d7a", borderColor: good ? "#8ddc9a" : "#ff8d7a" } }, text);
+  b.style.left = `${r.left + r.width / 2}px`;
+  b.style.top = `${r.top}px`;
+  fx().append(b);
+  b.animate([{ transform: "translate(-50%, 0) scale(0.6)", opacity: 0 }, { transform: "translate(-50%, -22px) scale(1.15)", opacity: 1, offset: 0.25 }, { transform: "translate(-50%, -64px) scale(1)", opacity: 0 }], { duration: 1500, easing: "ease-out" }).finished.then(() => b.remove(), () => b.remove());
+}
+
+// ------------------------------------------------------------------ the deal
+function dealCards() {
+  const deck = deckRect();
+  const hand = [...document.querySelectorAll("#hand .card")];
+  if (!deck || calm.matches) return;
+  const step = Math.min(85, 950 / Math.max(hand.length, 1));
+  hand.forEach((el, i) => {
+    const to = el.getBoundingClientRect();
+    const delay = 120 + i * step;
+    ghostBack(deck, to, { delay, duration: 430 });
+    el.animate([{ opacity: 0, transform: "scaleX(0)" }, { opacity: 1, transform: "none" }], { delay: delay + 400, duration: 170, easing: "ease-out", fill: "backwards" });
+  });
+  const others = [...document.querySelectorAll(".seat:not(.me) .plate")];
+  const per = Math.min(4, Math.max(1, hand.length));
+  for (let j = 0; j < per; j++) {
+    others.forEach((p, k) => {
+      const r = p.getBoundingClientRect();
+      const to = { left: r.left + r.width / 2 - 14, top: r.top + r.height / 2 - 20, width: 28 };
+      ghostBack(deck, to, { delay: 160 + j * 170 + k * 45, duration: 380, fade: true });
+    });
+  }
+  sfx.deal(hand.length + others.length * 2);
+  const turned = document.querySelector("#deck .turned");
+  if (turned) {
+    turned.animate([{ opacity: 0, transform: "translateY(-26px) scale(0.5)" }, { opacity: 1, transform: "translateY(0) scale(1.22)", offset: 0.6 }, { opacity: 1, transform: "none" }], { delay: 1350, duration: 520, easing: "ease-out", fill: "backwards" });
+    later(1350, () => sfx.turnUp());
+  }
+}
+
+// ------------------------------------------------------------------ one event after another
+export function runEvents(events, st, from) {
+  const g = st.game;
+  const me = st.you.seat;
+  let t = 0;
+  for (const ev of events) {
+    const at = t;
+    switch (ev.kind) {
+      case "deal":
+        dealCards();
+        break;
+      case "trump":
+        later(at, () => {
+          pop(document.querySelector("#deck .pick"), 1.6, 520);
+          sfx.turnUp();
+        });
+        break;
+      case "bid":
+        later(at, () => {
+          sfx.bid();
+          pop(document.querySelector(`.seat[data-seat="${ev.seat}"] .tricks`));
+        });
+        break;
+      case "reveal":
+        later(at, () => {
+          sfx.reveal();
+          document.querySelectorAll(".seat .tricks").forEach((el, i) => pop(el, 1.3, 520 + i * 0));
+        });
+        break;
+      case "play":
+        later(at, () => {
+          S.stage.trick.push({ seat: ev.seat, card: ev.card });
+          renderCentre();
+          const el = document.querySelector(`.slot[data-seat="${ev.seat}"] .card`);
+          if (!el || calm.matches) return sfx.play();
+          let origin = ev.seat === me ? from[ev.card] : null;
+          if (!origin) {
+            const plate = seatPlate(ev.seat);
+            const r = plate ? plate.getBoundingClientRect() : null;
+            if (r) origin = { left: r.left + r.width / 2 - 20, top: r.top + r.height / 2 - 28, width: 40, height: 56 };
+          }
+          if (origin) flyIn(el, origin, { duration: 440 });
+          sfx.play();
+        });
+        break;
+      case "trick":
+        later(at + 120, () => {
+          const entry = S.stage.trick.find((p) => p.seat === ev.winner);
+          if (entry) entry.win = true;
+          renderCentre();
+          sfx.trick(ev.winner === me);
+        });
+        later(at + 1050, () => sweep(ev.winner));
+        break;
+      case "round_end":
+        later(at, () => {
+          for (const r of ev.rows) {
+            const good = r.bid === r.took;
+            bubble(r.seat, signed(r.points), good);
+            if (r.seat === me) good ? sfx.hit() : sfx.miss();
+          }
+        });
+        break;
+      default:
+        break;
+    }
+    t += MS[ev.kind] || 0;
+  }
+  return t;
+}
+
+function sweep(winner) {
+  const cards = [...document.querySelectorAll("#slots .slot .card")];
+  const plate = seatPlate(winner);
+  const finish = () => {
+    S.stage.trick = [];
+    S.stage.pendingWin[winner] = Math.max(0, (S.stage.pendingWin[winner] || 0) - 1);
+    hooks.render();
+  };
+  if (!plate || !cards.length || calm.matches) return finish();
+  const target = centreOf(plate.getBoundingClientRect());
+  let done = 0;
+  cards.forEach((el, i) => {
+    const c = centreOf(el.getBoundingClientRect());
+    el.animate(
+      [{ transform: "none", opacity: 1 }, { transform: `translate(${target.x - c.x}px, ${target.y - c.y}px) scale(0.35) rotate(${(i % 2 ? 1 : -1) * 18}deg)`, opacity: 0 }],
+      { duration: 520, delay: i * 40, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" },
+    ).finished.then(() => {
+      if (++done === cards.length) finish();
+    }, () => {
+      if (++done === cards.length) finish();
+    });
+  });
+}

@@ -67,4 +67,5 @@ RECIPES: dict[str, Recipe] = {
     "harmonies": Recipe("gardener", 4),
     "lotrduel": Recipe("strider", 2, max_humans=1),
     "blokus": Recipe("tactician", 4),
+    "wizard": Recipe("archmage", 4),
 }
