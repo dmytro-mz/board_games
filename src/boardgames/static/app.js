@@ -35,9 +35,9 @@ function newToken() {
 
 function loadFilter() {
   try {
-    return { people: "group", noBots: false, ...JSON.parse(localStorage.getItem("bg.filter") || "{}") };
+    return { people: "group", noBots: false, sort: "rating", ...JSON.parse(localStorage.getItem("bg.filter") || "{}") };
   } catch {
-    return { people: "group", noBots: false };
+    return { people: "group", noBots: false, sort: "rating" };
   }
 }
 
@@ -283,7 +283,7 @@ function renderSelect(st) {
   document.title = `Game night · ${st.room}`;
   const people = online().length;
   const want = S.filter.people === "group" ? people : S.filter.people === "any" ? null : Number(S.filter.people);
-  const shown = S.config.games.filter((g) => want === null || fits(g, want, S.filter.noBots));
+  const shown = S.config.games.filter((g) => want === null || fits(g, want, S.filter.noBots)).sort(SORTS[S.filter.sort]?.cmp || SORTS.rating.cmp);
   const hidden = S.config.games.length - shown.length;
   const voters = (key) => st.members.filter((m) => m.online && m.vote === key);
   const mine = st.members.find((m) => m.id === st.you)?.vote;
@@ -296,7 +296,7 @@ function renderSelect(st) {
         "div",
         { class: "select-head" },
         h("div", {}, h("h2", {}, "Choose a game"), h("p", { class: "muted" }, mine ? `You voted for ${game(mine)?.title}. Click it again to take your vote back.` : "Click a game to vote for it. Click again to take your vote back.")),
-        filterBar(people),
+        h("div", { class: "filters" }, filterBar(people), sortBar()),
       ),
       h(
         "div",
@@ -331,6 +331,25 @@ function topBar(st) {
         ),
     ),
     h("button", { class: "chip", title: "Change your name", onclick: rename }, "✏️ ", S.name || "Me"),
+  );
+}
+
+// Array.prototype.sort is stable: games that tie keep the catalogue order.
+const SORTS = {
+  rating: { label: "Rating", title: "BoardGameGeek average rating, best first", cmp: (a, b) => b.rating - a.rating },
+  weight: { label: "Complexity", title: "BoardGameGeek weight, lightest first", cmp: (a, b) => a.weight - b.weight },
+  title: { label: "A–Z", title: "By title", cmp: (a, b) => a.title.localeCompare(b.title) },
+};
+
+function sortBar() {
+  const cur = SORTS[S.filter.sort] ? S.filter.sort : "rating";
+  return h(
+    "div",
+    { class: "filter", role: "group", "aria-label": "Sort the games" },
+    h("span", { class: "filter-label" }, "Sort"),
+    Object.entries(SORTS).map(([key, { label, title }]) =>
+      h("button", { class: `seg${cur === key ? " on" : ""}`, title, "aria-pressed": String(cur === key), onclick: () => setFilter({ sort: key }) }, label),
+    ),
   );
 }
 
@@ -404,6 +423,7 @@ function tile(g, voters, mine, st) {
         h("span", { class: `fact ${g.bots ? "bots" : "nobots"}` }, g.bots ? "🤖 Bots available" : "🙋 People only"),
         h("span", { class: "fact" }, KIND[g.kind] || g.kind),
         h("span", { class: "fact" }, "⏱ ", g.minutes, " min"),
+        g.rating ? h("span", { class: "fact", title: "BoardGameGeek average rating, 0–10" }, "⭐ ", g.rating.toFixed(1), " / 10") : null,
         g.weight ? h("span", { class: "fact", title: "BoardGameGeek weight (complexity), 0–5" }, "🧠 ", g.weight.toFixed(2), " / 5") : null,
       ),
       voters.length ? h("div", { class: "voters" }, voters.map((m) => h("span", { class: "avatar sm", title: m.name, "data-key": `v-${m.id}` }, initials(m.name)))) : null,

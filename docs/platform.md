@@ -39,7 +39,7 @@ Inside a game: `game/` ← `bots/` ← `web/`; never import upwards.
 ## How a game plugs in
 
 - `src/<game>/web/spec.py` defines `GAME = GameSpec(key, title, tagline, min_players, max_players, bots, kind,
-  minutes, static, backend, error, accent)` and a `Backend` class (`new_room(code)`, `config()`; optional
+  minutes, static, backend, error, accent, weight, rating)` and a `Backend` class (`new_room(code)`, `config()`; optional
   `mounts()`, `routes(router)`, `on_connect`, `on_message`). Add the key to `games.GAME_KEYS` and a thumbnail at
   `src/boardgames/static/thumbs/<key>.avif` (a 640 px wide screenshot of a running game, converted with
   `uv run python scripts/platform/thumb.py shot.png <key>`).

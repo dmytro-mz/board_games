@@ -133,6 +133,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 800; letter-spacing: 0.01
 .select-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .select-head h2 { font-size: 30px; }
 .select-head p { margin: 4px 0 0; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; }
 .filter { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
 .filter-label { padding: 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .seg { min-height: 32px; min-width: 34px; padding: 4px 10px; border-radius: 8px; border: 0; background: none; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }

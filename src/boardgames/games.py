@@ -80,6 +80,7 @@ class GameSpec:
     error: type[Exception]  # the game's RoomError: its message is shown to the player
     accent: str = "#888888"  # tile colour
     weight: float = 0.0  # BoardGameGeek "weight" (complexity), 0–5
+    rating: float = 0.0  # BoardGameGeek average rating, 0–10 (the default order of the tiles)
 
     def public(self) -> dict[str, Any]:
         return {
@@ -93,6 +94,7 @@ class GameSpec:
             "minutes": self.minutes,
             "accent": self.accent,
             "weight": self.weight,
+            "rating": self.rating,
         }
 
     def fits(self, people: int) -> bool:
