@@ -4,7 +4,7 @@ import { h, morph } from "/static/shared/dom.js";
 import { boardWrap, canChoose, choosePiece, confirmPlace, deselect, flip, getZoom, ghostState, renderBoard, resetZoom, rotate, zoomBy } from "./board.js";
 import { pieceSvg, piece } from "./pieces.js";
 import { sfx } from "./sound.js";
-import { $, act, botInfo, colorName, hooks, plural, S, variantOf } from "./state.js";
+import { $, act, botInfo, colorName, hooks, plural, S, send, variantOf } from "./state.js";
 
 export function avatar(seat, online, bot, color = null) {
   const label = bot ? "🤖" : (seat.name || "?").trim().charAt(0).toUpperCase();
@@ -230,6 +230,22 @@ export function renderDock() {
   const { cells, bad } = ghostState();
   const btn = (key, label, title, onclick, disabled, cls = "") => h("button", { class: `btn small ${cls}`, "data-key": key, title, disabled, onclick }, label);
   const canUndo = v().puzzle && g.me?.can_undo && !S.ui.pending;
+  if (g.phase === "over") {
+    // The game is finished: the way back to the results (and on to the next game) must never be lost.
+    const isHost = st.host === S.me;
+    morph(box, [
+      h(
+        "div",
+        { class: "dock-over", "data-key": "over" },
+        btn("results", "🏆 Show results", "Open the results again", () => ((S.ui.summaryHidden = false), hooks.renderOverlay(true)), false, "primary"),
+        isHost ? btn("again", "Play again", "Start a new game with the same seats", () => send({ type: "play_again" }), false) : null,
+        isHost ? btn("lobby", "Back to lobby", "Go back to the lobby to change the seats or the rules", () => send({ type: "to_lobby" }), false) : null,
+        canUndo ? btn("undo", "↶ Undo", "Take the last piece back", () => act({ type: "undo" }), false) : null,
+      ),
+      h("p", { class: "hint", "data-key": "hint" }, hintText(st) || (isHost ? "" : "The host can start the next game.")),
+    ]);
+    return;
+  }
   morph(box, [
     h(
       "div",

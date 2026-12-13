@@ -343,6 +343,9 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .dock { display: grid; gap: 6px; padding: 8px; border-radius: 16px; background: rgba(0, 0, 0, 0.3); border: 2px solid var(--line); }
 .dock-row { display: grid; grid-template-columns: 1fr 1fr 1.7fr 1fr; gap: 6px; }
 .dock-row .btn { justify-content: center; padding: 6px 8px; }
+.dock-over { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dock-over .btn { justify-content: center; padding: 8px 8px; }
+.dock-over .btn[data-key="results"], .dock-over .btn[data-key="undo"] { grid-column: 1 / -1; }
 .dock-row .btn[data-key="ok"], .dock-row .btn[data-key="undo"] { grid-column: 1 / -1; order: 5; }
 .dock-row .btn[data-key="ok"] { padding: 9px 10px; font-size: 1rem; }
 .dock p.hint { margin: 0; font-size: 0.84rem; color: var(--muted); line-height: 1.35; min-height: 2.4em; }

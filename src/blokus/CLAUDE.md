@@ -80,4 +80,5 @@ apart. It sees only `Game.view(seat)` (everything is public in Blokus). The auto
 - The whole board always fits the window (the table grid has explicit `minmax(0, 1fr)` rows, so the tall tray cannot push it out).
   Zoom (1×–6×, `viewBox` of the svg): buttons above the board, + / − / 0, Ctrl+wheel or a trackpad pinch, two fingers on a phone; drag
   pans (mouse: with no piece in hand, or the right/middle button; wheel pans when zoomed). The svg clips (`overflow: hidden`).
+- After the game the dock shows *Show results* (reopens the dialog that "Look at the board" closed), and for the host *Play again* / *Back to lobby*; the way back to the results is never lost.
 - Placed pieces pop in block by block with a ring (one-off, ends); an idle table draws no frames and nothing loops.

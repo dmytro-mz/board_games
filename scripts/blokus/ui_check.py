@@ -298,7 +298,7 @@ async def run(args: argparse.Namespace) -> int:
                 if await exists(page, ".over-modal"):
                     await click(page, ".over-modal .btn.ghost", "keep trying")
                 for _ in range(min(3, len(game.log))):
-                    await click(page, '.dock-row .btn[data-key="undo"]', "undo")
+                    await click(page, '.dock-over .btn[data-key="undo"]', "undo")
                     await page.wait_for_timeout(250)
                 if args.shots:
                     await page.screenshot(path=str(shots / "ui-puzzle-undo.png"))
@@ -351,6 +351,14 @@ async def run(args: argparse.Namespace) -> int:
         if room.status == "game_over" and not game.puzzle:
             await page.wait_for_selector(".over-modal", timeout=6000)
             SEEN.add("final dialog")
+            # closing the results must leave a way back to them
+            await click(page, ".over-modal .btn.ghost", "look at the board")
+            await page.wait_for_selector(".over-modal", state="detached", timeout=3000)
+            if args.shots:
+                await page.screenshot(path=str(shots / "ui-over-board.png"))
+            await click(page, '.dock-over .btn[data-key="results"]', "show results")
+            await page.wait_for_selector(".over-modal", timeout=3000)
+            SEEN.add("results reopened")
             if args.shots:
                 await page.screenshot(path=str(shots / "ui-over.png"))
         await layout(page, errors)
