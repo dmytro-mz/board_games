@@ -11,6 +11,7 @@ import { renderCentre } from "./table.js";
 
 const fx = () => document.getElementById("fx");
 const timers = new Set();
+const sweeping = new Set(); // the flights of a trick being swept away
 
 function later(ms, fn) {
   const id = setTimeout(() => {
@@ -24,6 +25,10 @@ function later(ms, fn) {
 export function cancelAnim() {
   for (const id of timers) clearTimeout(id);
   timers.clear();
+  // A sweep cut short must not leave its cards invisible (the next trick's lead reuses the winner's slot) nor
+  // empty the felt later, when its promises settle.
+  for (const a of sweeping) a.cancel();
+  sweeping.clear();
   fx().replaceChildren();
 }
 
@@ -166,7 +171,7 @@ export function runEvents(events, st, from) {
           renderCentre();
           sfx.trick(ev.winner === me);
         });
-        later(at + 1050, () => sweep(ev.winner));
+        later(at + 1000, () => sweep(ev.winner));
         break;
       case "round_end":
         later(at, () => {
@@ -189,6 +194,7 @@ function sweep(winner) {
   const cards = [...document.querySelectorAll("#slots .slot .card")];
   const plate = seatPlate(winner);
   const finish = () => {
+    sweeping.clear();
     S.stage.trick = [];
     S.stage.pendingWin[winner] = Math.max(0, (S.stage.pendingWin[winner] || 0) - 1);
     hooks.render();
@@ -198,13 +204,14 @@ function sweep(winner) {
   let done = 0;
   cards.forEach((el, i) => {
     const c = centreOf(el.getBoundingClientRect());
-    el.animate(
+    const a = el.animate(
       [{ transform: "none", opacity: 1 }, { transform: `translate(${target.x - c.x}px, ${target.y - c.y}px) scale(0.35) rotate(${(i % 2 ? 1 : -1) * 18}deg)`, opacity: 0 }],
-      { duration: 520, delay: i * 40, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" },
-    ).finished.then(() => {
+      { duration: 520, delay: i * 30, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" },
+    );
+    sweeping.add(a);
+    // only a sweep that ran to its end empties the felt; a cancelled one (a newer state took over) does nothing
+    a.finished.then(() => {
       if (++done === cards.length) finish();
-    }, () => {
-      if (++done === cards.length) finish();
-    });
+    }, () => {});
   });
 }

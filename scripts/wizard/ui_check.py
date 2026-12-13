@@ -98,6 +98,22 @@ async def wait_move(page: Page, seq: int, timeout: float = 30.0) -> bool:
     return False
 
 
+FELT = """() => [...document.querySelectorAll("#slots .slot .card")].map((el) => ({ seat: +el.closest(".slot").dataset.seat,
+  card: +el.dataset.card, opacity: +getComputedStyle(el).opacity }))"""
+
+
+async def check_felt(page: Page, game, errors: list[str]) -> None:
+    """At rest the middle of the felt shows exactly the cards of the trick, every one of them visible."""
+    want = sorted((s, c) for s, c in game.trick)
+    for _ in range(4):
+        got = await page.evaluate(FELT)
+        if sorted((g["seat"], g["card"]) for g in got) == want and all(g["opacity"] > 0.9 for g in got):
+            SEEN.add("felt matches the trick")
+            return
+        await page.wait_for_timeout(150)
+    errors.append(f"the felt shows {got}, the trick is {want} (round {game.round}, move {game.moves})")
+
+
 async def run(args: argparse.Namespace) -> int:
     global VERBOSE
     VERBOSE = args.verbose
@@ -175,6 +191,16 @@ async def run(args: argparse.Namespace) -> int:
             seq0 = room.seq  # the server and the page must both be at this state, or the page is still catching up
             info = await page.evaluate(INFO)
             actors = game.actors() if room.status == "playing" else []
+            if (
+                room.status == "playing"
+                and game.phase == "play"
+                and info["busy"] <= 0
+                and not info["queue"]
+                and info["seq"] == seq0 == room.seq
+            ):
+                await check_felt(page, game, errors)
+                if errors:
+                    break
             mine = 0 in actors and not room._is_auto(0) and game.phase != "round_over"
             if not mine or info["busy"] > 0 or info["queue"] or info["seq"] != seq0 or room.seq != seq0:
                 await page.wait_for_timeout(120)

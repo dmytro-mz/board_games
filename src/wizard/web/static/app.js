@@ -151,7 +151,11 @@ function process(next, skip = false) {
   const prev = S.state;
   const events = next.event?.events || [];
   const moving = next.event?.kind === "move" || next.event?.kind === "game_start";
-  const live = !!prev && !skip && !document.hidden && !!next.game && moving && prev.seq < next.seq && events.length > 0;
+  // Animate only a state that follows the one on screen: when the page skipped some (a slow tab, a backlog) the
+  // events would be played on a trick that is no longer there. Every play, bid and trump pick is one move.
+  const acts = events.filter((e) => e.kind === "play" || e.kind === "bid" || e.kind === "trump").length;
+  const follows = next.event?.kind === "game_start" || (!!prev?.game && next.game?.moves === prev.game.moves + acts);
+  const live = !!prev && !skip && !document.hidden && !!next.game && moving && prev.seq < next.seq && events.length > 0 && follows;
   const from = live ? captureHand(events, next.you.seat) : {};
   S.state = next;
   S.ui.pending = false;
