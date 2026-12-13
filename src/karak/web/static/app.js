@@ -1752,6 +1752,13 @@ function stealPanel(st, mine) {
   );
 }
 
+// What a token in an offer is and what it gives, so the choice can be made on facts.
+function tokenInfo(tok) {
+  const m = S.monsters[tok];
+  if (!m) return h("span", { class: "token-info" }, h("b", {}, "Locked chest"), h("span", { class: "loot-line" }, "a key opens it: +1 treasure"));
+  return h("span", { class: "token-info" }, h("b", {}, m.name), h("span", { class: "loot-line" }, "drops ", itemIcon(m.loot, 18), S.items[m.loot].name));
+}
+
 function tokenPanel(st, mine) {
   const g = st.game;
   if (!mine || !g.offer.length) return h("div", { class: "float-panel small" }, h("h3", {}, "🔮 Foresight"), h("p", { class: "sub" }, `${seatName(st, g.current)} drew ${g.offer_size} tokens and keeps one.`));
@@ -1765,7 +1772,7 @@ function tokenPanel(st, mine) {
       { class: "offer" },
       g.offer.map((tok, i) => {
         const m = S.monsters[tok];
-        return h("button", { class: "offer-btn", onclick: () => act({ type: "choose_token", index: i }) }, token(tok, 70, m ? m.strength : null), h("span", {}, m ? m.name : "Locked chest"));
+        return h("button", { class: "offer-btn", onclick: () => act({ type: "choose_token", index: i }) }, token(tok, 70, m ? m.strength : null), tokenInfo(tok));
       }),
     ),
   );
@@ -1783,7 +1790,7 @@ function transformPanel(st, mine) {
     { class: "float-panel small" },
     h("h3", {}, "⚗️ Transformation"),
     h("p", { class: "sub" }, "You drew this token. Keep it, or set it aside and draw another for 1 HP; set-aside tokens go back into the bag."),
-    h("div", { class: "offer" }, h("div", { class: "offer-btn static" }, token(tok, 70, m ? m.strength : null), h("span", {}, m ? m.name : "Locked chest"))),
+    h("div", { class: "offer" }, h("div", { class: "offer-btn static" }, token(tok, 70, m ? m.strength : null), tokenInfo(tok))),
     h(
       "div",
       { class: "actions" },
