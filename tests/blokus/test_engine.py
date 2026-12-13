@@ -176,6 +176,11 @@ def test_scores_follow_the_rulebook():
     assert g.color_score(BLUE)["total"] == 20
     g.last_piece[BLUE] = I5
     assert g.color_score(BLUE)["total"] == 15
+    # the +5 needs all 21 pieces: the single square placed last while others stay in the tray earns nothing
+    g.remaining[BLUE] = [I2]
+    g.last_piece[BLUE] = MONOMINO
+    assert g.color_score(BLUE)["bonus"] == 0 and g.color_score(BLUE)["total"] == -2
+    g.remaining[BLUE] = []
     # yellow could not place two four-square pieces: -8
     g.remaining[YELLOW] = [p for p in BY_SIZE[4]][:2]
     assert g.color_score(YELLOW)["total"] == -8
