@@ -84,4 +84,9 @@ worth `r / n` tricks: without that calibration the bot's bid reading was off and
   (`S.stage.pendingWin`) until the cards are swept to the winner. The round scores wait for the sweep (`S.ui.panelAt`).
 - Hand: Wizards, then colours (high to low), Jesters. Cards you may play are bright, the others dimmed; a click plays, on a touch screen
   the first tap lifts a card and the second plays it. A hand that does not fit in one row overlaps itself or wraps to rows.
+- **The table never changes size during a game** (`ui_check` fails if the status bar, felt, dock or hand height moves): the status bar is
+  one fixed height (one line on a wide screen, two fixed rows on a phone; chips never wrap, the text is one line with an ellipsis; what
+  goes in it is listed in `table.js` above `trumpLabel`); the dock holds an invisible copy of its largest content (the bid buttons of the last
+  round) in the same grid cell; the hand box has the height of the biggest hand of the game (`--hand-h`, set in `layout()`), cards sit at its bottom.
+  A new thing in these bars must fit the fixed room, never grow it.
 - Nothing animates while the table waits: the turn ring pulses `opacity` on a pseudo-element only.

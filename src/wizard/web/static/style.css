@@ -272,15 +272,26 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   --cw: 84px; --tw: 62px; --pw: 150px;
   height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px; padding: 8px max(10px, calc((100% - 1500px) / 2)) 6px;
 }
-.status { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); min-width: 0; }
-.st-round { font-family: var(--display); font-weight: 600; white-space: nowrap; }
+/* The status bar has one fixed height all game: its chips never wrap, the text is one line cut with an ellipsis. */
+.status { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 10px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); min-width: 0; overflow: hidden; }
+.st-chips { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.st-round { font-family: var(--display); font-weight: 600; white-space: nowrap; min-width: 6.4em; }
 .st-round small { color: var(--muted); font-family: var(--font); font-weight: 700; }
-.st-trump { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-weight: 800; white-space: nowrap; font-size: 0.9rem; }
-.st-trump .suit-ico { width: 1.25em; height: 1.25em; }
-.st-trump.none { color: var(--muted); }
+.st-trump, .st-led, .st-bids { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-weight: 800; white-space: nowrap; font-size: 0.9rem; line-height: 1.3; }
+.st-trump { min-width: 9.6em; }
+.st-led { min-width: 6.4em; }
+.st-bids { min-width: 6.6em; }
+.st-bids small { color: var(--muted); font-weight: 700; }
+.st-bids.over { background: rgba(255, 141, 122, 0.22); }
+.st-bids.under { background: rgba(120, 170, 255, 0.22); }
+.st-bids.even { background: rgba(141, 220, 154, 0.22); }
+.st-trump .suit-ico, .st-led .suit-ico { width: 1.25em; height: 1.25em; }
+.st-trump.none, .st-led.none { color: var(--muted); }
 .st-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .st-text.mine { color: var(--accent); }
-.status .btn { flex: none; }
+.st-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+.st-tools .btn { flex: none; }
+.sm { display: none; }
 .timer { flex: 0 0 90px; height: 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.4); overflow: hidden; }
 .timer i { display: block; height: 100%; width: 100%; background: var(--good); transform-origin: left; }
 .timer i.low { background: var(--bad); }
@@ -373,23 +384,28 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .panel-round .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 0.85rem; }
 
-.dock { min-height: 54px; display: grid; justify-items: center; align-content: center; gap: 6px; padding: 2px 4px; }
+/* The dock is a one-cell grid: the real content and an invisible copy of its biggest possible content share the cell,
+   so the height is that of the biggest and never changes. */
+.dock { display: grid; justify-items: center; align-items: center; padding: 2px 4px; min-width: 0; }
+.dock > * { grid-area: 1 / 1; min-width: 0; max-width: 100%; }
+.dock .sizer { visibility: hidden; pointer-events: none; }
+.overbox { display: grid; gap: 6px; justify-items: center; }
 .dock .hint { margin: 0; color: var(--muted); font-size: 0.9rem; text-align: center; line-height: 1.35; }
 .dock .hint.mine { color: var(--text); font-weight: 800; }
 .dock .hint.bad { color: var(--bad); }
 .bidbox { display: grid; gap: 6px; justify-items: center; max-width: 100%; }
-.bidbox .q { font-family: var(--display); font-size: 1.05rem; }
+.bidbox .q { font-family: var(--display); font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: center; }
 .bidbox .q small { color: var(--muted); font-family: var(--font); font-size: 0.8rem; font-weight: 700; }
 .bids { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 100%; }
 .bids .btn { min-width: 46px; justify-content: center; font-family: var(--display); font-size: 1.15rem; padding: 6px 10px; }
 .bids .btn.sel { border-color: var(--accent); background: rgba(255, 204, 77, 0.22); }
-.trumps { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.trumps { display: flex; gap: 10px; justify-content: center; max-width: 100%; }
 .trumps .btn { gap: 8px; padding: 6px 16px; font-size: 1rem; }
 .trumps .suit-ico { width: 1.5em; height: 1.5em; }
 .trumps .btn.s0 { border-color: #e2412f; } .trumps .btn.s1 { border-color: #f2b705; }
 .trumps .btn.s2 { border-color: #2c9a4b; } .trumps .btn.s3 { border-color: #2b6fe0; }
 
-.handbox { min-height: 0; padding-bottom: 4px; display: grid; justify-items: center; }
+.handbox { height: var(--hand-h, 150px); min-height: 0; padding-bottom: 4px; display: grid; justify-items: center; align-content: end; }
 .hand { display: grid; width: 100%; justify-items: center; }
 .hand-row { display: flex; justify-content: center; align-items: flex-end; width: 100%; padding-top: 18px; }
 .hand-row + .hand-row { margin-top: calc(var(--cw) * -0.82); }
@@ -464,7 +480,6 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 }
 @media (max-height: 760px) and (min-width: 861px) {
   .table { gap: 4px; padding-top: 4px; }
-  .dock { min-height: 44px; }
   .plate { padding: 4px 8px; gap: 2px; }
   .backs { display: none; }
 }
@@ -474,9 +489,23 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   .brand-word, .invite-label { display: none; }
   .topbar .round-info { font-size: 0.8rem; }
   .table { --pw: 98px; padding: 4px 4px 4px; gap: 4px; }
-  .status { padding: 3px 8px; gap: 6px; min-height: 36px; flex-wrap: wrap; }
-  .st-text { flex-basis: 100%; order: 5; font-size: 0.86rem; }
-  .status { min-height: 0; }
+  /* a phone: two fixed rows (the chips and the helper, then the one line of text) */
+  .status { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "chips tools" "text text"; align-content: center; row-gap: 2px; column-gap: 6px; padding: 3px 8px; height: 62px; }
+  .st-chips { grid-area: chips; gap: 5px; overflow: hidden; }
+  .st-tools { grid-area: tools; gap: 6px; }
+  .st-text { grid-area: text; font-size: 0.86rem; }
+  .st-round { min-width: 0; }
+  .st-trump, .st-led, .st-bids { padding: 2px 7px 2px 6px; font-size: 0.8rem; gap: 4px; min-width: 0; }
+  .st-led { min-width: 3.9em; }
+  .st-bids { min-width: 4.4em; }
+  .lg { display: none; }
+  .sm { display: inline; }
+  .bids { gap: 5px; }
+  .bids .btn { min-width: 36px; padding: 4px 6px; font-size: 1rem; }
+  .trumps { gap: 6px; }
+  .trumps .btn { padding: 5px 9px; font-size: 0.9rem; gap: 4px; }
+  .bidbox { gap: 4px; }
+  .bidbox .q { font-size: 0.95rem; }
   .felt-bg { inset: 5% 1%; }
   .plate { padding: 4px 6px; gap: 2px; border-radius: 12px; top: -26px; }
   .who { gap: 5px; }
@@ -491,7 +520,6 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   .seat.me .plate { bottom: -22px; }
   .deck { left: 1%; top: 0; }
   .deck .cap { display: none; }
-  .st-round, .status .btn[data-key="pad"] { display: none; }
   .panel-round { width: 98%; padding: 8px 10px; }
   .rr { font-size: 0.8rem; }
   .modal { padding: 16px; }

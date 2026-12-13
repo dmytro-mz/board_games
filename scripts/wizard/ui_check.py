@@ -52,6 +52,13 @@ LAYOUT = """
       if (r.left < f.left - 6 || r.right > f.right + 6 || r.top < f.top - 40 || r.bottom > f.bottom + 40) out.push("a player's plate is outside the table");
     }
   }
+  // The table never changes size during a game: the status bar, the felt, the dock and the hand keep their height.
+  const parts = ["#status", "#felt", "#dock", "#handbox"].map((q) => document.querySelector(q));
+  if (parts.every((el) => el && el.clientHeight > 0) && document.querySelector("#status .st-chips")) {
+    const now = parts.map((el) => Math.round(el.getBoundingClientRect().height));
+    window.__sizes = window.__sizes || now;
+    if (now.some((v, i) => Math.abs(v - window.__sizes[i]) > 1)) out.push(`the table changed size: ${window.__sizes} -> ${now} (status, felt, dock, hand)`);
+  }
   const hand = document.querySelector("#handbox");
   if (hand) {
     const r = hand.getBoundingClientRect();
@@ -163,7 +170,7 @@ async def run(args: argparse.Namespace) -> int:
             shots.mkdir(parents=True, exist_ok=True)
             await page.screenshot(path=str(shots / "ui-lobby.png"))
         await click(page, ".btn.big", "start")
-        await page.wait_for_selector("#hand .card, .dock .bids, .dock .trumps", timeout=15000)
+        await page.wait_for_selector("#hand .card, .dock .bidbox:not(.sizer) .bids, .dock .trumps", timeout=15000)
         await page.wait_for_timeout(800)
         await click(page, '.icon-btn[title="Rule book"]', "rule book")
         await page.wait_for_selector(".modal.rules")

@@ -50,9 +50,14 @@ export function layout() {
   const pw = narrow ? Math.max(86, Math.min(110, fw / 3.6)) : Math.max(128, Math.min(172, fw / 6.4));
   RX = fw < 520 ? 35.5 : 41;
   const ds = narrow ? 0.72 : fh < 470 ? 0.78 : 1; // the pile of the trump card shrinks where the room is tight
-  const key = `${cw}/${tw}/${Math.round(pw)}/${ds}`;
+  // the hand's room is reserved for the biggest hand of the whole game (the last round), so it never changes size
+  const most = S.state?.game?.rounds || 1;
+  const handRows = rowsFor(most, Math.max(200, ($("#handbox")?.clientWidth ?? W) - 8), cw);
+  const handH = Math.round(18 + 1.4 * cw + (handRows - 1) * 0.58 * cw + 4);
+  const key = `${cw}/${tw}/${Math.round(pw)}/${ds}/${handH}`;
   if (key !== lastSize) {
     lastSize = key;
+    t.style.setProperty("--hand-h", `${handH}px`);
     t.style.setProperty("--cw", `${cw}px`);
     t.style.setProperty("--tw", `${tw}px`);
     t.style.setProperty("--pw", `${Math.round(pw)}px`);
@@ -62,10 +67,35 @@ export function layout() {
 }
 
 // ------------------------------------------------------------------ the status line
+// What the status bar holds (it has one fixed height for the whole game: nothing here may wrap or come and go):
+//   always   the round, the trump colour, the colour led, the bids against the tricks (a chip each, a fixed width),
+//            whose turn it is / what to do (one line, cut with an ellipsis, the full text in its title), the turn timer
+//            when the table has one, and the helper button when the table has it on.
+// Kept out on purpose: scores and the score pad (the top bar and the player plates have them), the trick number
+// (it is in the text), the dealer (a badge on the plate), the rule book.
+// Possible later: the cards left in the draw pile, a "last trick" peek, the name of the leading player.
 export function trumpLabel(g) {
-  if (g.trump >= 0) return h("span", { class: `st-trump s${g.trump}`, title: "Trump: its cards beat the colour led" }, suitIcon(g.trump), `${suitName(g.trump)} is trump`);
-  if (g.phase === "trump") return h("span", { class: "st-trump none" }, "Trump to be named");
-  return h("span", { class: "st-trump none", title: g.trump_card == null ? "The last round: every card is dealt" : "A Jester was turned: no trump" }, "No trump");
+  if (g.trump >= 0) return h("span", { class: `st-trump s${g.trump}`, title: `${suitName(g.trump)} is trump: its cards beat the colour led` }, suitIcon(g.trump), suitName(g.trump), h("span", { class: "lg" }, " is trump"));
+  if (g.phase === "trump") return h("span", { class: "st-trump none", title: "The dealer names the trump colour" }, "Trump ", h("span", { class: "lg" }, "to be named"), h("span", { class: "sm" }, "?"));
+  return h("span", { class: "st-trump none", title: g.trump_card == null ? "The last round: every card is dealt, so no trump" : "A Jester was turned up: no trump" }, "No trump");
+}
+
+function roundChip(g) {
+  return h("span", { class: "st-round", "data-key": "round", title: `Round ${g.round} of ${g.rounds}` }, h("span", { class: "lg" }, `Round ${g.round}`, h("small", {}, ` of ${g.rounds}`)), h("span", { class: "sm" }, `${g.round}`, h("small", {}, `/${g.rounds}`)));
+}
+
+function ledChip(g) {
+  if (g.phase === "play" && g.led >= 0) return h("span", { class: `st-led s${g.led}`, title: `${suitName(g.led)} was led: follow it if you can` }, suitIcon(g.led), suitName(g.led), h("span", { class: "lg" }, " led"));
+  return h("span", { class: "st-led none", title: g.phase === "play" ? "No colour to follow yet" : "The colour led shows here during the play" }, "Led —");
+}
+
+// The bids added up against the tricks of the round: over-bid (the table fights for tricks) or under-bid.
+function bidsChip(g) {
+  const known = g.bids.every((b) => b != null);
+  const sum = g.bids.reduce((a, b) => a + (b ?? 0), 0);
+  const play = g.phase === "play" || g.phase === "round_over";
+  const tone = !known || !play ? "" : sum > g.round ? " over" : sum < g.round ? " under" : " even";
+  return h("span", { class: `st-bids${tone}`, title: known ? `The bids add up to ${sum}, the round has ${g.round} tricks` : "Shown once everybody has bid" }, "Bids ", known ? `${sum}` : "—", h("small", {}, ` / ${g.round}`));
 }
 
 export function statusText(st) {
@@ -77,7 +107,7 @@ export function statusText(st) {
   if (g.phase === "bid") {
     if (g.options.bid_mode === "hidden") {
       const left = g.bid_done.filter((x) => !x).length;
-      return g.me?.bid != null ? `Bid locked in. Waiting for ${plural(left, "player")}…` : "Everyone bids at once: how many tricks will you take?";
+      return g.me?.bid != null ? `Bid locked in. Waiting for ${plural(left, "player")}…` : "Everyone bids at once";
     }
     if (g.me?.my_turn) return "Your bid: how many tricks will you take?";
     return `${nameOf(st, g.turn)} is bidding…`;
@@ -92,14 +122,16 @@ function renderStatus(st) {
   const g = st.game;
   if (!box || !g) return;
   const mine = g.phase !== "over" && !!g.me?.my_turn;
+  const text = statusText(st);
   morph(box, [
-    h("span", { class: "st-round", "data-key": "round" }, `Round ${g.round}`, h("small", {}, ` of ${g.rounds}`)),
-    h("span", { "data-key": "trump" }, trumpLabel(g)),
-    g.phase === "play" && g.led >= 0 ? h("span", { class: `st-trump s${g.led}`, "data-key": "led", title: "The colour to follow" }, suitIcon(g.led), `${suitName(g.led)} led`) : null,
-    h("span", { class: `st-text${mine ? " mine" : ""}`, "data-key": "text" }, statusText(st)),
-    S.timer.endAt ? h("span", { class: "timer", "data-key": "timer" }, h("i", { id: "timerbar" })) : null,
-    h("button", { class: "btn small", "data-key": "pad", title: "The score pad", onclick: () => hooks.pad() }, "📋 Scores"),
-    st.settings.tracker ? h("button", { class: `btn small${S.ui.tracker ? " primary" : ""}`, "data-key": "trk", title: "Which cards are gone this round", onclick: () => ((S.ui.tracker = !S.ui.tracker), renderTracker(S.state)) }, "🔎 Cards") : null,
+    h("div", { class: "st-chips", "data-key": "chips" }, roundChip(g), trumpLabel(g), ledChip(g), bidsChip(g)),
+    h("span", { class: `st-text${mine ? " mine" : ""}`, "data-key": "text", title: text }, text),
+    h(
+      "div",
+      { class: "st-tools", "data-key": "tools" },
+      S.timer.endAt ? h("span", { class: "timer", "data-key": "timer" }, h("i", { id: "timerbar" })) : null,
+      st.settings.tracker ? h("button", { class: `btn small${S.ui.tracker ? " primary" : ""}`, "data-key": "trk", title: "Which cards are gone this round", onclick: () => ((S.ui.tracker = !S.ui.tracker), renderTracker(S.state)) }, "🔎", h("span", { class: "lg" }, " Cards")) : null,
+    ),
   ]);
 }
 
@@ -259,15 +291,33 @@ function followHint(g) {
   return must ? `Follow ${name} if you can. A Wizard or a Jester always goes.` : `You have no ${name}: play any card (a trump may win it).`;
 }
 
+// The dock never changes height: an invisible copy of the largest thing it can hold (the bid buttons of the
+// last round) sits in the same grid cell as the real content and sets the height.
+function dockSizer(g) {
+  return h(
+    "div",
+    { class: "bidbox sizer", "data-key": "sizer", "aria-hidden": "true" },
+    h("div", { class: "q" }, "How many tricks will you take?"),
+    h("div", { class: "bids" }, Array.from({ length: g.rounds + 1 }, (_, k) => h("button", { class: "btn", tabindex: "-1" }, k))),
+  );
+}
+
 export function renderDock(st) {
   const box = $("#dock");
   const g = st?.game;
   if (!box || !g) return;
+  morph(box, [dockSizer(g), ...dockContent(st, g)]);
+}
+
+function dockContent(st, g) {
   const isHost = st.host === S.me;
   const me = g.me;
   if (g.phase === "over") {
-    morph(box, [
+    return [
       h(
+        "div",
+        { class: "overbox", "data-key": "overbox" },
+        h(
         "div",
         { class: "bids", "data-key": "over" },
         h("button", { class: "btn small primary", onclick: () => ((S.ui.summaryHidden = false), hooks.renderOverlay(true)) }, "🏆 Show results"),
@@ -276,28 +326,28 @@ export function renderDock(st) {
         isHost ? h("button", { class: "btn small", onclick: () => send({ type: "to_lobby" }) }, "Back to lobby") : null,
       ),
       !isHost ? h("p", { class: "hint", "data-key": "hint" }, "The host can start the next game.") : null,
-    ]);
-    return;
+      ),
+    ];
   }
   if (g.phase === "trump" && myTurn(st)) {
-    morph(box, [
+    return [
       h(
         "div",
         { class: "bidbox", "data-key": "trump" },
-        h("div", { class: "q" }, "A Wizard was turned up. Name the trump colour"),
+        h("div", { class: "q" }, "A Wizard was turned up: name the trump"),
         h("div", { class: "trumps" }, [0, 1, 2, 3].map((s) => h("button", { class: `btn s${s}`, "data-key": `tr${s}`, onclick: () => (sfx.select(), act({ type: "trump", suit: s })) }, suitIcon(s), suitName(s)))),
       ),
-    ]);
-    return;
+    ];
   }
   if (g.phase === "bid" && myTurn(st) && me.bid == null) {
     const total = g.bids.reduce((a, b) => a + (b ?? 0), 0);
     const turnMode = g.options.bid_mode === "turn";
-    morph(box, [
+    const notes = [turnMode && g.bids.some((b) => b != null) ? `bid so far: ${total} of ${g.round}` : null, me.forbidden_bid != null ? `not ${me.forbidden_bid} (even bids)` : null].filter(Boolean);
+    return [
       h(
         "div",
         { class: "bidbox", "data-key": "bid" },
-        h("div", { class: "q" }, "How many tricks will you take?", turnMode && g.bids.some((b) => b != null) ? h("small", {}, `  ·  bid so far: ${total} of ${g.round}`) : null),
+        h("div", { class: "q" }, "How many tricks will you take?", notes.length ? h("small", {}, `  ·  ${notes.join("  ·  ")}`) : null),
         h(
           "div",
           { class: "bids" },
@@ -305,10 +355,8 @@ export function renderDock(st) {
             h("button", { class: "btn", "data-key": `b${k}`, disabled: me.forbidden_bid === k, title: me.forbidden_bid === k ? "As the last bidder in the lead you may not make the bids even" : `Bid ${k}`, onclick: () => (sfx.select(), act({ type: "bid", bid: k })) }, k),
           ),
         ),
-        me.forbidden_bid != null ? h("div", { class: "hint", style: { margin: 0 } }, `You may not bid ${me.forbidden_bid}: it would make the bids even.`) : null,
       ),
-    ]);
-    return;
+    ];
   }
   let text = "";
   let mine = false;
@@ -318,7 +366,7 @@ export function renderDock(st) {
     mine = true;
   } else if (g.phase === "bid" && g.options.bid_mode === "hidden" && me.bid != null) text = `Your bid: ${me.bid}. The bids are shown when everybody has bid.`;
   else if (g.phase === "round_over") text = "Look at the scores. The next round is dealt in a moment.";
-  morph(box, [text ? h("p", { class: `hint${mine ? " mine" : ""}`, "data-key": "hint" }, text) : null]);
+  return [text ? h("p", { class: `hint${mine ? " mine" : ""}`, "data-key": "hint" }, text) : null];
 }
 
 // ------------------------------------------------------------------ your hand
