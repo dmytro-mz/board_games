@@ -210,6 +210,13 @@ async def run(args: argparse.Namespace) -> int:
                     if args.shots:
                         await page.screenshot(path=str(SHOTS / f"over-{number}-{'won' if won else 'lost'}.png"))
                     attempts += 1
+                    if attempts == 1:  # put the summary aside, look at the table, bring it back
+                        await click(page, ".over-modal button:has-text('Look at the table')", "look-at-table")
+                        await page.wait_for_selector(".result-bar", timeout=3000)
+                        assert not await exists(page, ".over-modal"), "the summary stayed open"
+                        await click(page, ".result-bar button", "show-summary")
+                        await page.wait_for_selector(".over-modal", timeout=3000)
+                        assert await page.locator(".over-modal").count() == 1, "the summary opened twice"
                     if won:
                         if rng.random() < 0.5 and number < 32:
                             await click(page, ".over-modal button:has-text('Next mission')", "next-mission")

@@ -110,6 +110,7 @@ async function enterRoom(code) {
   closeSocket();
   Object.assign(S, { code, state: null, log: [], fatal: null, me: null, connected: false, retry: 0, queue: [], busyUntil: 0, layout: "", linger: null });
   S.pending.clear();
+  S.ui.resultClose?.();
   S.ui = freshUi();
   document.title = `The Crew · ${code}`;
   if (!S.name && !URL_TOKEN) await askName(`Join table ${code}`);
@@ -242,7 +243,7 @@ function process(next, skip = false) {
     S.ui.resultAt = next.status === "over" && prev?.status === "playing" ? performance.now() + END_DELAY + (live ? eventMs(events) : 0) : 0;
     if (S.ui.resultAt) setTimeout(renderOverlay, S.ui.resultAt - performance.now() + 40);
   }
-  if (events.some((e) => e.kind === "deal")) S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread };
+  if (events.some((e) => e.kind === "deal")) S.ui = { ...freshUi(), sideOpen: S.ui.sideOpen, unread: S.ui.unread, resultClose: S.ui.resultClose };
   syncUi(next);
   S.linger = null;
   S.pending.clear();
@@ -862,7 +863,7 @@ function stageTrick(st) {
   const slots = seats.map((seat, k) => {
     const angle = Math.PI / 2 + (k * 2 * Math.PI) / n;
     const x = 50 + Math.cos(angle) * 36;
-    const y = 50 + Math.sin(angle) * 34;
+    const y = 50 + Math.sin(angle) * 28;
     const play = plays.find(([s]) => s === seat);
     const lead = plays.length && plays[0][0] === seat;
     const rot = ((seat * 37 + 11) % 17) - 8;
@@ -909,7 +910,7 @@ function renderDock(st) {
     if (S.ui.pick === c) cls += " chosen";
     if (S.ui.warn === c) cls += " warn";
     const announced = g.comms.some((m) => m.seat === me && m.card === c && !m.played);
-    const mark = comm && options.has(c) ? h("span", { class: `badge pos ${options.get(c)}` }, { high: "▲ highest", only: "● only", low: "▼ lowest" }[options.get(c)]) : announced ? h("span", { class: "badge sent", title: "Announced by sonar" }, "📡") : null;
+    const mark = comm && options.has(c) ? h("span", { class: `badge pos ${options.get(c)}` }, { high: "▲ highest", only: "● only", low: "▼ lowest" }[options.get(c)]) : announced ? h("span", { class: "badge sent", title: "Announced by sonar" }, sonarToken({ size: 20 })) : null;
     return h("div", { class: `card hc ${cls}`.trim(), "data-key": `hc${c}`, "data-card": c, style: { backgroundImage: cardUrl(c) }, title: `${["Blue", "Green", "Pink", "Yellow", "Submarine"][suitOf(c)]} ${valueOf(c)}`, onclick: () => clickCard(c) }, mark);
   });
   const left = [];
@@ -1067,19 +1068,32 @@ function renderOverlay() {
   const res = g?.result;
   const over = st?.status === "over" && res;
   const due = !S.ui.resultAt || performance.now() >= S.ui.resultAt;
-  if (!over || S.ui.resultHidden || !due) {
-    if (overlay.firstChild && (!over || S.ui.resultHidden)) overlay.replaceChildren();
+  const shown = over && due;
+  if (!shown || S.ui.resultHidden) {
+    S.ui.resultClose?.(); // the summary is gone, or put aside
+    S.ui.resultClose = null;
+  }
+  if (!shown) {
+    overlay.replaceChildren();
     return;
   }
-  if (overlay.firstChild) return;
+  if (S.ui.resultHidden) {
+    // put aside to look at the table: keep a way back to it
+    if (!overlay.firstChild) {
+      overlay.replaceChildren(
+        h("div", { class: `result-bar ${res.won ? "won" : "lost"}` }, h("span", {}, res.won ? "🏅 Mission accomplished" : "💥 Mission failed"), h("button", { class: "btn primary", onclick: () => ((S.ui.resultHidden = false), renderAll()) }, "Show summary")),
+      );
+    }
+    return;
+  }
+  overlay.replaceChildren();
+  if (S.ui.resultClose) return;
   const isHost = st.host === S.me;
   const m = g.mission_info;
   const won = res.won;
   const hostName = st.seats.find((x) => x.member === st.host)?.name || "the host";
-  let close = () => {};
   const hide = () => {
     S.ui.resultHidden = true;
-    close();
     renderAll();
   };
   const failed = res.failed ? taskDef(res.failed.task) : null;
@@ -1104,7 +1118,7 @@ function renderOverlay() {
     !won && res.attempts != null ? h("p", { class: "attempts" }, `${plural(res.attempts, "failed attempt")} so far on this mission.`) : null,
     h("div", { class: "actions wrap" }, h("button", { class: "btn ghost", onclick: hide }, "Look at the table"), buttons),
   );
-  close = openDialog(box, { dismissable: false });
+  S.ui.resultClose = openDialog(box, { dismissable: false });
   if (won) {
     sfx.win();
     bubbles(true);
