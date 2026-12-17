@@ -318,10 +318,12 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   border: 2px solid var(--line); position: relative; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; box-shadow: inset 0 3px 0 var(--pc);
 }
 .col.me { background: rgba(10, 60, 100, 0.55); border-color: rgba(242, 182, 50, 0.45); }
-.col.active::after {
-  content: ""; position: absolute; inset: -2px; border-radius: 14px; border: 2px solid var(--aqua); box-shadow: 0 0 16px var(--aqua); pointer-events: none; animation: breathe 1.6s ease-in-out infinite;
-}
+.col.active { animation: colglow 1.6s ease-in-out infinite; }  /* on the column itself: a ring pseudo-element would stretch the scroll area */
 .col.droppable { border-style: dashed; }
+@keyframes colglow {
+  0%, 100% { border-color: rgba(53, 212, 207, 0.25); box-shadow: inset 0 3px 0 var(--pc), 0 0 0 rgba(53, 212, 207, 0); }
+  50% { border-color: var(--aqua); box-shadow: inset 0 3px 0 var(--pc), 0 0 16px var(--aqua); }
+}
 @keyframes breathe { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
 .col-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .av-wrap { position: relative; display: inline-grid; flex: none; }
@@ -528,7 +530,8 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   .schip { font-size: 0.75rem; padding: 2px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .col.active::after, .says.mine::after, .slot.turn .ghost, .turnbar { animation: none; opacity: 1; }
+  .says.mine::after, .slot.turn .ghost, .turnbar { animation: none; opacity: 1; }
+  .col.active { animation: none; border-color: var(--aqua); }
 }
 
 /* the result, once it is put aside to look at the table */

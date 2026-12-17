@@ -69,6 +69,10 @@ LAYOUT = """
       const wide = [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((c) => c.className || c.tagName);
       out.push(`a crew column scrolls sideways (${el.scrollWidth} > ${el.clientWidth}: ${wide.slice(0, 3).join(", ")})`);
     }
+    const box = el.getBoundingClientRect();
+    const lowest = Math.max(...[...el.children].map((c) => c.getBoundingClientRect().bottom));
+    if (el.scrollHeight > el.clientHeight && lowest <= box.bottom - 2)  // a scrollbar although every child fits (a glow ring once did this)
+      out.push(`a crew column has a scrollbar with nothing to scroll (${el.scrollHeight} > ${el.clientHeight})`);
   }
   return out;
 }
