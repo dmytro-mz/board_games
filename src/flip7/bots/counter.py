@@ -12,7 +12,10 @@ every line on the table, what Hitting is worth against Staying:
   then continues with `tail`.
 
 Hit when the value of drawing beats the points of the line, Stay otherwise. Where the Counter stands in the race to 200
-shapes what points are worth (`Utility`): a line that would take it past 200 while ahead is worth more.
+shapes what points are worth (`Utility`): a line that would take it past 200 while ahead is worth more. And when an
+opponent has already banked a total of 200 or more that staying cannot match, the game ends this round with a loss for
+the Counter unless its line gets past that total: points no longer matter, only the chance to get there (`Utility.chase`),
+so it gambles on whatever gives the best chance (also with a long line, also without a Second Chance).
 
 Who gets a Freeze or a Flip Three: the opponent for whom the card is worth the most to the Counter. A Freeze takes
 away what a player would still have gained by hitting (`value - stay`); a Flip Three forces three cards on a line
@@ -62,12 +65,16 @@ class Utility:
     """What `p` points of this round are worth to a player: themselves, plus a bonus when they would end the game
     ahead (their total reaches 200 and is clearly above what the best opponent can have after the round)."""
 
-    def __init__(self, total: int = 0, best_other: int = 0, race: bool = False) -> None:
+    def __init__(self, total: int = 0, best_other: int = 0, race: bool = False, chase: int | None = None) -> None:
         self.total = total
         self.best_other = best_other
         self.race = race
+        self.chase = chase  # the total of an opponent who has already won unless this player gets past it
 
     def __call__(self, p: float) -> float:
+        if self.chase is not None:  # only getting past the leader counts; a tie means another round
+            mine = self.total + p
+            return (1.0 if mine > self.chase else 0.4 if mine == self.chase else 0.0) + 0.001 * p
         if not self.race:
             return p
         mine = self.total + p
@@ -79,7 +86,8 @@ class Utility:
 class Evaluator:
     """Values of lines against the cards left in the pile."""
 
-    def __init__(self, unseen: list[int], others_in: bool, utility: Callable[[float], float]) -> None:
+    def __init__(self, unseen: list[int], others_in: bool, utility: Callable[[float], float], bonus: float = 1.0) -> None:
+        self.bonus = bonus  # scales what a handed-on Freeze or Flip Three is worth (points), 0 when values are chances
         total = max(1, sum(unseen))
         self.p = [x / total for x in unseen]
         numbers = sum(unseen[:13])
@@ -137,8 +145,8 @@ class Evaluator:
         if kind == cd.CHANCE:
             return self.value((mask, plus, times, True), depth)
         if kind == cd.FREEZE:
-            return self.value(line, depth) + FREEZE_BONUS if self.others_in else self.stay(line)
-        return self.value(line, depth) + FLIP3_BONUS if self.others_in else self.forced(line, 3)
+            return self.value(line, depth) + FREEZE_BONUS * self.bonus if self.others_in else self.stay(line)
+        return self.value(line, depth) + FLIP3_BONUS * self.bonus if self.others_in else self.forced(line, 3)
 
     def hit(self, line: Line, depth: int = LOOKAHEAD) -> float:
         """What drawing a card is worth: the average over the cards left in the pile."""
@@ -203,9 +211,27 @@ class Counter(Bot):
         others = [s for s in range(view.n) if s != view.seat]
         others_in = any(view.status[s] == "active" for s in others)
         best_other = max(view.totals[s] for s in others)
-        mine = Utility(view.totals[view.seat], best_other, race=True)
         plain = Evaluator(view.unseen, True, Utility())
+        chase = self._chase(view)
+        if chase is not None:
+            return Evaluator(view.unseen, others_in, Utility(view.totals[view.seat], best_other, chase=chase), bonus=0.0), plain
+        mine = Utility(view.totals[view.seat], best_other, race=True)
         return Evaluator(view.unseen, others_in, mine), plain
+
+    @staticmethod
+    def _chase(view: View) -> int | None:
+        """The total an opponent has banked this round (stayed, frozen, or still at their total) if it already ends the game
+        and staying would not catch up with it; None otherwise."""
+        banked = 0
+        for s in range(view.n):
+            if s == view.seat:
+                continue
+            gets = points(line_of(view, s)) if view.status[s] in ("stay", "frozen") else 0
+            banked = max(banked, view.totals[s] + gets)
+        if banked < cd.WIN_SCORE:
+            return None
+        mine = view.totals[view.seat] + (points(line_of(view, view.seat)) if view.can_stay else 0)
+        return banked if mine < banked else None
 
     def _hit_or_stay(self, view: View) -> Action:
         me, _ = self._context(view)

@@ -101,6 +101,26 @@ def test_the_race_makes_a_winning_line_worth_more():
     assert u(35) > 35 and u(5) == 5 and Utility()(35) == 35
 
 
+def test_it_gambles_when_staying_means_losing_for_sure():
+    # Seat 1 stayed on 205 + 11 = 216: the game ends this round. Staying gives 170 + 42 = 212, a certain loss.
+    view = _view([["12", "11", "10", "9"], ["5", "6"], ["2"]], totals=[170, 205, 50], status=["active", "stay", "active"])
+    assert Counter().choose(view) == {"type": "hit"}
+    # The same line with a rival on 201 only: staying wins the game, so it stays.
+    view = _view([["12", "11", "10", "9"], ["5", "6"], ["2"]], totals=[170, 190, 50], status=["active", "stay", "active"])
+    assert Counter().choose(view) == {"type": "stay"}
+
+
+def test_it_does_not_gamble_when_the_game_is_not_decided():
+    view = _view([["12", "11", "10", "9"], ["5", "6"], ["2"]], totals=[100, 150, 50], status=["active", "stay", "active"])
+    assert Counter().choose(view) == {"type": "stay"}
+
+
+def test_an_empty_draw_pile_is_counted_from_the_discard_pile():
+    g = Game(3, 5)
+    g.deck, g.discard = [], g.deck[:20]
+    assert sum(g.view(0).unseen) == 20 and g.deck_types() == [0] * cd.N_TYPES and sum(g.snapshot(0)["remaining"]) == 0
+
+
 def test_the_counter_with_nothing_in_front_has_to_hit():
     view = _view([[], ["5"], ["6"]])
     view.legal = [{"type": "hit"}]

@@ -48,6 +48,7 @@ flip7/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + bac
 - Phases: `turn` (Hit/Stay) / `assign` (who gets an Action card; resolved without asking when there is one possible target) → `round_over`
   (the room deals again after a pause, `next_round()`) or `over`. `legal_actions(seat)` is the single source of truth; `step` rejects anything
   else (also `True`/`1.0` for a seat) and leaves the state untouched. `check()` verifies that the 94 cards are each in exactly one place.
+- `View.unseen` is what the next draw comes from: the draw pile, or the discard pile when the draw pile is empty (the discard is shuffled back in on that draw).
 - Hidden information: only the order of the draw pile. Every line is public and so are the cards left in it (all minus table minus discard), which
   is what `View.unseen` and the snapshot's `remaining` (counts by card type) carry.
 
@@ -64,7 +65,8 @@ One bot, deliberately strong, sees only `Game.view(seat)`. It knows exactly what
 (Number cards held as a bit mask, +N points, ×2, Second Chance): `tail(line)` is the optimal stopping value drawing only Number cards (exact
 probabilities of the pile, fixed), `value(line, depth)` looks the first two draws ahead with every kind of card (Freeze / Flip Three drawn on
 the way are handed on, modifiers change the line, a duplicate busts unless a Second Chance is held). Hit when drawing is worth more than the
-line, Stay otherwise; in the race to 200 a line that wins the game is worth more (`Utility`). Freeze goes where it takes away the most
+line, Stay otherwise; in the race to 200 a line that wins the game is worth more (`Utility`). When an opponent has already banked a game-ending total (stayed or frozen, ≥ 200) that staying cannot match, the
+only thing that counts is getting past it (`Utility.chase`): it gambles on the best chance, with any line. An empty draw pile counts as the discard pile (it is shuffled back in). Freeze goes where it takes away the most
 (`value − stay` of an opponent), Flip Three where three forced cards cost the most (or to itself when that is best), a spare Second Chance to the
 player who profits least. No randomness, a few ms per decision. Measured (`bg flip7 eval`): it wins about 58% of four-player games against two
 "hit to 20" bots and a careful one (chance: 25%), and about 40% against three "hit to 28–36" bots.
@@ -82,4 +84,8 @@ player who profits least. No randomness, a few ms per decision. Measured (`bg fl
 - Big tables (up to 17 opponents): three rows of lanes from 11 opponents on; a lane never gets smaller than one whose cards can be read, so the
   other players scroll inside the board when the rows do not fit (the board itself keeps its size); with more than 7 possible targets the dock only
   says "Tap the player" and the lanes carry short "Give" buttons.
+- Animations: a flyer goes from the pile (or the giver's row) to the slot where the card will lie (`slot()` in `anim.js`; a `DOMRect` cannot be
+  spread into a plain object, use `box()`); `ui_check` fails if a flyer is ever parked in the corner of the page. Freeze / Flip Three have no floating
+  label (flight, stamp, badge and status line say it); a card held to hand out sits under the lane head, never over the points.
+- The lobby shows the seated players plus one empty "Next place" (at least four rows, at most 18).
 - *Odds helper* (table setting, off by default as in the box): the cards left in the pile and your chance of a bust.

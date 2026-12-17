@@ -1,5 +1,5 @@
 // Replays the events of a move on a copy of the game (`S.anim.g`): a card flies from the pile to a player's line, a bust
-// shakes the lane, a Freeze ices it over, three cards flip one after the other. The copy starts as the state before the
+// shakes the lane, a Freeze ices it over, three cards flip one after the other (the card flights, the stamps and the status line say it; Freeze and Flip Three have no floating label). The copy starts as the state before the
 // move and ends as the state the server sent, so nothing is ever shown that did not happen.
 
 import { h } from "/static/shared/dom.js";
@@ -37,20 +37,42 @@ const rectOf = (el) => el?.getBoundingClientRect();
 const laneEl = (seat) => document.querySelector(`.lane[data-seat="${seat}"]`);
 const laneCw = (seat) => S.lay?.[Number(seat) === S.state?.you?.seat ? "mineCw" : "oppCw"] || 50;
 
+// A plain copy of an element's box (a DOMRect cannot be spread: its fields live on the prototype).
+function box(el, extra = {}) {
+  const r = rectOf(el);
+  return r ? { left: r.left, top: r.top, width: r.width, height: r.height, ...extra } : null;
+}
+
+// Where the next card of this kind will lie in the lane: the end of its row (modifiers and action cards: the small row above).
+function slot(seat, card) {
+  const lane = laneEl(seat);
+  const small = isModifier(card) || isChance(card) || isFreeze(card) || isFlip3(card);
+  const row = lane?.querySelector(small ? ".line-top" : ".line-nums");
+  const r = rectOf(row);
+  if (!r) return null;
+  const cw = laneCw(seat) * (small ? 0.62 : 1);
+  const last = row.lastElementChild ? rectOf(row.lastElementChild) : null;
+  const left = Math.max(r.left, Math.min(last ? last.right + 4 : r.left, r.right - cw));
+  return { left, top: r.top, width: cw, height: cw * 1.4, cw };
+}
+
 function flyer(card, from, to, ms, { faceDown = true } = {}) {
   if (!from || !to || calm.matches) return;
-  const cw = laneCw(to.seat ?? -1);
-  const el = h("div", { class: "flyer" }, h("div", { class: "flip" }, h("div", { class: "side front" }, cardEl(card, { title: "" })), faceDown ? h("div", { class: "side rear" }, backEl()) : null));
-  el.style.setProperty("--cw", `${cw}px`);
-  el.style.width = `${cw}px`;
-  el.style.height = `${cw * 1.4}px`;
-  fx().append(el);
+  const cw = to.cw || laneCw(-1);
   const x0 = from.left + from.width / 2 - cw / 2;
   const y0 = from.top + from.height / 2 - (cw * 1.4) / 2;
   const x1 = to.left + to.width / 2 - cw / 2;
   const y1 = to.top + to.height / 2 - (cw * 1.4) / 2;
-  const move = el.animate([{ transform: `translate(${x0}px, ${y0}px) scale(0.9)` }, { transform: `translate(${(x0 + x1) / 2}px, ${Math.min(y0, y1) - 18}px) scale(1.12)`, offset: 0.55 }, { transform: `translate(${x1}px, ${y1}px) scale(1)` }], { duration: ms, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" });
-  if (faceDown) el.firstChild.animate([{ transform: "rotateY(180deg)" }, { transform: "rotateY(180deg)", offset: 0.25 }, { transform: "rotateY(0deg)" }], { duration: ms, easing: "ease-out", fill: "forwards" });
+  const front = h("div", { class: "side front" }, cardEl(card, { title: "" }));
+  const el = h("div", { class: "flyer" }, h("div", { class: "flip" }, front, faceDown ? h("div", { class: "side rear" }, backEl()) : null));
+  el.style.width = `${cw}px`;
+  el.style.height = `${cw * 1.4}px`;
+  el.style.transform = `translate(${x0}px, ${y0}px) scale(0.9)`; // already at the start before the animation runs (no flash in the corner)
+  if (faceDown) front.style.transform = "rotateY(180deg)";
+  fx().append(el);
+  const lift = Math.min(y0, y1) - 18;
+  const move = el.animate([{ transform: `translate(${x0}px, ${y0}px) scale(0.9)` }, { transform: `translate(${(x0 + x1) / 2}px, ${lift}px) scale(1.12)`, offset: 0.55 }, { transform: `translate(${x1}px, ${y1}px) scale(1)` }], { duration: ms, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+  if (faceDown) front.animate([{ transform: "rotateY(180deg)" }, { transform: "rotateY(180deg)", offset: 0.25 }, { transform: "rotateY(0deg)" }], { duration: ms, easing: "ease-out", fill: "forwards" });
   move.finished.then(() => el.remove(), () => el.remove());
 }
 
@@ -88,7 +110,7 @@ function apply(g, ev, st) {
       g.turn = ev.seat;
       if (ev.why !== "flip3") g.flips = [];
       sfx.flip();
-      flyer(ev.card, rectOf(document.getElementById("pile-deck")), { ...rectOf(laneEl(ev.seat)?.querySelector(".line-nums")), seat: ev.seat }, MS.draw * 0.92);
+      flyer(ev.card, box(document.getElementById("pile-deck")), slot(ev.seat, ev.card), MS.draw);
       break;
     }
     case "place": {
@@ -103,8 +125,7 @@ function apply(g, ev, st) {
     case "assign": {
       g.turn = ev.seat;
       sfx.give();
-      flyer(ev.card, rectOf(laneEl(ev.seat)?.querySelector(".line-top")), { ...rectOf(laneEl(ev.target)?.querySelector(".line-top")), seat: ev.target }, MS.assign * 0.9, { faceDown: false });
-      if (ev.seat !== ev.target) bubble(ev.target, cardName(ev.card), "give");
+      flyer(ev.card, box(laneEl(ev.seat)?.querySelector(".line-top")), slot(ev.target, ev.card), MS.assign, { faceDown: false });
       break;
     }
     case "saved": {
@@ -115,6 +136,7 @@ function apply(g, ev, st) {
     }
     case "bust": {
       pl.status = "bust";
+      g.turn = null; // out of the round: nobody is on turn until the next card is drawn
       pl.bust = ev.card;
       pl.points = 0;
       sfx.bust();
@@ -124,6 +146,7 @@ function apply(g, ev, st) {
     }
     case "stay": {
       pl.status = "stay";
+      g.turn = null;
       pl.points = ev.points;
       sfx.stay();
       bubble(ev.seat, `Stays · ${ev.points}`, "stay");
@@ -131,16 +154,15 @@ function apply(g, ev, st) {
     }
     case "freeze": {
       pl.status = "frozen";
+      g.turn = null;
       pl.freeze = ev.card;
       pl.points = ev.points;
       sfx.freeze();
-      bubble(ev.seat, `Frozen · ${ev.points}`, "ice");
       break;
     }
     case "flip3": {
       g.flips = [{ seat: ev.seat, card: ev.card, left: 3, aside: [] }];
       sfx.flip3();
-      bubble(ev.seat, "Flip Three!", "gold");
       break;
     }
     case "aside": {

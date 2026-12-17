@@ -71,7 +71,7 @@ class View:
     mods: list[list[int]]
     chance: list[bool]
     deck_size: int
-    unseen: list[int]  # counts of the cards in the draw pile, by card type (`cards.TYPE_OF`)
+    unseen: list[int]  # counts of the cards the next draw comes from, by card type (`cards.TYPE_OF`): the draw pile, or the discard pile when the draw pile is empty (it is shuffled back in)
     pending: dict[str, Any] | None  # an Action card waiting for a target
     flips: list[dict[str, Any]]  # the Flip Three resolutions in progress (outermost first)
     legal: list[Action]
@@ -422,9 +422,10 @@ class Game:
             self.phase = "round_over"
 
     # ------------------------------------------------------------------ views
-    def deck_types(self) -> list[int]:
+    def deck_types(self, discard: bool = False) -> list[int]:
+        """Counts of the draw pile by card type; with `discard`, of the discard pile instead when the draw pile is empty."""
         counts = [0] * cd.N_TYPES
-        for c in self.deck:
+        for c in self.deck or (self.discard if discard else ()):
             counts[cd.TYPE_OF[c]] += 1
         return counts
 
@@ -442,7 +443,7 @@ class Game:
             mods=[list(x) for x in self.mods],
             chance=[c is not None for c in self.chance],
             deck_size=len(self.deck),
-            unseen=self.deck_types(),
+            unseen=self.deck_types(discard=True),
             pending=copy.deepcopy(self.pending()),
             flips=self.flips(),
             legal=self.legal_actions(seat),

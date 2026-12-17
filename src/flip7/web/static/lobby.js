@@ -20,10 +20,11 @@ export function renderLobby(st, main) {
   const max = S.config.max_seats || 6;
   const min = S.config.min_seats || 3;
   const seatRows = [];
-  for (let i = 0; i < max; i++) {
+  const shown = Math.min(max, Math.max(4, n + 1)); // four places to begin with; once they are taken, one more is offered each time
+  for (let i = 0; i < shown; i++) {
     const seat = st.seats[i];
     if (!seat) {
-      seatRows.push(h("div", { class: "seat-empty", "data-key": `empty${i}` }, h("span", { class: "side-dot" }), i < min ? "Needs a player or a bot" : "Empty seat", mySeat == null ? h("button", { class: "btn small primary", onclick: () => send({ type: "sit" }) }, "Take it") : null));
+      seatRows.push(h("div", { class: "seat-empty", "data-key": `empty${i}` }, h("span", { class: "side-dot" }), i < min ? "Needs a player or a bot" : i === n ? "Next place" : "Empty seat", mySeat == null ? h("button", { class: "btn small primary", onclick: () => send({ type: "sit" }) }, "Take it") : null));
       continue;
     }
     const bot = seat.bot ? botInfo(seat.bot) : null;

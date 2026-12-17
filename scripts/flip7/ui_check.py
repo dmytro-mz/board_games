@@ -61,9 +61,25 @@ LAYOUT = """
     window.__sizes = window.__sizes || now;
     if (now.some((v, i) => Math.abs(v - window.__sizes[i]) > 1)) out.push(`the table changed size: ${window.__sizes} -> ${now} (status, board, dock)`);
   }
+  if (window.__corner) out.push(`a card flew to the corner of the page (${window.__corner} frames)`);
   const side = document.querySelector("#side");
   if (side && side.classList.contains("open") && !window.__chatOpened) out.push("the chat is open although nobody opened it");
   return out;
+}
+"""
+
+# Every frame: a card in flight must never sit in the corner of the page (what a broken destination looks like).
+WATCH = """
+() => {
+  window.__corner = 0;
+  const f = () => {
+    for (const el of document.querySelectorAll("#fx .flyer")) {
+      const r = el.getBoundingClientRect();
+      if (r.left < 3 && r.top < 3) window.__corner++;
+    }
+    requestAnimationFrame(f);
+  };
+  f();
 }
 """
 
@@ -157,6 +173,7 @@ async def run(args: argparse.Namespace) -> int:
             ),
         )
         await page.goto(url)
+        await page.evaluate(WATCH)
         await page.wait_for_selector(".lobby")
         await layout(page, errors)
         shots = Path("shots/flip7")
