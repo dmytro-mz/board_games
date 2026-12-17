@@ -17,6 +17,11 @@ plane on the runway. Share a link with a friend, on the same network or across t
   switches, an attitude indicator that rolls smoothly with the Axis, a speed gauge whose markers swing as gear and
   flaps come out, approach and altitude strips that slide down as you descend, airplanes that fly off when the radio
   clears them, rolling dice and a touchdown / crash finale.
+- **Play alone with the Autopilot**: in the lobby the host can press *Add bot* on an empty seat; the Autopilot flies it
+  with only what that seat could see. It is a sparring partner for testing, not an expert: it lands the easy
+  scenarios now and then and does not use the Special Abilities. A person can *Take over* its seat later.
+- **Dice stay on the board between rounds** for the talk before the next one; *Clear the board* (both pilots) or both
+  pressing *Roll the dice* wipes them. A chime tells you when it is your turn.
 - **Pick the scenario in the lobby** (laid out like the Flight Log) and choose its Special Ability cards. Landed
   scenarios are ticked on their card.
 - **Local progress**: finished scenarios are stored in `progress.json` next to where you start the server. The file
@@ -85,10 +90,12 @@ Flight Log):
 - The **Wind Ring** has 20 spaces (+3 at the start, down to −3 opposite), the Intern board holds six tokens (1 to 6),
   kerosene starts at 20, and the module and ability rules use the wording of the rulebooks.
 
-Two things could not be read from the rulebooks and are best guesses: the faces of the Traffic die (modelled as a
-normal d6, where a 1 puts the plane on your current space) and the total number of Reroll tokens in the pool
-(three, per the designer). The Haneda red strip shows Kerosene and Intern icons while the booklet card only shows
-Intern; the game follows the strip.
+The **Traffic die** has the faces 2, 3, 3, 4, 4, 5 (from the owner's copy of the game). It is rolled once per icon at the
+start of every round, the first one included, while the plane is on a space that shows icons (Oslo-Gardermoen has two on
+the first space). The airplane appears that many spaces ahead, counting your own space as 1; that counting is a best
+guess. The total number of Reroll tokens in the pool (three, per the designer) could not be read from the rulebooks
+either, and the Haneda red strip shows Kerosene and Intern icons while the booklet card only shows Intern; the game
+follows the strip.
 
 Sky Team is designed by Luc Rémond and published by Scorpion Masqué. This is an unofficial fan project, not
 affiliated with them.

@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import time
 from typing import Any
 
-from skyteam.game.engine import SEATS, Game, IllegalMove
+from skyteam.bots.autopilot import Autopilot
+from skyteam.game.engine import SEATS, Game, IllegalMove, other
 from skyteam.game.scenarios import ABILITIES, BY_ID, SCENARIOS
 from skyteam.progress import Progress
 
 REALTIME_SECONDS = 60
+BOT = "bot"  # what `Room.seats` holds for a seat the Autopilot flies
+BOT_DELAY = 0.9  # seconds the Autopilot waits before each move, so that people can follow it
+BOT_DELAY_REALTIME = 0.4
 log = logging.getLogger("skyteam.web")
 
 
@@ -45,6 +50,11 @@ class Room:
         self.recorded = False
         self.touched = time.monotonic()
         self.deadline: float | None = None
+        self.bots: dict[str, Autopilot] = {}  # the seats flown by the Autopilot, while a flight is on
+        self.bot_due: float | None = None  # when the Autopilot makes its next move
+        self.bot_delay = BOT_DELAY
+        self._rev = 0  # counts changes of the game, so that an idle Autopilot costs nothing
+        self._bot_rev = -1
 
     # ------------------------------------------------------------- membership
     @property
@@ -128,6 +138,8 @@ class Room:
         return base
 
     def _seat_public(self, member_id: str | None) -> dict[str, Any] | None:
+        if member_id == BOT:
+            return {"name": "Autopilot", "online": True, "bot": True}
         m = self.members.get(member_id or "")
         return {"name": m.name, "online": m.online} if m else None
 
@@ -161,12 +173,25 @@ class Room:
             seat = msg.get("seat")
             if seat not in SEATS:
                 raise RoomError("Can't take that seat")
-            if self.seats[seat] not in (None, member_id):
+            if self.seats[seat] not in (None, member_id, BOT):  # a person may take over from the Autopilot
                 raise RoomError("That seat is taken")
             for s in SEATS:
                 if self.seats[s] == member_id:
                     self.seats[s] = None
             self.seats[seat] = member_id
+        elif kind == "bot":
+            self._need_lobby(host)
+            seat = msg.get("seat")
+            if seat not in SEATS:
+                raise RoomError("Can't use that seat")
+            if msg.get("on", True):
+                if self.seats[seat] is not None:
+                    raise RoomError("That seat is taken")
+                if self.seats[other(seat)] == BOT:
+                    raise RoomError("At least one seat needs a person")
+                self.seats[seat] = BOT
+            elif self.seats[seat] == BOT:
+                self.seats[seat] = None
         elif kind == "leave":
             self._need_lobby(True)
             for s in SEATS:
@@ -177,7 +202,10 @@ class Room:
             if any(self.seats[s] is None for s in SEATS):
                 raise RoomError("Both the Pilot and the Co-Pilot seat need a player")
             self.game = Game(self.scenario, abilities=self.abilities)
-            names = {s: self.members[m].name for s, m in self.seats.items() if m}
+            self.bots = {s: Autopilot(random.randrange(1 << 30)) for s in SEATS if self.seats[s] == BOT}
+            self.bot_due = None
+            self._rev += 1
+            names = {s: self.members[m].name if m in self.members else "Autopilot" for s, m in self.seats.items() if m}
             log.info(
                 "table %s takes off for %s: %s (Pilot) and %s (Co-Pilot)",
                 self.id,
@@ -195,6 +223,8 @@ class Room:
                 self.game.say(f"{self.members[member_id].name} called the flight off.", "system")
             self.game = None
             self.deadline = None
+            self.bots = {}
+            self.bot_due = None
         elif kind == "act":
             self._act(member_id, msg)
         else:
@@ -226,6 +256,7 @@ class Room:
         g = self.game
         if g is None:
             return
+        self._rev += 1
         if g.phase == "place" and "realtime" in g.mods:
             if self.deadline is None:
                 self.deadline = time.monotonic() + REALTIME_SECONDS
@@ -253,3 +284,40 @@ class Room:
                 return
             self.after_game_change()
             self.broadcast()
+        self._drive_bots()
+
+    def _bot_move(self) -> tuple[str, dict[str, Any]] | None:
+        """The next move of an Autopilot seat: what it sees is its own view and its legal options, nothing else."""
+        g = self.game
+        for seat, bot in self.bots.items():
+            if g is not None and (action := bot.act(seat, g.view(seat), g.options(seat))) is not None:
+                return seat, action
+        return None
+
+    def _drive_bots(self) -> None:
+        """Called every tick: wait `bot_delay`, then play one move for an Autopilot seat that has something to do."""
+        g = self.game
+        if not self.bots or g is None or g.result is not None:
+            self.bot_due = None
+            return
+        now = time.monotonic()
+        if self.bot_due is None:
+            if self._bot_rev == self._rev:
+                return  # nothing changed since the Autopilot last found nothing to do
+            self._bot_rev = self._rev
+            if self._bot_move() is not None:
+                self.bot_due = now + (BOT_DELAY_REALTIME if "realtime" in g.mods else self.bot_delay)
+            return
+        if now < self.bot_due:
+            return
+        self.bot_due = None
+        move = self._bot_move()
+        if move is None:
+            return
+        try:
+            g.apply(*move)
+        except IllegalMove as e:  # a bug in the Autopilot must not stop the table
+            log.warning("table %s: the Autopilot's move %s was refused: %s", self.id, move, e)
+            return
+        self.after_game_change()
+        self.broadcast()
