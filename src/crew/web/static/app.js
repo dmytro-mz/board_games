@@ -599,8 +599,8 @@ function renderStrip(st) {
   chips.push(h("span", { class: "schip comm", "data-key": "comm", title: COMM_TEXT[mode] }, commBadge(mode, 24), terrain ? h("span", { class: "terrain", title: "The colour card drawn for unfamiliar terrain" }, `drew ${terrain}`) : null, g.comm.pool || mode === "rapture" ? h("span", { class: "pool-tok" }, Array.from({ length: g.comm.pool }, () => sonarToken({ size: 16 })), g.comm.pool === 0 ? h("small", {}, "no tokens left") : null) : null));
   if (g.timed) chips.push(h("span", { class: "schip clock", "data-key": "clock", title: "Real-time mission" }, stopwatch(20), h("b", { id: "clock" }, fmtTime(g.time_left ?? g.seconds)), h("span", { class: "clockbar" }, h("i", { id: "clockbar" }))));
   const ruleText = m.rule ? m.text.split(". ")[0] : "";
-  if (m.rule) chips.push(h("span", { class: "schip rule", "data-key": "rule", title: m.text }, "❗ ", ruleText));
-  else if (m.select !== "round" && m.text) chips.push(h("span", { class: "schip text", "data-key": "text", title: m.text }, m.text.length > 90 ? `${m.text.slice(0, 88)}…` : m.text));
+  if (m.rule) chips.push(h("span", { class: "schip rule", "data-key": "rule", title: m.text, onclick: () => toast(m.text) }, "❗", h("span", { class: "clip" }, ruleText)));
+  else if (m.select !== "round" && m.text) chips.push(h("span", { class: "schip text", "data-key": "text", title: m.text, onclick: () => toast(m.text) }, h("span", { class: "clip" }, m.text)));
   const distress = h("span", { class: `schip distress${g.distress_used ? " on" : ""}`, "data-key": "dist", title: g.distress_used ? "The distress signal is active for this mission" : "No distress signal sent" }, buoy(16, g.distress_used), h("span", {}, g.distress_used ? "signal active" : "no signal"));
   morph($("#mstrip"), [h("div", { class: "mstrip-in", "data-key": "in" }, chips, h("span", { class: "spacer" }), distress)]);
 }

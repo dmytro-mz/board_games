@@ -35,14 +35,17 @@ async def exists(page: Page, selector: str) -> bool:
     return await page.locator(selector).count() > 0
 
 
-async def click(page: Page, selector: str, what: str, nth: int | None = None, rng: random.Random | None = None) -> bool:
+async def click(
+    page: Page, selector: str, what: str, nth: int | None = None, rng: random.Random | None = None, left: bool = False
+) -> bool:
     loc = page.locator(selector)
     n = await loc.count()
     if not n:
         return False
     i = nth if nth is not None else (rng.randrange(n) if rng else 0)
     try:
-        await loc.nth(i).click(force=True, timeout=2500)
+        # `left`: the visible strip of an overlapped card, as a player would aim
+        await loc.nth(i).click(force=True, timeout=2500, position={"x": 6, "y": 40} if left else None)
     except Exception as e:
         print(f"click failed: {what} ({selector}): {str(e).splitlines()[0]}")
         return False
@@ -62,11 +65,48 @@ LAYOUT = """
     if (r.bottom > window.innerHeight + 2) out.push(`the dock leaves the window (${Math.round(r.bottom)} > ${window.innerHeight})`);
   }
   for (const el of document.querySelectorAll(".col")) {
-    if (el.scrollWidth > el.clientWidth + 2) out.push(`a crew column scrolls sideways`);
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const wide = [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((c) => c.className || c.tagName);
+      out.push(`a crew column scrolls sideways (${el.scrollWidth} > ${el.clientWidth}: ${wide.slice(0, 3).join(", ")})`);
+    }
   }
   return out;
 }
 """
+
+
+PROBE = """
+() => {
+  const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.height)]; };
+  const strip = document.querySelector("#mstrip .mstrip-in");
+  const rows = strip ? new Set([...strip.children].map((c) => Math.round(c.getBoundingClientRect().top))).size : 0;
+  const phase = document.querySelector("#stage")?.firstElementChild?.className || "";
+  return { mstrip: r("#mstrip"), crew: r("#crew"), stage: r("#stage"), dock: r("#dock"), water: r(".table-water"), hand: r(".hand"), rows, phase };
+}
+"""
+PROBES: dict[str, list[dict]] = {}
+
+
+async def probe(page: Page, key: str) -> None:
+    PROBES.setdefault(key, []).append(await page.evaluate(PROBE))
+
+
+def probe_report(errors: list[str], tolerance: int = 2) -> None:
+    """The table must not jump: a region keeps its place and size through a whole mission."""
+    for key, samples in PROBES.items():
+        for region in ("mstrip", "crew", "stage", "dock"):
+            vals = [s[region] for s in samples if s.get(region)]
+            if not vals:
+                continue
+            tops = [v[0] for v in vals]
+            heights = [v[1] for v in vals]
+            if max(tops) - min(tops) > tolerance or max(heights) - min(heights) > tolerance:
+                errors.append(
+                    f"{key}: #{region} moves, top {min(tops)}..{max(tops)}, height {min(heights)}..{max(heights)}"
+                )
+        rows = {s["rows"] for s in samples}
+        if len(rows) > 1:
+            errors.append(f"{key}: the mission strip changes between {sorted(rows)} rows")
 
 
 async def layout(page: Page, errors: list[str]) -> None:
@@ -111,7 +151,7 @@ async def acting(page: Page, rng: random.Random, room: Room, step: int) -> bool:
     )
     if passing:
         if await exists(page, "#dock button:has-text('Choose a card')"):
-            return await click(page, ".hand .hc.pickable", "pick-pass-card", rng=rng)
+            return await click(page, ".hand .hc.pickable", "pick-pass-card", rng=rng, left=True)
         return await click(page, "#dock button:has-text('Pass to')", "pass-card")
     if a is not None and a.phase == "prep":
         if await exists(page, f"{stage} .stepper .n:not(.on)") and await exists(page, "#dock button.big:disabled"):
@@ -120,7 +160,7 @@ async def acting(page: Page, rng: random.Random, room: Room, step: int) -> bool:
             if rng.random() < 0.35 and await exists(page, "#dock button:has-text('Sonar message')"):
                 await click(page, "#dock button:has-text('Sonar message')", "sonar-open")
                 await page.wait_for_selector(".hand .hc.pickable", timeout=3000)
-                return await click(page, ".hand .hc.pickable", "sonar-send", rng=rng)
+                return await click(page, ".hand .hc.pickable", "sonar-send", rng=rng, left=True)
             return await click(page, "#dock button:has-text('Ready')", "ready")
         return False
     if await exists(page, ".hand .hc.playable"):
@@ -129,14 +169,14 @@ async def acting(page: Page, rng: random.Random, room: Room, step: int) -> bool:
             if rng.random() < 0.5:
                 return await click(page, "#dock button:has-text('Cancel')", "sonar-cancel")
             if await exists(page, ".hand .hc.pickable"):
-                return await click(page, ".hand .hc.pickable", "sonar-send-mid", rng=rng)
+                return await click(page, ".hand .hc.pickable", "sonar-send-mid", rng=rng, left=True)
         if rng.random() < 0.05:
             await click(page, "#dock button:has-text('No sonar from me')", "no-sonar")
-        await click(page, ".hand .hc.playable", "play-card", rng=rng)
+        await click(page, ".hand .hc.playable", "play-card", rng=rng, left=True)
         # the risky card: the second click plays it
         if await exists(page, ".hand .hc.warn") and rng.random() < 0.5:
             SEEN.add("risk-warning")
-            return await click(page, ".hand .hc.warn", "risk-confirm")
+            return await click(page, ".hand .hc.warn", "risk-confirm", left=True)
         return True
     return False
 
@@ -177,6 +217,7 @@ async def run(args: argparse.Namespace) -> int:
         await click(page, "button:has-text('Rules')", "rules")
         await page.wait_for_selector(".modal.rules")
         await page.keyboard.press("Escape")
+        await page.wait_for_selector(".backdrop", state="detached", timeout=3000)
         await click(page, "button[title^='Chat & log']", "chat-open")
         await page.wait_for_timeout(400)
         await page.fill(".chat-form input", "hello crew")
@@ -254,6 +295,8 @@ async def run(args: argparse.Namespace) -> int:
                         await browser.close()
                         return report(errors)
                 await page.wait_for_timeout(60 if args.motion else 30)
+                if await exists(page, "#table"):
+                    await probe(page, f"mission {number} ({args.size})")
                 if step % 12 == 0:
                     await layout(page, errors)
                 if rng.random() < 0.02:
@@ -266,6 +309,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def report(errors: list[str]) -> int:
+    probe_report(errors)
     print("inputs used:", ", ".join(sorted(SEEN)))
     for e in errors:
         print("ERROR", e)

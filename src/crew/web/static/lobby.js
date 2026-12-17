@@ -144,10 +144,15 @@ export function renderLobby(S, st, main, { send, showRules }) {
     h("div", { class: "facts" }, facts),
     clockRow,
     record,
+  );
+  const bar = h(
+    "div",
+    { class: "lobby-bar", "data-key": "bar" },
+    h("span", { class: "bar-title" }, `Mission ${sel.number}`),
     isHost
       ? h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: showRules }, "📖 Rules"), h("button", { class: "btn primary big", disabled: !crewOk, onclick: () => send({ type: "start" }), title: crewOk ? "" : "Fill the crew to 3-5 members first" }, crewOk ? startLabel : n < cfg.min_seats ? "Fill the crew first" : "Sit down first"))
       : h("div", { class: "lobby-actions" }, h("button", { class: "btn ghost", onclick: showRules }, "📖 Rules"), h("span", { class: "waiting" }, `Waiting for ${hostName} to start…`)),
   );
 
-  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-hero" }, h("h1", {}, "The Crew"), h("p", {}, "Mission Deep Sea · win the right tricks together, say almost nothing")), h("div", { class: "lobby-grid" }, h("div", { class: "lobby-side" }, crewPanel), logbook, detail)));
+  morph(main, h("section", { class: "lobby", id: "lobby" }, h("div", { class: "lobby-hero" }, h("h1", {}, "The Crew"), h("p", {}, "Mission Deep Sea · win the right tricks together, say almost nothing")), h("div", { class: "lobby-grid" }, h("div", { class: "lobby-side" }, crewPanel), logbook, detail), bar));
 }

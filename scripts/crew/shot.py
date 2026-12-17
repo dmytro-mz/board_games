@@ -1,6 +1,6 @@
 """Screenshot a URL with Chrome via Playwright; prints any JS errors (visual checks during development).
 
-uv run python scripts/crew/shot.py URL OUT.png [WIDTH HEIGHT]   (SHOT_CLICK / SHOT_HOVER=css-selector act first; SHOT_SCALE=2 for a sharper picture, SHOT_CLIP=x,y,w,h)
+uv run python scripts/crew/shot.py URL OUT.png [WIDTH HEIGHT]   (SHOT_CLICK / SHOT_HOVER=css-selector act first; SHOT_SCALE=2 for a sharper picture, SHOT_CLIP=x,y,w,h; SHOT_EVAL=js prints its value)
 """
 
 from __future__ import annotations
@@ -45,6 +45,8 @@ async def shoot(url: str, out: Path, width: int, height: int) -> int:
         if hover := os.environ.get("SHOT_HOVER"):
             await page.hover(hover)
             await page.wait_for_timeout(300)
+        if js := os.environ.get("SHOT_EVAL"):  # print what a script finds out about the page
+            print(await page.evaluate(js))
         clip = os.environ.get("SHOT_CLIP")  # "x,y,w,h": only this part of the page
         box = dict(zip(("x", "y", "width", "height"), map(float, clip.split(",")), strict=True)) if clip else None
         await page.screenshot(path=str(out), clip=box)
