@@ -66,6 +66,7 @@ export const S = {
   pumpTimer: 0,
   busyUntil: 0,
   live: false, // the state being rendered came with a move: new pieces animate
+  remoteAim: null, // { color, cells }: the piece another player is holding over the board
 };
 localStorage.setItem(TOKEN_KEY, S.token);
 

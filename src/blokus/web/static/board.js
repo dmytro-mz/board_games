@@ -29,6 +29,7 @@ function build(v) {
   parts = {
     pieces: s("g", { class: "pieces" }),
     hints: s("g", { class: "hints" }),
+    remote: s("g", { class: "ghost remote" }), // the piece another player is holding over the board
     ghost: s("g", { class: "ghost" }),
     fx: s("g", { class: "fx" }),
   };
@@ -41,6 +42,7 @@ function build(v) {
     starts,
     parts.pieces,
     parts.hints,
+    parts.remote,
     parts.ghost,
     parts.fx,
     hit,
@@ -107,6 +109,7 @@ export function renderBoard(st) {
   wrap.classList.toggle("over", g.phase === "over");
   renderHints(st);
   drawGhost();
+  drawRemote();
 }
 
 function zone(st) {
@@ -147,9 +150,47 @@ export function problem(cells, st = S.state) {
 
 const ghostCells = () => (S.ui.sel != null && S.ui.shape && S.ui.pos ? S.ui.shape.map(([x, y]) => [x + S.ui.pos.x, y + S.ui.pos.y]) : null);
 
+// What another player holds over the board right now (S.remoteAim, from `aim` messages and the snapshot).
+export function drawRemote() {
+  if (!parts) return;
+  const aim = S.remoteAim;
+  if (!aim || S.state?.game?.phase !== "playing") return parts.remote.replaceChildren();
+  parts.remote.setAttribute("class", `ghost remote c${aim.color}`);
+  parts.remote.replaceChildren(...aim.cells.map(([x, y]) => block(x, y)));
+}
+
+// Telling the others which piece we hold: at most one message per AIM_GAP ms, always ending with the latest.
+const AIM_GAP = 60;
+let aimWanted = ""; // what the others should see ("" = nothing)
+let aimSent = ""; // what they were last told
+let aimCells = null;
+let aimTimer = 0;
+let aimAt = 0;
+
+function shareAim(cells) {
+  const g = S.state?.game;
+  const mine = !!g?.me?.my_turn && g.phase === "playing";
+  aimCells = mine ? cells : null;
+  aimWanted = aimCells ? `${S.ui.tray}|${aimCells.join(";")}` : "";
+  if (!mine) aimSent = ""; // the server has forgotten it with the move
+  if (aimWanted === aimSent || aimTimer) return;
+  const wait = aimAt + AIM_GAP - performance.now();
+  if (wait <= 0) flushAim();
+  else aimTimer = setTimeout(flushAim, wait);
+}
+
+function flushAim() {
+  aimTimer = 0;
+  if (aimWanted === aimSent || S.ws?.readyState !== WebSocket.OPEN) return;
+  aimSent = aimWanted;
+  aimAt = performance.now();
+  S.ws.send(JSON.stringify({ type: "aim", color: S.ui.tray, cells: aimCells }));
+}
+
 export function drawGhost() {
   if (!parts) return;
   const cells = ghostCells();
+  shareAim(cells);
   if (!cells || !S.state?.game) return parts.ghost.replaceChildren();
   const bad = problem(cells);
   parts.ghost.setAttribute("class", `ghost c${S.ui.tray} ${bad ? "bad" : "ok"}`);
