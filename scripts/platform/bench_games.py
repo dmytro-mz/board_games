@@ -69,4 +69,5 @@ RECIPES: dict[str, Recipe] = {
     "blokus": Recipe("tactician", 4),
     "azul": Recipe("mosaicist", 4),
     "wizard": Recipe("archmage", 4),
+    "splendor": Recipe("merchant", 4),
 }

@@ -50,6 +50,7 @@ SERVER_GAMES = (
     "blokus",
     "azul",
     "wizard",
+    "splendor",
 )  # fast, deterministic bots
 
 
