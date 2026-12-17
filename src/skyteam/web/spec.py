@@ -31,10 +31,10 @@ class Backend:
 GAME = GameSpec(
     key="skyteam",
     title="Sky Team",
-    tagline="Pilot and co-pilot place dice in silence to land the plane together, 21 scenarios.",
+    tagline="Pilot and co-pilot place dice in silence to land the plane together, 21 scenarios. An Autopilot can fly the other seat.",
     min_players=2,
     max_players=2,
-    bots=False,
+    bots=True,
     kind="coop",
     minutes="15–20",
     weight=2.04,

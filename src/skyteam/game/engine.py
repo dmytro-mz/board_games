@@ -14,7 +14,7 @@ MAX_COFFEE = 3
 REROLL_POOL = 3
 # The Wind Ring, clockwise from the white space the nose points at when the game starts (+3, a strong tail wind).
 WIND_RING = (3, 3, 2, 2, 1, 0, -1, -2, -2, -3, -3, -3, -2, -2, -1, 0, 1, 2, 2, 3)
-TRAFFIC_FACES = (1, 2, 3, 4, 5, 6)
+TRAFFIC_FACES = (2, 3, 3, 4, 4, 5)  # the printed faces of the Traffic die (per the owner's copy of the game)
 PLANE_SUPPLY = 12
 KEROSENE_BURN = 6
 INTERN_TOKENS = 6
@@ -76,6 +76,7 @@ class Game:
         self.round = 1
         self.phase = "discuss"  # discuss -> place -> (next round) ... -> over
         self.ready = dict.fromkeys(SEATS, False)
+        self.clear_votes = dict.fromkeys(SEATS, False)  # both pilots agree to wipe last round's dice off the board
         self.first = "pilot"
         self.turn = "pilot"
         self.dice: dict[str, list[dict[str, Any]]] = {s: [] for s in SEATS}
@@ -180,7 +181,21 @@ class Game:
             self.planes[target] += 1
             self.say(f"Traffic die: {v}. An airplane appears on space {v} of the approach.", "warn")
 
+    @property
+    def dirty(self) -> bool:
+        """Last round's dice (or its engine total) are still on the board."""
+        return self.speed is not None or any(s["die"] for s in self.slots.values())
+
+    def clear_board(self) -> None:
+        """Take every die off the cockpit and blank the engine total."""
+        for s in self.slots.values():
+            s["die"] = None
+            s.pop("done", None)
+        self.speed = None
+        self.clear_votes = dict.fromkeys(SEATS, False)
+
     def start_dice(self) -> None:
+        self.clear_board()
         self.phase = "place"
         self.ready = dict.fromkeys(SEATS, False)
         self.turn = self.first
@@ -206,9 +221,7 @@ class Game:
                 a, b = self.slots[f"ice_pilot_{i}"], self.slots[f"ice_copilot_{i}"]
                 if bool(a["die"]) != bool(b["die"]):
                     self.say("A lone Ice Brakes die comes back unmatched.", "info")
-        for s in self.slots.values():
-            s["die"] = None
-            s.pop("done", None)
+        # The dice stay on the board for the talk before the next round; `clear_board` removes them.
         self.dice = {s: [] for s in SEATS}
         self.pending_token = self.swap = self.reroll = None
         self.deadline_ms = None
@@ -228,6 +241,7 @@ class Game:
         self.turn = self.first
         self.phase = "discuss"
         self.ready = dict.fromkeys(SEATS, False)
+        self.clear_votes = dict.fromkeys(SEATS, False)
         self.used = {k: v for k, v in self.used.items() if k.startswith("game:")}
         self.roll_traffic()
         if self.is_final:
@@ -344,6 +358,30 @@ class Game:
         """Axis and Engines spaces this seat still has to fill with dice."""
         return sum(1 for k in ("axis", "engine") if self.slots[f"{k}_{seat}"]["die"] is None)
 
+    def options(self, seat: str) -> dict[str, list[Any]]:
+        """Every legal way `seat` could use its own dice or Intern token right now, ignoring whose turn it is.
+
+        This is the highlighting a human gets on the board (bots plan from it and the seat's `view`, never from the
+        live game). `place`: {die, slot, coffee}; `token`: space ids."""
+        place: list[dict[str, Any]] = []
+        for d in self.dice[seat]:
+            for delta in (0, -1, 1):
+                v = d["value"] + delta
+                if abs(delta) > self.coffee or not 1 <= v <= 6:
+                    continue
+                for sid, sl in self.slots.items():
+                    if self.can_use(seat, d, sl, v) is not None:
+                        continue
+                    if (
+                        sl["kind"] not in ("axis", "engine")
+                        and not d["wild"]
+                        and len(self.dice[seat]) - 1 < self.must_keep(seat)
+                    ):
+                        continue
+                    place.append({"die": d["id"], "slot": sid, "coffee": delta})
+        tok = self.pending_token
+        return {"place": place, "token": self.token_slots() if tok and tok["seat"] == seat else []}
+
     # ------------------------------------------------------------------ the one entry point
     def apply(self, seat: str, action: dict[str, Any]) -> None:
         if self.result is not None:
@@ -361,6 +399,16 @@ class Game:
             self.start_dice()
             if "anticipation" in self.abilities:
                 self.say("Anticipation: the first player may reroll one die before placing.", "info")
+
+    def do_clear(self, seat: str, action: dict[str, Any]) -> None:
+        if self.phase != "discuss":
+            raise IllegalMove("Not the time for that.")
+        if not self.dirty:
+            raise IllegalMove("The board is already clear.")
+        self.clear_votes[seat] = True
+        if all(self.clear_votes.values()):
+            self.clear_board()
+            self.say("The board is cleared.", "info")
 
     def do_place(self, seat: str, action: dict[str, Any]) -> None:
         if self.phase != "place":
@@ -608,6 +656,8 @@ class Game:
             "round": self.round,
             "phase": self.phase,
             "ready": self.ready,
+            "clearVotes": self.clear_votes,
+            "dirty": self.dirty,
             "first": self.first,
             "turn": self.turn,
             "dice": dice,

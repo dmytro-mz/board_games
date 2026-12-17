@@ -1,6 +1,7 @@
 import { NAME_KEY, TOKEN_KEY, gameBase, leaveRoom, roomCode, socketUrl } from "/static/shared/platform.js";
 import { boardSVG, legal } from "./board.js";
 import { infoFor } from "./info.js";
+import { isMuted, setMuted, sfx, unlockAudio } from "./sound.js";
 import { COLORS, dieHidden, dieSVG, PLANE_PATH, coffeeIcon, moduleChip, rerollIcon, starBadge } from "./art.js";
 
 const BASE = gameBase(import.meta.url); // /g/<key>/: this game's server routes
@@ -67,9 +68,24 @@ function onState(m) {
     S.ui.fresh = new Set(["pilot", "copilot"].flatMap((s) => g.dice[s].map((d) => `${s}:${d.id}`)).filter((k) => !old.has(k)));
     if (!p || p.round !== g.round || prev.status !== m.status) S.ui.sel = null;
     if (S.ui.sel && !selStillValid(g)) S.ui.sel = null;
+    chimeIfMyTurn(p, g, m);
     if (!g.reroll) S.ui.rr = null;
+    else if (!S.ui.rr) { S.ui.rr = {}; S.ui.rrSeat = null; S.ui.sel = null; } // the partner opened it: both of us pick
   } else S.ui.sel = null;
   render();
+}
+
+/** Whose move it is to place something right now (a die, or the Intern token), or null. */
+function activeSeat(g) {
+  if (!g || g.result || g.phase !== "place") return null;
+  return g.pendingToken ? g.pendingToken.seat : g.turn;
+}
+
+/** Chime when the turn passes to one of my seats (or a new round hands me the first die). */
+function chimeIfMyTurn(prev, g, m) {
+  const now = activeSeat(g);
+  if (!prev || !now || !m.mySeats.includes(now)) return;
+  if (activeSeat(prev) !== now || prev.round !== g.round) sfx.turn();
 }
 
 function selStillValid(g) {
@@ -114,9 +130,12 @@ function lobbyView(m) {
   }).join("");
   const seat = (s) => {
     const o = m.seats[s];
-    const mine = m.seats[s] && m.mySeats.includes(s);
-    return `<div class="seat ${s}"><b>${cap(s)}</b><span>${o ? esc(o.name) + (o.online ? "" : " (away)") : "empty"}</span>
-      ${mine ? `<button class="btn small" data-act="leave">Leave</button>` : o ? "" : `<button class="btn small primary" data-act="claim" data-seat="${s}">Sit here</button>`}</div>`;
+    const mine = o && m.mySeats.includes(s);
+    let btn = "";
+    if (mine) btn = `<button class="btn small" data-act="leave">Leave</button>`;
+    else if (!o) btn = `<button class="btn small primary" data-act="claim" data-seat="${s}">Sit here</button>${host ? `<button class="btn small" data-act="bot" data-seat="${s}" data-on="1" title="Let the Autopilot fly this seat">Add bot</button>` : ""}`;
+    else if (o.bot) btn = `<button class="btn small primary" data-act="claim" data-seat="${s}">Take over</button>${host ? `<button class="btn small" data-act="bot" data-seat="${s}" data-on="0">Remove</button>` : ""}`;
+    return `<div class="seat ${s}"><b>${cap(s)}</b><span>${o ? esc(o.name) + (o.bot ? " (bot)" : o.online ? "" : " (away)") : "empty"}</span>${btn}</div>`;
   };
   const link = `${S.config.public_url || S.config.lan_url || location.origin}/r/${m.room}`;
   const ready = m.seats.pilot && m.seats.copilot;
@@ -185,8 +204,8 @@ function trayView(seat, m, g) {
     body += `<button class="die token play ${sel ? "sel" : ""}" data-act="token" data-seat="${seat}"><svg viewBox="-34 -34 68 68">${dieSVG(pend, seat === "pilot" ? "pilot" : "copilot", 56)}</svg><span class="star">Intern</span></button>`;
   }
   const active = g.phase === "place" && !g.result && (g.pendingToken ? g.pendingToken.seat === seat : g.turn === seat);
-  const note = g.phase === "discuss" ? (g.ready[seat] ? "ready" : "") : active ? "your turn" : "";
-  return `<div class="tray ${seat} ${active ? "active" : ""}"><div class="tray-head"><b>${cap(seat)}</b>${mine ? `<span class="you">you</span>` : ""}<span class="state">${note}</span></div>
+  const note = g.phase === "discuss" ? (g.ready[seat] ? "ready" : "") : active ? (mine ? "your turn" : "their turn") : "";
+  return `<div class="tray ${seat} ${active ? "active" : ""}"><div class="tray-head"><b>${cap(seat)}</b>${mine ? `<span class="you">you</span>` : ""}${m.seats[seat]?.bot ? `<span class="you">bot</span>` : ""}<span class="state">${note}</span></div>
     <div class="dice">${body || `<span class="muted">${g.phase === "place" ? "all dice placed" : "dice appear after the roll"}</span>`}</div></div>`;
 }
 
@@ -195,11 +214,15 @@ function statusLine(m, g) {
   if (g.result) return g.result.won ? "Touchdown!" : "Mission failed";
   if (g.phase === "discuss") {
     const waiting = seats.every((s) => g.ready[s]);
-    return waiting ? "Waiting for your partner…" : "Agree on a plan. You may discuss strategy, but never reveal dice values.";
+    if (waiting) return "Waiting for your partner…";
+    return g.dirty ? "Last round's dice stay on the board for you to discuss. Clear the board, or roll to start the next round." : "Agree on a plan. You may discuss strategy, but never reveal dice values.";
   }
   if (g.reroll) return "Reroll: each pilot chooses the dice to roll again.";
   if (g.swap) return `Working Together: ${cap(g.swap.seat)} offers a die — the other pilot must answer.`;
-  if (g.pendingToken) return `${cap(g.pendingToken.seat)}: place the Intern token (${g.pendingToken.value || "?"}) anywhere but Concentration.`;
+  if (g.pendingToken) {
+    const own = seats.includes(g.pendingToken.seat);
+    return own ? `${cap(g.pendingToken.seat)}: place the Intern token (${g.pendingToken.value}) anywhere but Concentration.` : `${cap(g.pendingToken.seat)} is placing the Intern token…`;
+  }
   const mineTurn = seats.includes(g.turn);
   return mineTurn ? `${cap(g.turn)}: pick a die, then a glowing space.` : `${cap(g.turn)} is placing a die…`;
 }
@@ -211,6 +234,10 @@ function toolbar(m, g) {
   if (g.phase === "discuss") {
     const all = seats.every((s) => g.ready[s]);
     b += `<button class="btn primary big" data-act="roll" ${all ? "disabled" : ""}>Roll the dice</button>`;
+    if (g.dirty) {
+      const n = Object.values(g.clearVotes).filter(Boolean).length;
+      b += `<button class="btn" data-act="clear" ${seats.every((s) => g.clearVotes[s]) ? "disabled" : ""}>Clear the board${n ? ` (${n}/2)` : ""}</button>`;
+    }
     return b;
   }
   if (g.reroll) {
@@ -266,6 +293,7 @@ function gameView(m) {
       <span class="grow"></span>
       <span class="commbox ${comm ? "on" : "off"}" title="${comm ? "You may talk about strategy, never about dice values" : "Silence: no talking while dice are placed"}">${comm ? COMM_ON : COMM_OFF}<span>${comm ? "You may talk" : "No talking"}</span></span>
       ${timerHTML(g)}
+      <button class="btn small ghost" data-act="mute" title="${isMuted() ? "Sound off. Click to turn on" : "Your-turn chime on. Click to mute"}">${isMuted() ? "🔇" : "🔊"}</button>
       <button class="btn small" data-act="rules">Rules</button>
       <button class="btn small ghost" data-act="leave-menu">Leave</button>
     </header>
@@ -430,6 +458,7 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "scenario": send({ type: "scenario", id: t.dataset.id }); break;
+    case "bot": send({ type: "bot", seat: t.dataset.seat, on: t.dataset.on === "1" }); break;
     case "claim": send({ type: "claim", seat: t.dataset.seat }); break;
     case "leave": send({ type: "leave" }); break;
     case "start": case "again": S.ui.hideResult = false; if (a === "again") { send({ type: "lobby" }); } send({ type: "start" }); break;
@@ -437,9 +466,11 @@ document.addEventListener("click", async (e) => {
     case "leave-menu": S.ui.leaveOpen = true; render(); break;
     case "leave-close": if (e.target === t || t.classList.contains("btn")) { S.ui.leaveOpen = false; render(); } break;
     case "copy": navigator.clipboard?.writeText(t.dataset.link); toast("Link copied", false); break;
+    case "mute": unlockAudio(); setMuted(!isMuted()); if (!isMuted()) sfx.turn(); render(); break;
     case "rules": S.ui.rulesOpen = true; render(); break;
     case "rules-close": if (e.target === t || t.classList.contains("btn")) { S.ui.rulesOpen = false; render(); } break;
     case "close-result": S.ui.hideResult = true; render(); break;
+    case "clear": for (const s of viewSeats(m)) act(s, { t: "clear" }); break;
     case "roll": for (const s of viewSeats(m)) act(s, { t: "ready" }); break;
     case "die": selectDie(t.dataset.seat, Number(t.dataset.id)); break;
     case "token": S.ui.sel = { token: true, seat: t.dataset.seat, value: g.pendingToken.value }; S.ui.delta = 0; render(); break;
