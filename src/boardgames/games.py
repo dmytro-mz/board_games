@@ -31,6 +31,7 @@ GAME_KEYS = (
     "lotrduel",
     "blokus",
     "azul",
+    "wizard",
 )
 
 
