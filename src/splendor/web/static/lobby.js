@@ -90,7 +90,7 @@ export function renderLobby(st, main) {
   const actions = isHost
     ? h("div", { class: "lobby-actions" }, rules, h("button", { class: "btn primary big", disabled: !ready, onclick: () => send({ type: "start" }) }, ready ? "💎 Start the game" : n < 2 ? "Add a second player or a bot" : "A person has to play"))
     : h("div", { class: "lobby-actions" }, rules, h("span", { class: "waiting" }, `Waiting for ${hostName} to start the game…`));
-  morph(main, h("section", { class: "lobby", id: "lobby" }, hero(), h("div", { class: "lobby-grid" }, h("div", { class: "lobby-col" }, seatsPanel, settingsPanel), wayPanel), actions));
+  morph(main, h("section", { class: "lobby", id: "lobby" }, hero(), h("div", { class: "lobby-grid" }, h("div", { class: "lobby-col" }, seatsPanel), h("div", { class: "lobby-col" }, wayPanel, settingsPanel)), actions));
 }
 
 function hero() {
