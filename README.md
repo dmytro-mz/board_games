@@ -16,6 +16,7 @@ everyone else opens one link, votes for a game, and plays.
 | Marble Sumo | 2 | yes | competitive |
 | Catan | 3–4 | yes | competitive |
 | Agent Avenue | 2–4 | yes | competitive |
+| Carcassonne | 2–5 | yes | competitive |
 | Cascadia | 1–4 | yes | competitive |
 | Harmonies | 1–4 | yes | competitive |
 | Blokus | 1–4 | yes | competitive |

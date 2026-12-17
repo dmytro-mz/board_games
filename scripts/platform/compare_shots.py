@@ -23,6 +23,7 @@ STAGES = {
     "avenue": ["lobby", "play", "recruit", "over"],
     "azul": ["lobby", "pick", "line", "mid", "over"],
     "splendor": ["lobby", "play", "mid", "return", "over"],
+    "carcassonne": ["lobby", "play", "over"],
     "cascadia": ["lobby", "select", "place", "over"],
     "lotrduel": ["lobby", "play", "over"],
     "blokus": ["lobby", "play", "puzzle", "over"],

@@ -44,6 +44,7 @@ SERVER_GAMES = (
     "phase10",
     "lostcities",
     "catan",
+    "carcassonne",
     "cascadia",
     "harmonies",
     "lotrduel",
