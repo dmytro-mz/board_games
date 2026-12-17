@@ -33,6 +33,7 @@ GAME = GameSpec(
     kind="coop",
     minutes="10–20",
     weight=2.06,
+    rating=8.03,
     static=Path(__file__).parent / "static",
     backend=Backend,
     error=RoomError,
