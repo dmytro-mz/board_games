@@ -34,7 +34,21 @@ export function unlockAudio() {
     out.gain.value = volume * BOOST;
     out.connect(limiter).connect(ctx.destination);
   }
-  if (ctx.state === "suspended") ctx.resume();
+  if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
+}
+
+// Any click, touch or key anywhere on the page unlocks (and, after the browser paused it, wakes) the audio.
+for (const ev of ["pointerdown", "keydown", "touchend"]) window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && ctx && ctx.state !== "running") unlockAudio();
+});
+
+// Plays `fn` once the audio is running, even if the browser had paused it (a sound must not be lost silently).
+function whenRunning(fn) {
+  if (!ctx) return;
+  if (ctx.state === "running") return fn();
+  if (ctx.state === "closed") return;
+  ctx.resume().then(() => ctx && ctx.state === "running" && fn(), () => {});
 }
 
 // Closing the page frees the audio graph.
@@ -95,9 +109,9 @@ const knock = (at = 0, freq = 190, gain = 0.09) => {
   noise(0.045, { gain: gain * 0.7, freq: 900, q: 1.4, at, type: "lowpass" });
 };
 const swish = (at = 0, dur = 0.22, gain = 0.035, freq = 1800) => noise(dur, { gain, freq, q: 0.7, at, slide: 2.2 });
-const bell = (freq, at = 0, gain = 0.045) => {
-  tone(freq, 0.7, { type: "sine", gain, at, attack: 0.006 });
-  tone(freq * 2.01, 0.4, { type: "sine", gain: gain * 0.35, at, attack: 0.006 });
+const bell = (freq, at = 0, gain = 0.045, ring = 0.7) => {
+  tone(freq, ring, { type: "sine", gain, at, attack: 0.006 });
+  tone(freq * 2.01, ring * 0.57, { type: "sine", gain: gain * 0.35, at, attack: 0.006 });
 };
 
 export const sfx = {
@@ -119,10 +133,12 @@ export const sfx = {
     tone(330, 0.22, { type: "triangle", gain: 0.04, slide: 0.7 });
     tone(247, 0.3, { type: "triangle", gain: 0.035, slide: 0.8, at: 0.14 });
   },
-  turn: () => {
-    bell(880, 0, 0.04);
-    bell(1175, 0.14, 0.04);
-  },
+  // your turn: two soft rising notes, about a third of a second in all
+  turn: () =>
+    whenRunning(() => {
+      bell(784, 0, 0.05, 0.28);
+      bell(1175, 0.11, 0.05, 0.34);
+    }),
   chat: () => tone(1400, 0.08, { type: "triangle", gain: 0.03 }),
   error: () => tone(160, 0.2, { type: "sawtooth", gain: 0.04, slide: 0.7 }),
   win: () => {
