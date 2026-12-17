@@ -50,7 +50,7 @@ LAYOUT = """
     if (r.width < 60 || r.height < 40) out.push(`a lane is tiny (${Math.round(r.width)}x${Math.round(r.height)})`);
     for (const c of lane.querySelectorAll(".line .card")) {
       const b = c.getBoundingClientRect();
-      if (b.right > r.right + 3 || b.left < r.left - 3) { out.push("a card sticks out of its lane sideways"); break; }
+      if (b.right > r.right + 3 || b.left < r.left - 3) { out.push(`a card sticks out of its lane sideways (seat ${lane.dataset.seat}, ${lane.querySelectorAll(".line .card").length} cards)`); break; }
       if (b.bottom > r.bottom + 3) { out.push("a card sticks out of its lane at the bottom"); break; }
     }
   }
@@ -90,7 +90,11 @@ async def click(page: Page, selector: str, what: str, nth: int = 0) -> bool:
 
 
 async def layout(page: Page, errors: list[str]) -> None:
-    for item in await page.evaluate(LAYOUT):
+    found = await page.evaluate(LAYOUT)
+    if found:  # a frame in the middle of an update does not count; a problem that stays does
+        await page.wait_for_timeout(400)
+        found = [x for x in await page.evaluate(LAYOUT) if x in found]
+    for item in found:
         if item not in errors:
             errors.append(item)
 

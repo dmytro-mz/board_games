@@ -40,7 +40,7 @@ Action = dict[str, Any]
 Event = dict[str, Any]
 
 MIN_PLAYERS = 3
-MAX_PLAYERS = 8
+MAX_PLAYERS = 18
 
 ACTIVE, STAY, BUST, FROZEN = "active", "stay", "bust", "frozen"
 

@@ -346,6 +346,7 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 .board:has(.mine.none) { grid-template-rows: minmax(0, 1fr); }
 .mine.none { display: none; }
 .others { min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; align-content: stretch; }
+.others.scroll { grid-auto-rows: var(--lane-h); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; align-content: start; }
 .mine { height: var(--mine-h); min-height: 0; }
 .lane {
   --lcw: var(--cw-op); position: relative; min-width: 0; min-height: 0; padding: 6px 9px 7px; border-radius: 16px; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px;
@@ -397,6 +398,7 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
   position: absolute; left: 50%; bottom: 8px; translate: -50% 0; z-index: 4; padding: 4px 12px; border-radius: 999px; font-weight: 900; font-size: 0.82rem; white-space: nowrap;
   background: linear-gradient(180deg, #ffe08a, #f5b82e); color: #3a2700; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4); pointer-events: none; max-width: 94%; overflow: hidden; text-overflow: ellipsis;
 }
+.give.short { left: auto; right: 6px; bottom: 50%; translate: 0 50%; padding: 2px 10px; font-size: 0.74rem; }
 .holding { position: absolute; right: 8px; top: 6px; z-index: 3; --lcw: 56px; animation: pop-in 0.25s ease-out; }
 
 /* ---------------------------------------------------------------- the dock */

@@ -1,6 +1,6 @@
 # Flip 7
 
-Eric Olsen's press-your-luck card game, in the browser for three to eight players; bots fill the empty seats. Flip number cards into
+Eric Olsen's press-your-luck card game, in the browser for three to eighteen players; bots fill the empty seats. Flip number cards into
 your line, Stay to bank them or Hit for more: a second card of a number you already hold busts you. Seven different numbers end the
 round for everybody with a 15-point bonus. First to 200 wins.
 
@@ -14,4 +14,4 @@ round for everybody with a 15-point bonus. First to 200 wins.
 - **Odds helper** (a table rule the host switches on, off by default as in the box): the cards left in the pile and your chance of a bust.
 - **Animation**: cards fly from the pile into the lines, busts shake and stamp the lane, a Freeze ices it over, Flip Three flips one card after
   the other. Nothing moves while the table waits for you. Sound is synthesised.
-- On a phone the other players' lanes shrink so that up to eight fit.
+- On a phone the other players' lanes shrink so that up to eight fit; at bigger tables (up to 18 players) they scroll.

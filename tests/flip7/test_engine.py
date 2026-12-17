@@ -66,8 +66,8 @@ def test_the_deck_has_94_cards():
     assert cd.COUNT_OF_TYPE == [1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 1, 1, 1, 1, 1, 3, 3, 3]
 
 
-@pytest.mark.parametrize("n", [2, 9, 0])
-def test_three_to_eight_players(n):
+@pytest.mark.parametrize("n", [2, 19, 0])
+def test_three_to_eighteen_players(n):
     with pytest.raises(ValueError):
         Game(n)
 
@@ -570,7 +570,7 @@ def test_the_snapshot_says_what_the_viewer_may_do():
 
 
 # ------------------------------------------------------------------ whole random games
-@pytest.mark.parametrize("n", [3, 4, 5, 6, 8])
+@pytest.mark.parametrize("n", [3, 4, 5, 6, 8, 12, 18])
 def test_random_games_keep_every_invariant_and_end_with_a_winner(n):
     for seed in range(5):
         rng = random.Random(seed * 100 + n)

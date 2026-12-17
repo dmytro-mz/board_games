@@ -92,14 +92,14 @@ def test_lobby_seats_bots_and_settings():
     with pytest.raises(RoomError):
         room.handle(host.member_id, {"type": "add_bot", "bot": "nobody"})
     with pytest.raises(RoomError, match="full"):
-        for _ in range(8):
+        for _ in range(18):
             room.handle(host.member_id, {"type": "add_bot", "bot": "counter"})
-    assert len(room.seats) == 8
+    assert len(room.seats) == 18
 
 
-def test_three_to_eight_players_are_needed():
+def test_three_to_eighteen_players_are_needed():
     room, (host,) = _room(bots=1)
-    with pytest.raises(RoomError, match="3 to 8"):
+    with pytest.raises(RoomError, match="3 to 18"):
         room.handle(host.member_id, {"type": "start"})
     room.handle(host.member_id, {"type": "add_bot", "bot": "counter"})
     room.handle(host.member_id, {"type": "start"})
@@ -361,7 +361,7 @@ def test_config_and_pages():
         code = client.post("/api/rooms").json()["room"]
         page = client.get(f"/r/{code}")
         assert page.status_code == 200 and "Flip 7" in page.text
-    assert catalogue()["max_seats"] == 8 and cd.N_CARDS == 94
+    assert catalogue()["max_seats"] == 18 and cd.N_CARDS == 94
 
 
 def test_a_websocket_session_plays_the_first_moves():
@@ -375,7 +375,7 @@ def test_a_websocket_session_plays_the_first_moves():
             ws.send_json({"type": "add_bot", "bot": "counter"})
             ws.send_json({"type": "add_bot", "bot": "counter"})
             ws.send_json({"type": "start"})
-            for _ in range(8):
+            for _ in range(18):
                 msg = ws.receive_json()
                 if msg["type"] == "state" and msg["status"] == "playing":
                     break

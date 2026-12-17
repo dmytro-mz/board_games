@@ -1,4 +1,4 @@
-"""A Flip 7 table: members, three to eight seats (people or bots), the lobby settings and the game.
+"""A Flip 7 table: members, three to eighteen seats (people or bots), the lobby settings and the game.
 
 Every change is pushed to each listener as a full snapshot (`state_for`) tagged with the events that caused it, so the
 clients can animate them. Nothing in Flip 7 is hidden but the order of the draw pile, which never leaves the server.

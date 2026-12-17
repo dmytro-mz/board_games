@@ -31,7 +31,7 @@ def _play(args: tuple[tuple[str, ...], int]) -> tuple[list[int], list[int]]:
 def eval_cmd(
     bots: Annotated[
         str,
-        typer.Option("-a", help="Comma-separated bot keys, one per seat (3-8; random, thumb, careful are yardsticks)"),
+        typer.Option("-a", help="Comma-separated bot keys, one per seat (3-18; random, thumb, careful are yardsticks)"),
     ] = "counter,thumb,thumb,careful",
     games: Annotated[int, typer.Option("-n", help="Number of games")] = 40,
     workers: int = 8,

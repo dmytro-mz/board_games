@@ -57,13 +57,17 @@ export function layout(st, g) {
   let mineCw = 0;
   let mineH = 0;
   if (seated) {
-    mineCw = Math.round(Math.max(36, Math.min(narrow ? (W - 24) / 5 : W / 9, (H * 0.42 - headH() - 34) / ROWS, 112)));
+    mineCw = Math.round(Math.max(36, Math.min(narrow ? (W - 24) / 5 : W / 9, (H * (opp > 8 ? 0.3 : 0.42) - headH() - 34) / ROWS, 112)));
     mineH = Math.round(laneHeight(mineCw));
   }
-  const rows = narrow ? Math.ceil(opp / 2) : opp <= 4 ? 1 : 2;
+  const rows = narrow ? Math.ceil(opp / 2) : opp <= 4 ? 1 : opp <= 10 ? 2 : 3; // 11 or more opponents: three rows keep the lanes wide enough for their heads
   const cols = Math.max(1, Math.ceil(opp / rows));
   const oH = H - (seated ? mineH + GAP : 0);
-  const lh = (oH - GAP * (rows - 1)) / rows;
+  // A lane never gets smaller than one whose cards can still be read; when the rows do not fit, the other players scroll.
+  const minLane = headH() + 34 + 22 * ROWS;
+  const fit = (oH - GAP * (rows - 1)) / rows;
+  const scroll = fit < minLane;
+  const lh = scroll ? minLane : fit;
   const lw = (W - GAP * (cols - 1)) / cols;
   const oppCw = Math.round(Math.max(18, Math.min((lh - headH() - 34) / ROWS, (lw - 14) / 4.3, narrow ? 52 : 100)));
   S.lay = { W, H, cols, rows, mineCw, oppCw, mineW: W, oppW: lw };
@@ -72,6 +76,8 @@ export function layout(st, g) {
   t.style.setProperty("--cw-op", `${oppCw}px`);
   t.style.setProperty("--cols", String(cols));
   t.style.setProperty("--mine-h", `${mineH}px`);
+  t.style.setProperty("--lane-h", `${Math.round(lh)}px`);
+  $("#others")?.classList.toggle("scroll", scroll);
   t.classList.toggle("narrow", narrow);
 }
 
@@ -181,6 +187,7 @@ function laneEl(st, g, i, mine) {
   const avail = (mine ? lay.mineW : lay.oppW) - 18;
   const acting = (g.phase === "turn" || g.phase === "assign") && g.turn === i;
   const pend = g.pending;
+  const many = pend?.targets?.length > 7; // a big table: the lanes are small, so the "Give" button is short
   const canGive = !S.anim && g.phase === "assign" && pend && pend.seat === st.you.seat && pend.targets.includes(i) && !S.ui.pending;
   const sub = bot ? bot.label : seat.autoplay ? "autopilot" : seat.connected ? (mine ? "you" : "online") : "offline";
   const stamp = pl.status === "bust" ? "BUST" : pl.status === "frozen" ? "FROZEN" : g.flip7 === i && (g.phase === "round_over" || g.phase === "over") ? "FLIP 7!" : "";
@@ -204,7 +211,7 @@ function laneEl(st, g, i, mine) {
     h("div", { class: "line" }, ...laneCards(g, i, cw, avail)),
     !S.anim && g.phase === "assign" && pend?.seat === i ? h("div", { class: "holding", "data-key": "holding", title: `Holding ${cardName(pend.card)}` }, cardEl(pend.card, { cls: "small" })) : null,
     stamp ? h("div", { class: `stamp ${pl.status === "frozen" ? "ice" : pl.status === "bust" ? "bad" : "gold"}`, "data-key": "stamp" }, stamp) : null,
-    canGive ? h("div", { class: "give", "data-key": "give" }, `Give ${cardName(pend.card)} to ${i === st.you.seat ? "yourself" : seat.name}`) : null,
+    canGive ? h("div", { class: `give${many && i !== st.you.seat ? " short" : ""}`, "data-key": "give" }, many && i !== st.you.seat ? "Give" : `Give ${cardName(pend.card)} to ${i === st.you.seat ? "yourself" : seat.name}`) : null,
   );
   return el;
 }
@@ -222,6 +229,7 @@ function renderLanes(st, g) {
   if (you == null) order.sort((a, b) => a - b);
   morph(others, order.map((i) => laneEl(st, g, i, false)));
   morph(mine, you != null ? [laneEl(st, g, you, true)] : []);
+  if (others.classList.contains("scroll") && !S.anim) others.querySelector(".lane.turn")?.scrollIntoView({ block: "nearest" }); // keep the player whose turn it is in sight
   mine.classList.toggle("none", you == null);
 }
 
@@ -257,7 +265,10 @@ function renderDock(st, g) {
       "div",
       { class: "assign", "data-key": "as" },
       h("div", { class: "assign-card" }, cardEl(pend.card, { cls: "small" }), h("span", {}, isFreeze(pend.card) ? "Freeze: they bank their points and are out" : isFlip3(pend.card) ? "Flip Three: they must take three cards" : "Second Chance: it must go to another player")),
-      h("div", { class: "targets" }, pend.targets.map((t) => h("button", { class: `btn small tg p${t % 8}`, "data-key": `tg${t}`, onclick: () => (sfx.select(), act({ type: "assign", target: t })) }, t === you ? "Myself" : nameOf(st, t)))),
+      // Up to seven targets are buttons here; at a bigger table the dock would not hold them, so the lanes themselves are the buttons.
+      pend.targets.length > 7
+        ? h("div", { class: "hint", "data-key": "pick" }, "Tap the player who gets it")
+        : h("div", { class: "targets" }, pend.targets.map((t) => h("button", { class: `btn small tg p${t % 8}`, "data-key": `tg${t}`, onclick: () => (sfx.select(), act({ type: "assign", target: t })) }, t === you ? "Myself" : nameOf(st, t)))),
     );
   } else if (g.phase === "round_over") {
     mid = h("p", { class: "hint", "data-key": "hint" }, "Scores are in. The next round is dealt in a moment.");

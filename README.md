@@ -23,7 +23,7 @@ everyone else opens one link, votes for a game, and plays.
 | Azul | 2–4 | yes | competitive |
 | Wizard | 3–6 | yes | competitive |
 | Splendor | 2–4 | yes | competitive |
-| Flip 7 | 3–8 | yes | competitive |
+| Flip 7 | 3–18 | yes | competitive |
 | The Lord of the Rings: Duel for Middle-earth | 2 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 | The Crew: Mission Deep Sea | 3–5 | yes | co-op |

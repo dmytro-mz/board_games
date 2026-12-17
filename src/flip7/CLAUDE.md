@@ -1,6 +1,6 @@
 # Flip 7 — project map
 
-Goal: Flip 7 (Eric Olsen, The Op, 2025) in the browser for 3–8 players with bots for empty seats. Rules from the owner's
+Goal: Flip 7 (Eric Olsen, The Op, 2025) in the browser for 3–18 players with bots for empty seats. Rules from the owner's
 rulebook (`25_FLIP_7_TB_RULES`, ruleset 3.1) and the publisher's *FAQ / Edge Cases* (v1.5). All art (cards, icons) is our own SVG.
 The root `CLAUDE.md` rules apply too.
 
@@ -20,7 +20,7 @@ flip7/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + bac
 - Tests: `uv run pytest tests/flip7 -n 8`
 - Bot strength: `uv run bg flip7 eval -a counter,thumb,thumb,careful -n 200`
 - See the UI: `uv run python scripts/flip7/demo.py --stage lobby|play|assign|scores|over [--players 4] [--round 3] [--seed 3] [--size 390x844] [--tracker]`
-- Click through a game in Chrome: `uv run python scripts/flip7/ui_check.py [--players 8] [--motion] [--touch --size 390x844] [--tracker] [--rounds N] [--shots]`
+- Click through a game in Chrome: `uv run python scripts/flip7/ui_check.py [--players 18] [--motion] [--touch --size 390x844] [--tracker] [--rounds N] [--shots]`
 
 ## Rules engine (rules that are easy to get wrong)
 
@@ -44,7 +44,7 @@ flip7/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + bac
   cards through a Flip Three before the dealer reached them is not dealt another (FAQ 18: they are asked Hit or Stay in the round).
 - A Freeze card and the frozen player's line stay face up until the round is over; a bust card stays in the line, shown as the duplicate.
 - The discard pile is shuffled into a new draw pile only when the draw pile runs out (mid-round too; lines stay). If no card is left anywhere the
-  round ends where it stands (`reason: "exhausted"`, practically impossible with 3–8 players).
+  round ends where it stands (`reason: "exhausted"`, covered by the 18-player test).
 - Phases: `turn` (Hit/Stay) / `assign` (who gets an Action card; resolved without asking when there is one possible target) → `round_over`
   (the room deals again after a pause, `next_round()`) or `over`. `legal_actions(seat)` is the single source of truth; `step` rejects anything
   else (also `True`/`1.0` for a seat) and leaves the state untouched. `check()` verifies that the 94 cards are each in exactly one place.
@@ -53,7 +53,7 @@ flip7/web/    room.py (sync table, bots via plan()/think) · spec.py (tile + bac
 
 ## Readings (the rulebook is silent; decided here, ask the owner before changing)
 
-- At most 8 players (the box says "3+", "a second deck above 18"); one deck here.
+- Up to 18 players, the most a single 94-card deck is meant for (the rulebook: "3+ players", a second deck above 18); one deck here. The owner confirmed this.
 - The deal and the Hit-or-Stay turns both start with the player left of the dealer; a player who was dealt an Action card they gave away counts
   as dealt (they may have no card in front and must Hit).
 - A busted player's duplicate card is shown in the line; the Second Chance saves *and* ends that Hit (the turn comes round again).
@@ -79,4 +79,7 @@ player who profits least. No randomness, a few ms per decision. Measured (`bg fl
   who gets the Action card; round scores; the odds helper), `anim.js` (the events replayed on a copy of the game, `S.anim.g`: card flights from the
   pile, bust / freeze / flip stamps; a state arriving meanwhile waits in the queue), `lobby.js`, `final.js` (score pad, ranking), `rules.js`, `sound.js`, `app.js`.
 - The table never changes size during a game (`ui_check` fails if the status bar, board or dock height moves); lines overlap instead of growing.
+- Big tables (up to 17 opponents): three rows of lanes from 11 opponents on; a lane never gets smaller than one whose cards can be read, so the
+  other players scroll inside the board when the rows do not fit (the board itself keeps its size); with more than 7 possible targets the dock only
+  says "Tap the player" and the lanes carry short "Give" buttons.
 - *Odds helper* (table setting, off by default as in the box): the cards left in the pile and your chance of a bust.
