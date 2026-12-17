@@ -293,3 +293,71 @@ def test_every_track_matches_the_box():
         assert all(0 <= i < sc.length for i in (*sc.planes, *sc.traffic, *sc.turns))
         assert sc.length - 1 not in sc.traffic and sc.length - 1 not in sc.turns
         assert sum(sc.planes.values()) <= 12
+
+
+def finish_round(g: Game) -> None:
+    """Fill the Axis and Engines with level dice so the round ends."""
+    while g.phase == "place" and not g.result:
+        seat = g.turn
+        d = g.dice[seat][0]
+        d["value"] = 3
+        free = next(sid for sid, sl in g.slots.items() if g.can_use(seat, d, sl, 3) is None)
+        g.apply(seat, {"t": "place", "die": d["id"], "slot": free})
+
+
+def test_dice_stay_on_the_board_until_both_clear_it():
+    g = Game("yul", 1)
+    assert not g.dirty
+    start_round(g, [3, 3, 3, 3], [3, 3, 3, 3])
+    finish_round(g)
+    assert g.round == 2 and g.phase == "discuss"
+    assert g.dirty and g.slots["axis_pilot"]["die"] and g.speed is not None
+    g.apply("pilot", {"t": "clear"})
+    assert g.dirty and g.view("copilot")["clearVotes"] == {"pilot": True, "copilot": False}
+    g.apply("copilot", {"t": "clear"})
+    assert not g.dirty and g.speed is None and not g.slots["axis_pilot"]["die"]
+    with pytest.raises(IllegalMove):
+        g.apply("pilot", {"t": "clear"})
+
+
+def test_both_ready_clears_the_board_and_rolls():
+    g = Game("yul", 1)
+    start_round(g, [3, 3, 3, 3], [3, 3, 3, 3])
+    finish_round(g)
+    assert g.dirty
+    g.apply("pilot", {"t": "ready"})
+    assert g.dirty
+    g.apply("copilot", {"t": "ready"})
+    assert g.phase == "place" and not g.dirty and len(g.dice["pilot"]) == 4
+    with pytest.raises(IllegalMove):
+        g.apply("pilot", {"t": "clear"})
+
+
+def test_reroll_needs_both_pilots_to_choose():
+    g = Game("yul", 1)
+    g.rerolls = 1
+    start_round(g, [1, 2, 3, 4], [4, 3, 2, 1])
+    g.apply("copilot", {"t": "reroll_open"})
+    g.apply("pilot", {"t": "reroll_pick", "dice": [g.dice["pilot"][0]["id"]]})
+    assert g.reroll and g.rerolls == 1
+    g.apply("copilot", {"t": "reroll_pick", "dice": [g.dice["copilot"][0]["id"]]})
+    assert g.reroll is None and g.rerolls == 0
+
+
+def test_traffic_die_is_rolled_when_the_game_starts_and_has_the_printed_faces():
+    g = Game("osl", 1)  # Oslo-Gardermoen: two Traffic die icons on the very first space
+    assert g.position == 0 and g.scenario.traffic[0] == 2
+    assert len(g.traffic_rolls) == 2 and sum(g.planes) == sum(g.scenario.planes.values()) + 2
+    assert any("Traffic die" in line["text"] for line in g.log)
+    seen = set()
+    for seed in range(200):
+        seen.update(Game("osl", seed).traffic_rolls)
+    assert seen == {2, 3, 4, 5}
+
+
+def test_traffic_die_is_rolled_again_every_round_while_on_its_space():
+    g = Game("osl", 1)
+    before = sum(g.planes)
+    g.end_round()  # the plane never left space 0
+    assert g.round == 2 and g.position == 0
+    assert len(g.traffic_rolls) == 2 and sum(g.planes) == before + 2
