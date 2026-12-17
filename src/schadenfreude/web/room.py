@@ -26,7 +26,6 @@ MIN_SEATS = MIN_PLAYERS
 BOT_SPEEDS = {"slow": 1.7, "normal": 1.0, "fast": 0.45}
 TURN_TIMERS = (0, 15, 30, 60, 120, 180)
 ROUND_PAUSE = 7.0  # seconds the scores of a round stay up before the next deal
-SUIT_LABEL = ("Flag", "Sword", "Helm", "Shield")
 
 # How long the browsers take to animate each event (bots wait for it before their next move). The same numbers as
 # `MS` in state.js.

@@ -23,7 +23,7 @@ export function showRules() {
       ),
       section(
         "The cards",
-        h("p", {}, "Four suits (flag, sword, helm, shield) of twelve cards: −3, −2, −1 and 1 to 9, plus two Knights worth 0 and 10 that belong to every suit. With three players the −2, −1 and 9 of each suit are left out."),
+        h("p", {}, "Four suits (dagger, potion, helm, axe) of twelve cards: −3, −2, −1 and 1 to 9, plus two Jesters worth 0 and 10 that belong to every suit. With three players the −2, −1 and 9 of each suit are left out."),
         demo([cardOf(0, -3), cardOf(1, 4), cardOf(2, 9), cardOf(3, 1), 48, 49]),
       ),
       section(
@@ -32,14 +32,14 @@ export function showRules() {
           "ul",
           {},
           h("li", {}, `Everybody gets ${hand["3"]} cards (${hand["5"]} with five players); with three or four players two cards stay aside, unseen.`),
-          h("li", {}, "The leader plays any card, then the others play one each, clockwise. You must follow the suit that was led if you can. A Knight may always be played, even if you could follow."),
-          h("li", {}, "If a Knight is led, the first card that is not a Knight sets the suit. A Knight counts as a card of the suit led."),
+          h("li", {}, "The leader plays any card, then the others play one each, clockwise. You must follow the suit that was led if you can. A Jester may always be played, even if you could follow."),
+          h("li", {}, "If a Jester is led, the first card that is not a Jester sets the suit. A Jester counts as a card of the suit led."),
           h("li", {}, "A card that does not follow the suit can never win the trick."),
         ),
       ),
       section(
         "Who wins a trick",
-        h("p", {}, h("b", {}, "The second highest card of the suit led"), " wins (Knights count as that suit). If only one player followed the suit, that card wins."),
+        h("p", {}, h("b", {}, "The second highest card of the suit led"), " wins (Jesters count as that suit). If only one player followed the suit, that card wins."),
         h("p", {}, "The winner collects the card they played and every card that did not follow suit, and leads the next trick. The other cards of the suit are discarded."),
       ),
       section(
@@ -58,7 +58,7 @@ export function showRules() {
         "Table rule (the host chooses in the lobby)",
         h("ul", {}, h("li", {}, h("b", {}, "Cards gone: "), "a helper that shows which cards have been played this round. Off, as in the box: remember them yourself.")),
       ),
-      h("p", { class: "muted" }, "Click a card to play it. Bright cards are the ones you may play; on a touch screen tap once to lift a card and again to play it. The track above the table shows every marker; the hollow ring is where it would land if the round ended now."),
+      h("p", { class: "muted" }, "Click a card to play it. Bright cards are the ones you may play; on a touch screen tap once to lift a card and again to play it. The board (the tower, or the strip above the table on a narrow screen) shows every marker; the dashed ring is where it would land if the round ended now."),
     ),
   );
   close = openDialog(box);

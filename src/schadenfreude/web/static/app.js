@@ -34,11 +34,12 @@ function brandSvg() {
   return s(
     "svg",
     { viewBox: "0 0 100 100" },
-    s("rect", { width: 100, height: 100, rx: 22, fill: "#1c1712" }),
-    s("circle", { cx: 50, cy: 50, r: 36, fill: "#e6b84a", stroke: "#fff1c4", "stroke-width": 2 }),
-    s("path", { d: "M28 38 L46 45 M72 38 L54 45", stroke: "#1c1712", "stroke-width": 6, "stroke-linecap": "round", fill: "none" }),
-    s("path", { d: "M24 57 Q50 90 76 57 Q50 66 24 57Z", fill: "#1c1712", stroke: "#1c1712", "stroke-width": 4, "stroke-linejoin": "round" }),
-    s("path", { d: "M34 62 L38 68 M46 65 L48 72 M54 65 L52 72 M66 62 L62 68", stroke: "#fff1c4", "stroke-width": 3, "stroke-linecap": "round", fill: "none" }),
+    s("rect", { width: 100, height: 100, rx: 22, fill: "#0b0607" }),
+    s("rect", { x: 5, y: 5, width: 90, height: 90, rx: 18, fill: "none", stroke: "#f08a24", "stroke-width": 3 }),
+    s("path", { d: "M50 16C72 16 84 34 82 58C80 80 68 90 50 90C32 90 20 80 18 58C16 34 28 16 50 16Z", fill: "#d0281f", stroke: "#ff7a3a", "stroke-width": 2.5 }),
+    s("path", { d: "M24 38L46 48M76 38L54 48", stroke: "#0b0607", "stroke-width": 6, "stroke-linecap": "round", fill: "none" }),
+    s("path", { d: "M26 58Q50 100 74 58Q50 70 26 58Z", fill: "#150507", stroke: "#150507", "stroke-width": 3, "stroke-linejoin": "round" }),
+    s("path", { d: "M34 63L37 71M44 67L46 77M56 67L54 77M66 63L63 71", stroke: "#ffe27a", "stroke-width": 3.4, "stroke-linecap": "round", fill: "none" }),
   );
 }
 const brandMark = (cls = "") => h("span", { class: `brand-mark ${cls}` }, brandSvg());

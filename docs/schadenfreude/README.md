@@ -6,12 +6,12 @@ opponents go over first.
 
 ![A game in progress](screenshot.png)
 
-- **The whole rulebook**: 50 cards (four suits of −3, −2, −1 and 1–9, plus the two Knights 0 and 10; 38 cards for three players),
-  follow suit with a Knight always playable, the second highest card of the suit wins and takes the cards that did not follow,
+- **The whole rulebook**: 50 cards (four suits of −3, −2, −1 and 1–9 as daggers, potions, helms and axes, plus the two Jesters 0 and 10; 38 cards for three players),
+  follow suit with a Jester always playable, the second highest card of the suit wins and takes the cards that did not follow,
   equal values in a score pile cancel, markers never go below 0, over 40 you are out. Rules and the few readings where the rulebooks
   are silent: [src/schadenfreude/CLAUDE.md](../../src/schadenfreude/CLAUDE.md).
-- **A score track above the table** shows every marker from 0 to 40 (and the zone where a player is out); during a round a dashed ring
-  shows where each marker would land if the round ended now. Score piles lie face up on every player's plate, as in the box.
+- **The castle tower** of the box (forty numbered squares, a piece for every player: knight, viking, witch, queen, archer) shows every marker;
+  during a round a dashed ring shows where it would land if the round ended now. A narrow screen gets a strip instead. Score piles lie face up on every player's plate, as in the box.
 - **One strong bot**: the Schemer deals the cards it cannot see again and again (never a suit a player has shown it lacks), plays
   the round out for each card it may play and reads each seat's chance to win from the markers that result. It knows who has no room
   left below 40 and who still wants points.

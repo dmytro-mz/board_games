@@ -355,7 +355,7 @@ def test_the_client_event_times_match_the_servers():
 def test_config_and_pages():
     with GameClient("schadenfreude") as client:
         cfg = client.get("/api/config").json()
-        assert cfg["suits"] == ["Flag", "Sword", "Helm", "Shield"] and cfg["target"] == 40
+        assert cfg["suits"] == ["Dagger", "Potion", "Helm", "Axe"] and cfg["target"] == 40
         assert cfg["hand"] == {"3": 12, "4": 12, "5": 10} and cfg["deck"] == {"3": 38, "4": 50, "5": 50}
         assert [b["key"] for b in cfg["bots"]] == list(REGISTRY)
         code = client.post("/api/rooms").json()["room"]

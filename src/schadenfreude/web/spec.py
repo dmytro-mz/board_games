@@ -34,5 +34,5 @@ GAME = GameSpec(
     static=Path(__file__).parent / "static",
     backend=Backend,
     error=RoomError,
-    accent="#c0883a",
+    accent="#f08a24",
 )

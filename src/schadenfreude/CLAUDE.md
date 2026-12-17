@@ -2,9 +2,10 @@
 
 Goal: Schadenfreude (studio Turbine; the owner's rulebook `Schadenfreude_Rulebook_English.pdf`, the official rules sheet
 `Schadenfreude_Official_English_Rules.pdf` and the condensed rules `Schadenfreude_Condensed_Rules.pdf`) in the browser for 3–5
-players with a strong bot for the empty seats. 50 cards (four suits of −3, −2, −1, 1–9 and two Knights 0 and 10), tricks that
+players with a strong bot for the empty seats. 50 cards (four suits of −3, −2, −1, 1–9 and two Jesters 0 and 10), tricks that
 are won by the *second* highest card, a score pile whose equal values cancel, a marker that wants to end near 40 without
-passing it. All art (cards, suit emblems, knight, card back, score track) is our own SVG; the published artwork is never copied.
+passing it. All art (cards with their characters, suit emblems, the Jester, the card back, the players' pieces, the tower board) is our own SVG, drawn
+in the mood of the box (dark, saturated, sinister; the published artwork is never copied).
 The root `CLAUDE.md` rules apply too.
 
 ## Layout and dependency direction (never import "upwards")
@@ -29,15 +30,15 @@ schadenfreude/web/    room.py (sync table, bots via plan()/think) · spec.py (ti
 
 ## Rules engine (rules that are easy to get wrong)
 
-- Cards are ints: 0–47 number cards (`suit * 12 + index`, index 0..11 = ranks −3, −2, −1, 1…9; suits flag, sword, helm, shield), 48 and 49 the
-  Knights (Wild 0 and Wild 10). Three players use 38 cards: −2, −1 and 9 of every suit are taken out. Hand 12 cards (10 with five players);
+- Cards are ints: 0–47 number cards (`suit * 12 + index`, index 0..11 = ranks −3, −2, −1, 1…9; suits dagger (blue), potion (yellow), helm (green), axe (red)), 48 and 49 the
+  Jesters (Wild 0 and Wild 10). Three players use 38 cards: −2, −1 and 9 of every suit are taken out. Hand 12 cards (10 with five players);
   with three or four players two cards stay aside, hidden (the engine keeps them, nobody sees them).
-- Following (`cards.legal_cards`): the suit led is that of the first card that is not a Knight; you must follow it if you hold it; a Knight
+- Following (`cards.legal_cards`): the suit led is that of the first card that is not a Jester; you must follow it if you hold it; a Jester
   may always be played (even with the suit in hand) and counts as a card of the suit led. With none of the suit anything goes, including
-  not playing a Knight. While only Knights (or nothing) are on the table there is no suit and anything goes.
-- Who wins (`cards.trick_winner`): the *second highest* card among those that follow the suit (Knights included, by their value 0 or 10);
+  not playing a Jester. While only Jesters (or nothing) are on the table there is no suit and anything goes.
+- Who wins (`cards.trick_winner`): the *second highest* card among those that follow the suit (Jesters included, by their value 0 or 10);
   a lone follower wins. Cards that did not follow cannot win.
-- Taking: the winner takes the card they played and every card that did not follow suit (a Knight played by someone else counts as a card
+- Taking: the winner takes the card they played and every card that did not follow suit (a Jester played by someone else counts as a card
   of the suit and is discarded). The other cards of the suit are discarded. The winner leads. A card whose *value* (any suit) equals one
   already in the winner's pile cancels it: both are discarded. Cards are taken one at a time, so with three of a value one stays.
 - Round end: every marker moves up by the value of its pile (never below 0). If nobody is over 40 the cards are shuffled and dealt again; the
@@ -79,17 +80,19 @@ does not model: how the others' choices change with *its* play (the policy and t
   After each event the next bot waits for the browsers' animation time (`EVENT_SECONDS` = `MS` in `state.js`; a test compares them).
 - A snapshot is the public state plus `me` (own hand, legal cards, `my_turn`). `piles`, `discard` and `played` are public; `played` is only shown
   when the table's *Cards gone* helper is on.
-- Client (vanilla ES modules): `state.js`, `cards.js` (the SVG cards, suit emblems, Knight figure, card back with its grin, pile chips, one shared
-  `<defs>`), `table.js` (score track, felt, seats on an ellipse with the viewer at the bottom, trick slots in front of each seat, aside and discard
+- Client (vanilla ES modules): `state.js`, `cards.js` (the SVG cards: a hand-inked frame, one painted-looking character per suit and the Jester, suit emblems, the laughing card back,
+  pile chips, the players' pieces `meeple()`, one shared `<defs>`), `table.js` (score board, felt, seats on an ellipse with the viewer at the bottom, trick slots in front of each seat, aside and discard
   piles, round panel, dock with the hint, the hand), `anim.js` (the events replayed: deal, card flights, trick highlight and sweep to the winner's pile
   / the discard pile, pair pop, score bubbles), `lobby.js`, `final.js` (score pad, final ranking), `rules.js`, `sound.js` (synthesised), `app.js`.
 - States queue behind the animation of the previous one (`S.busyUntil`); the state itself is drawn in its final form at once, except that while a
   won trick is still on the felt `S.stage.hold` keeps the piles, markers and discard count of the state before it (released when the sweep ends).
   The round panel waits for the sweep (`S.ui.panelAt`).
-- The score track (`#track`) shows each marker with a lane per overlapping marker and, during the play, a dashed ring where the marker would land
-  if the round ended now (`score + pile`, never below 0). Hand: Knights, then the suits (high to low). Legal cards are bright, the others dimmed; a
+- The score board comes in two shapes of the same data: on a wide screen (`min-width: 900px and min-height: 580px`) the tower (`#tower`: 40
+  numbered squares winding up from 1 to 40 as on the box, a start zone, a pit for 41+, a piece for every player and a list of the markers),
+  on a narrow one the strip (`#track`). Both show, during the play, a dashed ring where the marker would land if the round ended now (`score + pile`,
+  never below 0); only the visible one is rendered. Players are the pieces knight, viking, witch, queen, archer (seat order). Hand: Jesters, then the suits (high to low). Legal cards are bright, the others dimmed; a
   click plays, on a touch screen the first tap lifts a card and the second plays it.
-- **The table never changes size during a game** (`ui_check` fails if the status bar, track, felt, dock or hand height moves): fixed-height status
-  bar (chips never wrap), track and pile rows; the dock holds an invisible copy of its largest content; the hand box has the height of the biggest
+- **The table never changes size during a game** (`ui_check` fails if the status bar, board, felt, dock or hand height moves): fixed-height status
+  bar (chips never wrap), strip and pile rows; the dock holds an invisible copy of its largest content; the hand box has the height of the biggest
   hand. A new thing in these bars must fit the fixed room, never grow it.
 - Nothing animates while the table waits: the turn ring pulses `opacity` on a pseudo-element only.

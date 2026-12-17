@@ -89,7 +89,7 @@ def test_voids_are_read_from_the_cards_that_did_not_follow():
     game.step(0, {"type": "play", "card": f})
     game.step(1, {"type": "play", "card": s})
     view = game.view(2)
-    assert sim.voids(view)[1] == {0}  # seat 1 played a sword on a flag: no flags
+    assert sim.voids(view)[1] == {0}  # seat 1 played a potion on a dagger: no daggers
 
 
 def test_the_value_of_a_position_between_rounds():

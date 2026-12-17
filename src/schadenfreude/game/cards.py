@@ -1,13 +1,13 @@
-"""The cards of Schadenfreude: four suits of twelve (−3, −2, −1, 1…9) and two Wild cards (0 and 10).
+"""The cards of Schadenfreude: four suits of twelve (−3, −2, −1, 1…9) and two Wild cards, the Jesters (0 and 10).
 
-A card is an int 0..49: suit * 12 + index (suits flag, sword, helm, shield; index 0..11 is the rank −3, −2, −1, 1…9),
+A card is an int 0..49: suit * 12 + index (suits dagger, potion, helm, axe; index 0..11 is the rank −3, −2, −1, 1…9),
 48 is the Wild 0 and 49 the Wild 10. Everything the rules need to know about a card is looked up in the tables below.
 Three players use 38 cards: the ranks −2, −1 and 9 are taken out of every suit.
 """
 
 from __future__ import annotations
 
-SUITS = ("flag", "sword", "helm", "shield")
+SUITS = ("dagger", "potion", "helm", "axe")
 SUIT_RANKS = (-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 N_CARDS = 50
 WILDS = (48, 49)

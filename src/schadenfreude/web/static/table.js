@@ -2,7 +2,7 @@
 // your hand.
 
 import { h, morph, toast } from "/static/shared/dom.js";
-import { backEl, cardEl, cardName, chipEl, handOrder, isWild, num, rankOf, suitIcon, suitOf } from "./cards.js";
+import { backEl, cardEl, cardName, chipEl, handOrder, isWild, meeple, num, rankOf, suitIcon, suitOf } from "./cards.js";
 import { sfx } from "./sound.js";
 import { $, act, botInfo, hooks, myTurn, plural, S, send, signed, suitName } from "./state.js";
 
@@ -12,8 +12,9 @@ const TARGET = () => S.config.target || 40;
 const TRACK_MAX = 52; // the track runs a little past 40: the zone where a player is out
 
 export function avatar(seat, online, bot, idx = seat?.seat ?? 0) {
-  const label = bot ? "🤖" : (seat.name || "?").trim().charAt(0).toUpperCase();
-  return h("span", { class: `avatar p${idx % 6} ${bot ? "" : online ? "online" : "offline"}` }, label);
+  const el = h("span", { class: `avatar p${idx % 6} ${bot ? "bot" : online ? "online" : "offline"}`, title: seat?.name || "" });
+  el.append(meeple(idx));
+  return el;
 }
 
 export const nameOf = (st, i) => st.seats[i]?.name || "?";
@@ -35,7 +36,8 @@ function polar(st, i, rx, ry) {
 export function renderTable(st) {
   layout();
   renderStatus(st);
-  renderTrack(st);
+  renderStrip(st);
+  renderTower(st);
   renderSeats(st);
   renderCentre();
   renderDock(st);
@@ -49,7 +51,7 @@ export function layout() {
   const t = $("#table");
   const felt = $("#felt");
   if (!t || !felt) return false;
-  const W = t.clientWidth;
+  const W = $("#handbox")?.clientWidth || t.clientWidth;
   const H = t.clientHeight;
   const narrow = W < 700;
   const cw = Math.round(Math.max(48, Math.min(0.13 * H, narrow ? W / 5.4 : W / 9, 96)));
@@ -86,9 +88,9 @@ function roundChip(g) {
 }
 
 function ledChip(g) {
-  if (g.phase === "play" && g.led >= 0) return h("span", { class: `st-led s${g.led}`, title: `${suitName(g.led)} was led: follow it if you can (a Knight always follows)` }, suitIcon(g.led), suitName(g.led), h("span", { class: "lg" }, " led"));
+  if (g.phase === "play" && g.led >= 0) return h("span", { class: `st-led s${g.led}`, title: `${suitName(g.led)} was led: follow it if you can (a Jester always follows)` }, suitIcon(g.led), suitName(g.led), h("span", { class: "lg" }, " led"));
   const wild = g.phase === "play" && g.trick.length && g.led < 0;
-  return h("span", { class: "st-led none", title: wild ? "A Knight was led: the first card that is not a Knight sets the suit" : "The suit led shows here during the play" }, wild ? "Knight led" : "Led —");
+  return h("span", { class: "st-led none", title: wild ? "A Jester was led: the first card that is not a Jester sets the suit" : "The suit led shows here during the play" }, wild ? "Jester led" : "Led —");
 }
 
 export function statusText(st) {
@@ -132,8 +134,9 @@ export function tickTimer() {
 // hollow ring shows where the marker would land if the round ended now (the pile each player holds is public).
 const pct = (v) => (Math.max(0, Math.min(TRACK_MAX, v)) / TRACK_MAX) * 100;
 
-function renderTrack(st) {
+function renderStrip(st) {
   const box = $("#track");
+  if (!box?.offsetParent) return; // the tower shows the board on a wide screen
   const g = st.game;
   if (!box || !g) return;
   const t = TARGET();
@@ -143,7 +146,7 @@ function renderTrack(st) {
   const marks = st.seats.map((_, i) => ({ i, at: now[i], to: Math.max(0, now[i] + sumOf(pl[i])) }));
   // lanes: markers that would overlap sit on different rows; when all rows are taken a marker is nudged to the right
   const railW = Math.max(100, box.clientWidth - 44);
-  const MK = 21;
+  const MK = 20;
   const lanes = [-99, -99];
   const laneOf = {};
   const dxOf = {};
@@ -168,7 +171,7 @@ function renderTrack(st) {
       const lane = laneOf[m.i];
       const diff = live && m.to !== m.at;
       const out = [
-        h("span", { class: `mk p${m.i % 6}${m.at > t ? " out" : ""}${st.you.seat === m.i ? " me" : ""}`, "data-key": `mk${m.i}`, title: `${seat.name}: ${m.at}`, style: { "--p": pct(m.at) / 100, "--lane": lane, "--dx": `${dxOf[m.i].toFixed(1)}px` } }, seat.bot ? "🤖" : (seat.name || "?").trim().charAt(0).toUpperCase()),
+        h("span", { class: `mk p${m.i % 6}${m.at > t ? " out" : ""}${st.you.seat === m.i ? " me" : ""}`, "data-key": `mk${m.i}`, title: `${seat.name}: ${m.at}`, style: { "--p": pct(m.at) / 100, "--lane": lane, "--dx": `${dxOf[m.i].toFixed(1)}px` } }, meeple(m.i)),
       ];
       if (diff) {
         const a = Math.min(pct(m.at), pct(m.to));
@@ -180,6 +183,71 @@ function renderTrack(st) {
     }),
   ];
   morph(box, nodes);
+}
+
+// ------------------------------------------------------------------ the tower
+// The board of the box, on a wide screen: a castle wall of forty numbered squares winding up from 1 (bottom right) to 40
+// (top right), a start zone below the first square and a pit for everybody over 40. Every player's piece stands on their
+// marker's square; a dashed ring shows where it would land if the round ended now.
+function cellOf(n) {
+  const r = Math.floor((n - 1) / 5);
+  const k = (n - 1) % 5;
+  return { col: r % 2 === 0 ? 4 - k : k, row: 7 - r };
+}
+const ROWS = 9.4; // eight rows of squares and a taller row for the start zone and the pit
+function slotOf(score) {
+  if (score >= 1 && score <= 40) {
+    const { col, row } = cellOf(score);
+    return { x: ((col + 0.5) / 5) * 100, y: ((row + 0.5) / ROWS) * 100, zone: score };
+  }
+  const y = ((8 + 0.7) / ROWS) * 100;
+  return score > 40 ? { x: 80, y, zone: "out" } : { x: 30, y, zone: "start" };
+}
+
+function renderTower(st) {
+  const box = $("#tower");
+  const g = st.game;
+  if (!box || !g || !box.offsetParent) return;
+  const t = TARGET();
+  const now = scores(g);
+  const pl = piles(g);
+  const live = g.phase === "play" || (g.phase === "round_over" && !!S.stage.hold);
+  const cells = [];
+  for (let n = 1; n <= 40; n++) {
+    const { col, row } = cellOf(n);
+    cells.push(h("div", { class: `tw-cell${n % 5 === 0 ? " five" : ""}${n === t ? " goal" : ""}`, "data-key": `c${n}`, style: { "--c": col, "--r": row } }, n));
+  }
+  const spots = new Map();
+  const stand = st.seats.map((_, i) => {
+    const at = now[i];
+    const to = Math.max(0, at + sumOf(pl[i]));
+    const slot = slotOf(at);
+    const list = spots.get(slot.zone) || [];
+    list.push(i);
+    spots.set(slot.zone, list);
+    return { i, at, to, slot };
+  });
+  const pieces = stand.flatMap((m) => {
+    const list = spots.get(m.slot.zone);
+    const wide = m.slot.zone === "start" || m.slot.zone === "out";
+    const dx = (list.indexOf(m.i) - (list.length - 1) / 2) * (wide ? 26 : list.length > 3 ? 11 : 15);
+    const seat = st.seats[m.i];
+    const out = [h("span", { class: `tw-pc p${m.i % 6}${m.at > t ? " out" : ""}${st.you.seat === m.i ? " me" : ""}`, "data-key": `pc${m.i}`, title: `${seat.name}: ${m.at}`, style: { left: `${m.slot.x}%`, top: `${m.slot.y}%`, "--dx": `${dx.toFixed(1)}px`, "--z": list.indexOf(m.i) } }, meeple(m.i))];
+    if (live && m.to !== m.at) {
+      const to = slotOf(m.to);
+      out.push(h("span", { class: `tw-gh p${m.i % 6}${m.to > t ? " out" : ""}`, "data-key": `gh${m.i}`, title: `${seat.name} would be at ${m.to}`, style: { left: `${to.x}%`, top: `${to.y}%`, "--dx": `${(m.i - (st.seats.length - 1) / 2) * 5}px` } }));
+    }
+    return out;
+  });
+  const legend = stand.map((m) => {
+    const seat = st.seats[m.i];
+    const diff = live && m.to !== m.at;
+    return h("div", { class: `tw-row p${m.i % 6}${m.at > t ? " out" : ""}`, "data-key": `row${m.i}` }, avatar(seat, seat.connected, !!seat.bot, m.i), h("span", { class: "nm" }, seat.name), h("b", { class: "num" }, m.at, diff ? h("small", {}, ` → ${m.to}`) : null));
+  });
+  morph(box, [
+    h("div", { class: "tw-wall", "data-key": "wall" }, h("div", { class: "tw-board", "data-key": "board" }, cells, h("div", { class: "tw-zone start", "data-key": "start" }, "start"), h("div", { class: "tw-zone out", "data-key": "pit" }, `${t + 1}+`), pieces)),
+    h("div", { class: "tw-legend", "data-key": "legend" }, legend),
+  ]);
 }
 
 // ------------------------------------------------------------------ the players
@@ -315,10 +383,10 @@ function followHint(g) {
   if (!me?.my_turn) return "";
   if (!g.trick.length) return "You lead: play any card.";
   const led = g.led;
-  if (led < 0) return "A Knight was led: play any card; the first card that is not a Knight sets the suit.";
+  if (led < 0) return "A Jester was led: play any card; the first card that is not a Jester sets the suit.";
   const must = me.legal.length < me.hand.length;
   const name = suitName(led);
-  return must ? `Follow ${name} if you can. A Knight always goes.` : `You have no ${name}: play any card (it goes to whoever wins the trick).`;
+  return must ? `Follow ${name} if you can. A Jester always goes.` : `You have no ${name}: play any card (it goes to whoever wins the trick).`;
 }
 
 // The dock never changes height: an invisible copy of the largest thing it can hold (the end-of-game buttons and the
@@ -465,6 +533,7 @@ export function ensureTableLayout(main) {
       { class: "table", id: "table" },
       h("div", { class: "status", id: "status" }),
       h("div", { class: "track", id: "track" }),
+      h("aside", { class: "tower", id: "tower", "aria-label": "Score board" }),
       h("section", { class: "felt", id: "felt" }, h("div", { class: "felt-bg" }), h("div", { id: "deck", class: "deck" }), h("div", { id: "discard", class: "discard" }), h("div", { id: "slots" }), h("div", { id: "seats" }), h("div", { id: "roundpanel" }), h("div", { id: "tracker" })),
       h("div", { class: "dock", id: "dock" }),
       h("div", { class: "handbox", id: "handbox" }, h("div", { class: "hand", id: "hand" })),

@@ -10,7 +10,7 @@ import pytest
 from schadenfreude.game import cards as cd
 from schadenfreude.game.engine import Game, IllegalMove
 
-F, S, H, D = 0, 1, 2, 3  # flag, sword, helm, shield
+F, S, H, D = 0, 1, 2, 3  # dagger, potion, helm, axe
 K0, K10 = 48, 49
 
 
@@ -85,9 +85,9 @@ def test_two_cards_of_the_suit_the_lower_wins():
 
 
 def test_a_wild_counts_as_the_suit_led():
-    # flag 4, Knight 10 and flag 6 -> 10 highest, 6 second: seat 2 wins
+    # dagger 4, Jester 10 and dagger 6 -> 10 highest, 6 second: seat 2 wins
     assert cd.trick_winner([(0, c(F, 4)), (1, K10), (2, c(F, 6))]) == 2
-    # a Knight 0 is the lowest of the suit: flag 4 and flag 6 -> 6, 4, 0: seat 0 (4) wins
+    # a Jester 0 is the lowest of the suit: dagger 4 and dagger 6 -> 6, 4, 0: seat 0 (4) wins
     assert cd.trick_winner([(0, c(F, 4)), (1, K0), (2, c(F, 6))]) == 0
 
 
@@ -134,7 +134,7 @@ def test_the_winner_leads_the_next_trick():
 
 def test_the_same_value_twice_cancels():
     g = rigged(3, [[c(F, 5), c(F, 2)], [c(F, 8), c(F, 4)], [c(S, 5), c(S, 1)]], piles={1: [c(H, 5)]})
-    # flag 5, flag 8, sword 5: the 8 is highest, the 5 second: seat 0 wins and takes the flag 5 and the sword 5, a pair
+    # dagger 5, dagger 8, potion 5: the 8 is highest, the 5 second: seat 0 takes the dagger 5 and the potion 5, a pair
     ev = play(g, (0, c(F, 5)), (1, c(F, 8)), (2, c(S, 5)))
     trick = next(e for e in ev if e["kind"] == "trick")
     assert trick["winner"] == 0 and trick["kept"] == [] and trick["pairs"] == [[c(S, 5), c(F, 5)]]
@@ -145,7 +145,7 @@ def test_the_same_value_twice_cancels():
 
 def test_a_card_cancels_one_that_is_already_in_the_pile():
     g = rigged(3, [[c(F, 5), c(F, 2)], [c(F, 8), c(F, 4)], [c(S, 7), c(S, 1)]], piles={0: [c(H, 7), c(D, 2)]})
-    ev = play(g, (0, c(F, 5)), (1, c(F, 8)), (2, c(S, 7)))  # seat 0 wins: takes flag 5 and sword 7; the 7s cancel
+    ev = play(g, (0, c(F, 5)), (1, c(F, 8)), (2, c(S, 7)))  # seat 0 wins: takes dagger 5 and potion 7; the 7s cancel
     trick = next(e for e in ev if e["kind"] == "trick")
     assert trick["pairs"] == [[c(S, 7), c(H, 7)]] and trick["kept"] == [c(F, 5)]
     assert sorted(g.piles[0]) == sorted([c(D, 2), c(F, 5)])
@@ -265,7 +265,7 @@ def test_a_player_must_follow_suit_and_nothing_changes_on_an_error():
     g = rigged(3, [[c(F, 3)], [c(F, 1), c(S, 2)], [c(H, 4)]])
     play(g, (0, c(F, 3)))
     before = json.dumps(g.snapshot(1))
-    with pytest.raises(IllegalMove, match="follow flag"):
+    with pytest.raises(IllegalMove, match="follow dagger"):
         g.step(1, {"type": "play", "card": c(S, 2)})
     assert json.dumps(g.snapshot(1)) == before
 

@@ -53,11 +53,12 @@ LAYOUT = """
     }
   }
   // The table never changes size during a game: the status bar, the felt, the dock and the hand keep their height.
-  const parts = ["#status", "#track", "#felt", "#dock", "#handbox"].map((q) => document.querySelector(q));
+  const board = document.querySelector("#tower")?.offsetParent ? "#tower" : "#track"; // the tower on a wide screen, the strip on a narrow one
+  const parts = ["#status", board, "#felt", "#dock", "#handbox"].map((q) => document.querySelector(q));
   if (parts.every((el) => el && el.clientHeight > 0) && document.querySelector("#status .st-chips")) {
     const now = parts.map((el) => Math.round(el.getBoundingClientRect().height));
     window.__sizes = window.__sizes || now;
-    if (now.some((v, i) => Math.abs(v - window.__sizes[i]) > 1)) out.push(`the table changed size: ${window.__sizes} -> ${now} (status, track, felt, dock, hand)`);
+    if (now.some((v, i) => Math.abs(v - window.__sizes[i]) > 1)) out.push(`the table changed size: ${window.__sizes} -> ${now} (status, board, felt, dock, hand)`);
   }
   const hand = document.querySelector("#handbox");
   if (hand) {
@@ -68,11 +69,19 @@ LAYOUT = """
     }
   }
   const track = document.querySelector("#track");
-  if (track) {
+  if (track?.offsetParent) {
     const t = track.getBoundingClientRect();
     for (const m of track.querySelectorAll(".mk")) {
       const b = m.getBoundingClientRect();
       if (b.left < t.left - 2 || b.right > t.right + 2 || b.top < t.top - 2 || b.bottom > t.bottom + 2) { out.push("a marker is outside the score track"); break; }
+    }
+  }
+  const tower = document.querySelector("#tower");
+  if (tower?.offsetParent) {
+    const t = document.querySelector(".tw-board").getBoundingClientRect();
+    for (const m of tower.querySelectorAll(".tw-pc")) {
+      const b = m.getBoundingClientRect();
+      if (b.left < t.left - 6 || b.right > t.right + 6 || b.top < t.top - 40 || b.bottom > t.bottom + 6) { out.push("a piece is outside the tower"); break; }
     }
   }
   const side = document.querySelector("#side");
