@@ -24,6 +24,7 @@ GAME_TOOLS = {
     "harmonies": "Harmonies: bot matches",
     "blokus": "Blokus: bot matches",
     "wizard": "Wizard: bot matches",
+    "flip7": "Flip 7: bot matches",
     "karak": "Karak: bot matches and AI training",
     "lotrduel": "Duel for Middle-earth: bot matches",
     "lostcities": "Lost Cities: bot matches",
