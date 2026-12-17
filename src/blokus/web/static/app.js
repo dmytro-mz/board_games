@@ -1,6 +1,6 @@
 import { frameLoop, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, s, toast } from "/static/shared/dom.js";
-import { banner, confirmPlace, deselect, flip, passText, resetZoom, rotate, zoomBy } from "./board.js";
+import { banner, confirmPlace, deselect, drawRemote, flip, passText, resetZoom, rotate, zoomBy } from "./board.js";
 import { renderOverlay, showReaction } from "./final.js";
 import { renderLobby } from "./lobby.js";
 import { showRules } from "./rules.js";
@@ -90,6 +90,14 @@ function onMessage(msg) {
     case "state":
       applyState(msg);
       break;
+    case "aim": {
+      // The player on turn moves a piece over the board. Dropped when it belongs to a move we have not reached yet.
+      const g = S.state?.game;
+      if (!g || g.phase !== "playing" || msg.moves !== g.moves || msg.seat === S.state.you.seat) break;
+      S.remoteAim = msg.cells ? { color: msg.color, cells: msg.cells } : null;
+      drawRemote();
+      break;
+    }
     case "log":
       S.log.push(msg.entry);
       appendFeed(msg.entry);
@@ -151,6 +159,7 @@ function process(next, skip = false) {
   const events = next.event?.events || [];
   const live = !!prev && !skip && !document.hidden && next.game && prev.game && next.event?.kind === "move" && prev.seq < next.seq;
   S.state = next;
+  S.remoteAim = next.game?.aim || null;
   S.ui.pending = false;
   if (!prev) renderFeed();
   const g = next.game;

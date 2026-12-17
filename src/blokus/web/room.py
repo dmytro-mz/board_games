@@ -130,6 +130,7 @@ class Room(Table):
         self.busy_until = 0.0  # browsers are animating until then
         self._autopilot = Tactician(self.rng.randrange(2**31))
         self._timed_out: set[tuple[int, int]] = set()  # (game_no, moves): the autopilot plays this move
+        self._aim: dict[str, Any] | None = None  # the piece held over the board by the player on turn (cosmetic)
 
     # ------------------------------------------------------------------ members
     def _new_seat(self, member: Member) -> Seat:
@@ -196,6 +197,8 @@ class Room(Table):
                 self._to_lobby()
             case "action":
                 self._human_action(member, msg.get("action"))
+            case "aim":
+                self._set_aim(member, msg)
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
             case _:
@@ -257,6 +260,68 @@ class Room(Table):
         self._say(f"The autopilot plays for {target.name}" if on else f"{target.name} plays again")
         self._emit({"kind": "presence"})
 
+    # ------------------------------------------------------------------ the piece in hand
+    def _set_aim(self, member: Member, msg: dict[str, Any]) -> None:
+        """The player on turn is holding a piece over the board: show it to everybody else, as a friend across a real
+        table would see it. Purely cosmetic and never an error: a late or malformed message is dropped silently
+        (a move may have landed while it was on its way). It never reaches the game."""
+        game = self.game
+        seat = self.seat_of(member.id)
+        if seat is None or game is None or self.status != "playing" or game.phase != "playing":
+            return
+        if game.controller() != seat or self._is_auto(seat):
+            return
+        if "cells" not in msg:
+            return
+        raw = msg["cells"]
+        color = msg.get("color")
+        if raw is None:
+            cells = None
+        else:
+            cells = self._clean_cells(game, raw)
+            if cells is None:
+                return
+        if game.puzzle:
+            if not isinstance(color, int) or isinstance(color, bool) or not 0 <= color < 4 or not game.remaining[color]:
+                return
+        else:
+            color = game.current
+        self._aim = (
+            None
+            if cells is None
+            else {"game_no": self.game_no, "moves": game.moves, "seat": seat, "color": color, "cells": cells}
+        )
+        out = {"type": "aim", "seat": seat, "color": color, "moves": game.moves, "cells": cells}
+        for listener in list(self.listeners):
+            if listener.member_id != member.id:
+                listener.send(out)
+
+    @staticmethod
+    def _clean_cells(game: Game, raw: object) -> list[list[int]] | None:
+        """Up to five [x, y] squares, near the board (a held piece may hang over its edge)."""
+        if not isinstance(raw, list) or not 1 <= len(raw) <= max(SIZES):
+            return None
+        out = []
+        for c in raw:
+            if not isinstance(c, list | tuple) or len(c) != 2:
+                return None
+            x, y = c
+            if any(not isinstance(n, int) or isinstance(n, bool) for n in (x, y)):
+                return None
+            if not -6 <= x < game.v.w + 6 or not -6 <= y < game.v.h + 6:
+                return None
+            out.append([x, y])
+        return out
+
+    def _current_aim(self, you: int | None) -> dict[str, Any] | None:
+        """The piece held now, for a late arrival or a reconnect; never the viewer's own."""
+        aim, game = self._aim, self.game
+        if aim is None or game is None or game.phase != "playing" or aim["seat"] == you:
+            return None
+        if (aim["game_no"], aim["moves"]) != (self.game_no, game.moves) or self._is_auto(aim["seat"]):
+            return None
+        return {"color": aim["color"], "cells": aim["cells"]}
+
     # ------------------------------------------------------------------ game flow
     def start(self) -> None:
         if self.status == "playing":
@@ -276,6 +341,7 @@ class Room(Table):
         self.game_no += 1
         self.status = "playing"
         self._timed_out = set()
+        self._aim = None
         self.busy_until = time.monotonic() + 0.9 * self.delay_scale  # the browsers lay the board first
         log.info("table %s: game %d started (%s): %s", self.id, self.game_no, variant.key, self._lineup())
         self._say(f"🧩 Game {self.game_no}: {variant.title}. {self._lineup()}")
@@ -288,6 +354,7 @@ class Room(Table):
             return
         self.status = "lobby"
         self.game = None
+        self._aim = None
         for seat in self.seats:
             seat.agent = None
             seat.autoplay = False
@@ -328,6 +395,7 @@ class Room(Table):
             events = game.step(seat, action)
         except IllegalMove as e:
             raise RoomError(str(e)) from None
+        self._aim = None
         for ev in events:
             self._narrate(ev)
         if game.phase == "over":
@@ -515,6 +583,7 @@ class Room(Table):
             return None
         state = game.snapshot()
         state["me"] = self._me(game, you)
+        state["aim"] = self._current_aim(you)
         if self._deadline is not None and game.phase == "playing":
             state["time_left"] = round(max(0.0, self._deadline[1] - time.monotonic()), 2)
             state["time_total"] = self.settings.turn_timer

@@ -169,6 +169,93 @@ def test_other_players_get_no_move_options():
     assert snap["game"]["me"] is None and snap["you"]["seat"] is None
 
 
+# ------------------------------------------------------------------ the piece in hand
+def _aims(inbox: Inbox) -> list[dict[str, Any]]:
+    return [m for m in inbox.messages if m["type"] == "aim"]
+
+
+def test_the_piece_in_hand_is_shown_to_everybody_but_its_owner():
+    room, (a, b) = _room(humans=2, bots=0)
+    room.handle(a.member_id, {"type": "start"})
+    watcher = Inbox(room.join(TOKENS[2], "Watcher").id)  # joins mid-game: a spectator
+    room.connect(watcher)
+    cells = [[3, 4], [4, 4], [4, 5]]
+    room.handle(a.member_id, {"type": "aim", "cells": cells})
+    expect = {"type": "aim", "seat": 0, "color": 0, "moves": 0, "cells": cells}
+    assert _aims(b) == [expect] and _aims(watcher) == [expect] and _aims(a) == []
+    # a late arrival and a reconnect get it with the snapshot, the owner never gets their own back
+    assert room.state_for(b.member_id)["game"]["aim"] == {"color": 0, "cells": cells}
+    assert room.state_for(watcher.member_id)["game"]["aim"] == {"color": 0, "cells": cells}
+    assert room.state_for(a.member_id)["game"]["aim"] is None
+    # putting the piece down again clears it
+    room.handle(a.member_id, {"type": "aim", "cells": None})
+    assert _aims(b)[-1]["cells"] is None and room.state_for(b.member_id)["game"]["aim"] is None
+
+
+def test_the_piece_in_hand_is_cosmetic_and_never_an_error():
+    room, (a, b) = _room(humans=2, bots=0)
+    room.handle(a.member_id, {"type": "start"})
+    seen = len(_aims(b))
+    bad = (
+        {"cells": "x"},
+        {"cells": []},
+        {"cells": [[0, 0]] * 6},
+        {"cells": [[0]]},
+        {"cells": [[0, "1"]]},
+        {"cells": [[True, 0]]},
+        {"cells": [[0.5, 0]]},
+        {"cells": [[99, 0]]},
+        {"cells": [[0, -7]]},
+        {},
+    )
+    for msg in bad:
+        room.handle(a.member_id, {"type": "aim", **msg})  # silently dropped
+    room.handle(b.member_id, {"type": "aim", "cells": [[1, 1]]})  # not on turn
+    room.handle(room.join(TOKENS[2], "Watcher").id, {"type": "aim", "cells": [[1, 1]]})  # not seated
+    assert len(_aims(b)) == seen and not _aims(a)
+    assert room.state_for(b.member_id)["game"]["aim"] is None
+    # a piece may hang over the edge while it is moved around
+    room.handle(a.member_id, {"type": "aim", "cells": [[-1, 0], [0, 0]]})
+    assert _aims(b)[-1]["cells"] == [[-1, 0], [0, 0]]
+
+
+def test_a_move_ends_the_piece_in_hand():
+    room, (a, b) = _room(humans=2, bots=0)
+    room.handle(a.member_id, {"type": "start"})
+    room.handle(a.member_id, {"type": "aim", "cells": [[0, 0]]})
+    room.handle(a.member_id, {"type": "action", "action": {"type": "place", "piece": 0, "cells": [[0, 0]]}})
+    assert b.last_state["game"]["aim"] is None
+    room.handle(a.member_id, {"type": "aim", "cells": [[5, 5]]})  # a is no longer on turn
+    assert room.state_for(b.member_id)["game"]["aim"] is None and _aims(b)[-1]["moves"] == 0
+    room.handle(b.member_id, {"type": "aim", "cells": [[19, 19]]})
+    assert _aims(a)[-1] == {"type": "aim", "seat": 1, "color": 1, "moves": 1, "cells": [[19, 19]]}
+    assert room.state_for(a.member_id)["game"]["aim"] == {"color": 1, "cells": [[19, 19]]}
+
+
+def test_the_piece_in_hand_is_forgotten_with_the_turn_and_the_game():
+    room, (a, b) = _room(humans=2, bots=0, turn_timer=30)
+    room.handle(a.member_id, {"type": "start"})
+    room.handle(a.member_id, {"type": "aim", "cells": [[2, 2]]})
+    room._timeout()  # the autopilot takes the turn: nothing is held any more
+    assert room.state_for(b.member_id)["game"]["aim"] is None
+    room.handle(a.member_id, {"type": "aim", "cells": [[3, 3]]})
+    assert _aims(b)[-1]["cells"] == [[2, 2]]
+    room._to_lobby()
+    room.handle(a.member_id, {"type": "start"})
+    assert room.state_for(b.member_id)["game"]["aim"] is None
+
+
+def test_in_a_brainteaser_the_colour_in_hand_is_the_one_chosen():
+    room, (solo,) = _room(bots=0, puzzle="tetro")
+    room.handle(solo.member_id, {"type": "start"})
+    spectator = Inbox(room.join(TOKENS[2], "Watcher").id)
+    room.connect(spectator)
+    room.handle(solo.member_id, {"type": "aim", "color": 2, "cells": [[0, 0], [1, 0]]})
+    assert _aims(spectator)[-1]["color"] == 2
+    room.handle(solo.member_id, {"type": "aim", "color": 9, "cells": [[0, 0]]})
+    assert _aims(spectator)[-1]["color"] == 2  # an unknown colour is dropped
+
+
 def test_a_brainteaser_offers_every_colour_and_undo():
     room, (host,) = _room(bots=0, puzzle="tetro")
     room.handle(host.member_id, {"type": "start"})

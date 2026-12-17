@@ -73,6 +73,14 @@ apart. It sees only `Game.view(seat)` (everything is public in Blokus). The auto
 - **Helpers** (lobby setting `assist`, off by default, for everybody at the table): dots on the squares where the next piece may
   start, and the tray dims pieces that fit nowhere (`zone.playable`, sent only when on). Without them the game is as in the box:
   you find your corners and your pieces yourself (the ghost still turns red and the server still explains a refusal).
+- **The piece in hand** (like a friend across a real table): while the player on turn holds a piece over the board, their client
+  sends `{"type":"aim","cells":[[x,y]…]|null,"color":c}` (≤ 1 per 60 ms, trailing; `null` when the piece is put back or leaves
+  the board). `Room._set_aim` checks it is the controller's turn and the squares are ≤ 5 integers near the board, then relays
+  `{"type":"aim","seat","color","moves","cells"}` to everybody *but the sender*. It is cosmetic: invalid or late aims are dropped
+  silently (never an error toast), it never touches the game, and it is cleared by a move, a timeout, the lobby. The snapshot
+  carries `game.aim` (`{color, cells}`, never the viewer's own) for late arrivals and reconnects; the client drops live aims whose
+  `moves` is not its own, so a ghost never lands on the wrong turn. It is drawn in the `remote` layer below the player's own ghost,
+  at lower opacity, with no animation (nothing loops).
 - Client (vanilla ES modules): `state.js`, `pieces.js` (turning/flipping shapes, blocks), `board.js` (svg board, pieces, dots,
   ghost, pointer/touch input), `table.js` (players, status, tray, dock), `lobby.js`, `final.js`, `rules.js`, `sound.js`, `app.js`.
 - Input: mouse hover shows the ghost, click places; R / wheel turn, F flips, Esc cancels, Enter places. A finger drags the ghost
