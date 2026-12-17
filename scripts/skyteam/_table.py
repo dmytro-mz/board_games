@@ -21,14 +21,14 @@ def open_table(browser, scenario: str, viewport=None, scale: int = 1):
         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pilot, copilot = pages
     pilot.goto(new_table(pilot))
-    pilot.wait_for_selector(".card")
+    pilot.wait_for_selector(".lb-row")
     copilot.goto(pilot.url)
-    copilot.wait_for_selector(".card")
-    pilot.click(f'.card[data-id="{scenario}"]')
-    pilot.click('button[data-seat="pilot"]')
-    copilot.click('button[data-seat="copilot"]')
+    copilot.wait_for_selector(".lb-row")
+    pilot.click(f'.lb-row[data-id="{scenario}"]')
+    pilot.click('button[data-act="claim"][data-seat="pilot"]')
+    copilot.click('button[data-act="claim"][data-seat="copilot"]')
     time.sleep(0.3)
-    pilot.click("text=Take off")
+    pilot.click(".lb-takeoff:not(.lb-wait)")
     for pg in pages:
         pg.wait_for_selector(".board")
     return pilot, copilot, errs

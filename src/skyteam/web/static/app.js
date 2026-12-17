@@ -1,8 +1,9 @@
 import { NAME_KEY, TOKEN_KEY, gameBase, leaveRoom, roomCode, socketUrl } from "/static/shared/platform.js";
 import { boardSVG, legal } from "./board.js";
+import { lobbyView } from "./lobby.js";
 import { infoFor } from "./info.js";
 import { isMuted, setMuted, sfx, unlockAudio } from "./sound.js";
-import { COLORS, dieHidden, dieSVG, PLANE_PATH, coffeeIcon, moduleChip, rerollIcon, starBadge } from "./art.js";
+import { COLORS, dieHidden, dieSVG, PLANE_PATH, coffeeIcon, rerollIcon } from "./art.js";
 
 const BASE = gameBase(import.meta.url); // /g/<key>/: this game's server routes
 
@@ -22,7 +23,7 @@ const token = store.get(TOKEN_KEY) || (() => {
 
 const S = {
   config: null, ws: null, code: null, snap: null, error: null,
-  ui: { sel: null, delta: 0, rr: null, rulesOpen: false, leaveOpen: false, prev: null, fresh: null },
+  ui: { sel: null, delta: 0, rr: null, rulesOpen: false, ruleOpen: null, leaveOpen: false, prev: null, fresh: null },
   clock: 0,
 };
 
@@ -108,70 +109,6 @@ function homeView() {
       ${S.error ? `<div class="err">${esc(S.error)}</div>` : ""}
     </div>
   </div>`;
-}
-
-// ------------------------------------------------------------------ lobby
-function levelRank(l) { return ["green", "yellow", "red", "black"].indexOf(l); }
-
-function lobbyView(m) {
-  const sc = S.config.scenarios.find((s) => s.id === m.scenario);
-  const prog = m.progress;
-  const host = m.isHost;
-  const groups = ["green", "yellow", "red", "black"].map((lvl) => {
-    const cards = S.config.scenarios.filter((s) => s.level === lvl).map((s) => {
-      const p = prog[s.id];
-      const chips = s.modules.map((x) => `<svg viewBox="-16 -16 32 32" class="chip" title="${esc(x.name)}">${moduleChip(x.key, 0, 0, 1, "#2a4f9e", "#fff")}</svg>`).join("");
-      const star = s.abilities ? `<svg viewBox="-17 -17 34 34" class="chip" title="${s.abilities} Special Ability card${s.abilities > 1 ? "s" : ""}">${starBadge(s.abilities, 0, 0, 1).replace(/fill="#fff"/g, 'fill="#2a4f9e"').replace('stroke="#fff"', 'stroke="#2a4f9e"').replace('fill="#1c2f55"', 'fill="#fff"')}</svg>` : "";
-      return `<button class="card ${s.level} ${s.id === m.scenario ? "sel" : ""}" data-act="scenario" data-id="${s.id}" ${host ? "" : "disabled"}>
-        <span class="hd"><i class="ring ${p?.wins ? "done" : ""}">${p?.wins ? "✓" : ""}</i><b>${s.code}</b><span>${esc(s.airport)}</span></span>
-        <span class="bd"><span class="city">${esc(s.city)}</span><span class="chips">${chips}${star}</span></span></button>`;
-    }).join("");
-    return `<section><h3 class="lvl ${lvl}">${esc(S.config.levels[lvl])}</h3><div class="cards">${cards}</div></section>`;
-  }).join("");
-  const seat = (s) => {
-    const o = m.seats[s];
-    const mine = o && m.mySeats.includes(s);
-    let btn = "";
-    if (mine) btn = `<button class="btn small" data-act="leave">Leave</button>`;
-    else if (!o) btn = `<button class="btn small primary" data-act="claim" data-seat="${s}">Sit here</button>${host ? `<button class="btn small" data-act="bot" data-seat="${s}" data-on="1" title="Let the Autopilot fly this seat">Add bot</button>` : ""}`;
-    else if (o.bot) btn = `<button class="btn small primary" data-act="claim" data-seat="${s}">Take over</button>${host ? `<button class="btn small" data-act="bot" data-seat="${s}" data-on="0">Remove</button>` : ""}`;
-    return `<div class="seat ${s}"><b>${cap(s)}</b><span>${o ? esc(o.name) + (o.bot ? " (bot)" : o.online ? "" : " (away)") : "empty"}</span>${btn}</div>`;
-  };
-  const link = `${S.config.public_url || S.config.lan_url || location.origin}/r/${m.room}`;
-  const ready = m.seats.pilot && m.seats.copilot;
-  const done = Object.values(prog).filter((p) => p.wins > 0).length;
-  return `<div class="lobby">
-    <header class="top"><b class="brand">SKY TEAM</b><span class="muted">Table ${m.room}</span><span class="grow"></span><span class="muted">${done} / ${S.config.scenarios.length} landed</span><button class="btn small" data-act="rules">Rules</button><button class="btn small ghost" data-act="home">Leave table</button></header>
-    <div class="lobby-body">
-      <div class="scenarios">${groups}</div>
-      <aside class="detail">
-        <div class="boarding ${sc.level}">
-          <div class="bp-top"><span class="lvlname">${esc(sc.levelName)}</span><span class="bp-code">${sc.code}</span></div>
-          <h2>${esc(sc.airport)}</h2><div class="muted">${esc(sc.city)}</div>
-          <p>${esc(sc.story)}</p>
-          <ul class="facts">
-            <li><b>Approach</b> ${sc.length} spaces · ${Object.values(sc.planes).reduce((a, b) => a + b, 0)} airplanes${Object.keys(sc.traffic).length ? " · traffic die" : ""}${Object.keys(sc.turns).length ? " · turns" : ""}</li>
-            <li><b>Reroll tokens</b> ${sc.rerolls.length} on the altitude track (${sc.rerolls.map((r) => (7 - r) * 1000 + " ft").join(" and ")})</li>
-            ${sc.modules.map((x) => `<li><b>${esc(x.name)}</b> ${esc(x.text)}</li>`).join("")}
-          </ul>
-          ${sc.abilities ? `<div class="abpick"><b>Special Ability cards</b> <span class="muted">choose up to ${sc.abilities}${m.abilities.length < sc.abilities ? "; the rest are drawn at random" : ""}</span>
-            <div class="abgrid">${Object.entries(m.abilityCatalog).map(([k, v]) => `<button class="abbtn ${m.abilities.includes(k) ? "on" : ""}" data-act="ability" data-key="${k}" ${host ? "" : "disabled"}><b>${esc(v.name)}</b><span>${esc(v.text)}</span></button>`).join("")}</div></div>` : ""}
-          ${prog[sc.id]?.wins ? `<div class="record">✓ Landed ${prog[sc.id].wins}× · ${prog[sc.id].attempts} flights</div>` : prog[sc.id] ? `<div class="record lost">${prog[sc.id].attempts} attempts so far</div>` : ""}
-        </div>
-        <div class="seats">${seat("pilot")}${seat("copilot")}</div>
-        <div class="invite"><input readonly value="${esc(link)}" onclick="this.select()"><button class="btn small" data-act="copy" data-link="${esc(link)}">Copy link</button></div>
-        ${inviteNote()}
-        <button class="btn primary big wide" data-act="start" ${host && ready ? "" : "disabled"}>${host ? (ready ? "Take off" : "Both seats need a pilot") : "Waiting for the host"}</button>
-      </aside>
-    </div></div>`;
-}
-
-function inviteNote() {
-  const host = location.hostname;
-  const local = host === "localhost" || host === "127.0.0.1";
-  if (S.config.public_url || host.endsWith("trycloudflare.com")) return `<p class="note">Anyone with this link can join from anywhere.</p>`;
-  if (local && !S.config.lan_url) return `<p class="note">This link only works on this computer. Restart with <code>uv run bg serve --tunnel</code> to invite a friend over the internet.</p>`;
-  return `<p class="note">Works on the same Wi-Fi. For a friend elsewhere, restart with <code>uv run bg serve --tunnel</code>.</p>`;
 }
 
 // ------------------------------------------------------------------ game
@@ -354,7 +291,7 @@ function render() {
   const m = S.snap;
   if (!S.code || (!m && !S.error)) $app.innerHTML = homeView();
   else if (!m) $app.innerHTML = homeView();
-  else if (m.status === "lobby") $app.innerHTML = lobbyView(m);
+  else if (m.status === "lobby") $app.innerHTML = lobbyView(m, S.config, S.ui, isMuted());
   else {
     $app.innerHTML = gameView(m);
     S.ui.prev = null; // a re-render without a new state does not replay the animations
@@ -465,7 +402,7 @@ document.addEventListener("click", async (e) => {
     case "lobby": S.ui.leaveOpen = false; send({ type: "lobby" }); break;
     case "leave-menu": S.ui.leaveOpen = true; render(); break;
     case "leave-close": if (e.target === t || t.classList.contains("btn")) { S.ui.leaveOpen = false; render(); } break;
-    case "copy": navigator.clipboard?.writeText(t.dataset.link); toast("Link copied", false); break;
+    case "rule": S.ui.ruleOpen = S.ui.ruleOpen === t.dataset.key ? null : t.dataset.key; render(); break;
     case "mute": unlockAudio(); setMuted(!isMuted()); if (!isMuted()) sfx.turn(); render(); break;
     case "rules": S.ui.rulesOpen = true; render(); break;
     case "rules-close": if (e.target === t || t.classList.contains("btn")) { S.ui.rulesOpen = false; render(); } break;

@@ -11,6 +11,8 @@ skyteam/progress.py  finished scenarios in ./progress.json (gitignored; `bg serv
 skyteam/web/       room.py — its own small Room (it never had the shared Table skeleton): members keyed by token,
                    `status` derived from the game, `drive()` ticks the real-time module's clock
                    spec.py (tile, scenarios, progress) · static/ (vanilla ES modules, SVG cockpit)
+                   static/lobby.js — the lobby (arrivals board, boarding pass, abilities, seats); its CSS classes are all
+                   prefixed `lb-` because the game view reuses names like `.log`, `.side`, `.seat`
 ```
 
 - Communication rules are part of the game: no chat; a speech-bubble symbol says when talking is allowed.
@@ -23,7 +25,7 @@ skyteam/web/       room.py — its own small Room (it never had the shared Table
   overtones, reverb, limiter; about 15 dB louder than the first two-note version) when the turn to place a die or the Intern token
   passes to one of the viewer's seats, or a new round gives them the first die. Never on page load. A mute button in
   the header (`skyteam.muted` in localStorage).
-- **The Autopilot** fills one seat (the host presses *Add bot* on an empty seat in the lobby; at least one seat stays a
+- **The Autopilot** fills one seat (the host presses *Autopilot* on an empty seat in the lobby; at least one seat stays a
   person, a person can *Take over* later). `Room.seats[seat] == "bot"`; `Room._drive_bots()` (run by `tick()`) makes
   one move per `BOT_DELAY`, only when the game changed. It is a sparring partner: greedy, no Special Abilities, answers
   Rerolls / Working Together simply, opens a Reroll only when its hand cannot avoid a crash or spin. Landing rate of two

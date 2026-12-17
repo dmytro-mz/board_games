@@ -17,12 +17,12 @@ plane on the runway. Share a link with a friend, on the same network or across t
   switches, an attitude indicator that rolls smoothly with the Axis, a speed gauge whose markers swing as gear and
   flaps come out, approach and altitude strips that slide down as you descend, airplanes that fly off when the radio
   clears them, rolling dice and a touchdown / crash finale.
-- **Play alone with the Autopilot**: in the lobby the host can press *Add bot* on an empty seat; the Autopilot flies it
+- **Play alone with the Autopilot**: in the lobby the host can press *Autopilot* on an empty seat; the Autopilot flies it
   with only what that seat could see. It is a sparring partner for testing, not an expert: it lands the easy
   scenarios now and then and does not use the Special Abilities. A person can *Take over* its seat later.
 - **Dice stay on the board between rounds** for the talk before the next one; *Clear the board* (both pilots) or both
   pressing *Roll the dice* wipes them. A chime tells you when it is your turn.
-- **Pick the scenario in the lobby** (laid out like the Flight Log) and choose its Special Ability cards. Landed
+- **Pick the scenario in the lobby** (an arrivals board by difficulty, with a boarding pass for the chosen landing) and choose its Special Ability cards. Landed
   scenarios are ticked on their card.
 - **Local progress**: finished scenarios are stored in `progress.json` next to where you start the server. The file
   is `.gitignore`d, so it never ends up in the repo.
@@ -56,7 +56,7 @@ Each of you sits in one seat (Pilot or Co-Pilot) on your own device, and you tak
 | `uv run bg serve --tunnel` | Anyone on the internet, through a temporary public `trycloudflare.com` link (needs `brew install cloudflared`) |
 | `uv run bg serve --public-url https://…` | Anyone, if you host the server behind your own domain or reverse proxy |
 
-With `--tunnel` the lobby's invite link already points at the public address. `uv run bg serve --help` lists all
+With `--tunnel` the room link already points at the public address. `uv run bg serve --help` lists all
 options (host, port, `--progress` file).
 
 ## How to play
