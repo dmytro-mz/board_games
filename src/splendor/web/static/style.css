@@ -224,21 +224,32 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 
 /* ---------------------------------------------------------------- nobles */
 .noble {
-  --u: calc(var(--nw, 60px) / 100); position: relative; width: var(--nw, 60px); height: var(--nw, 60px); flex: none; border-radius: calc(var(--u) * 9); overflow: hidden;
-  border: calc(var(--u) * 3) solid #e8c15a; box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(0, 0, 0, 0.5); background: #234;
+  --u: calc(var(--nw, 60px) / 100); position: relative; width: var(--nw, 60px); height: var(--nw, 60px); flex: none; border-radius: calc(var(--u) * 7); overflow: hidden;
+  box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(0, 0, 0, 0.55); background: #234;
 }
 .noble .art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.nwants { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 5); padding-left: calc(var(--u) * 5); background: linear-gradient(90deg, rgba(8, 12, 20, 0.78), rgba(8, 12, 20, 0.45) 70%, transparent); }
-.nw { display: flex; align-items: center; gap: calc(var(--u) * 3); font-size: calc(var(--u) * 17); font-weight: 900; line-height: 1; color: #fff; text-shadow: 0 1px 2px #000; }
-.nw .gem { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
-.npts { position: absolute; right: calc(var(--u) * 5); top: calc(var(--u) * 4); width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 18); color: #3a2700; background: radial-gradient(circle at 35% 30%, #ffe9a0, #f2bd2e); border: calc(var(--u) * 1.6) solid #a8700f; }
-.noble.can { cursor: pointer; box-shadow: 0 0 0 calc(var(--u) * 4) #8be39d, 0 0 calc(var(--u) * 20) rgba(120, 235, 150, 0.8); }
+.nwants { position: absolute; left: calc(var(--u) * 5); bottom: calc(var(--u) * 6); display: flex; flex-direction: column; gap: calc(var(--u) * 3.5); }
+.nw {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); width: calc(var(--u) * 31); height: calc(var(--u) * 19); padding: 0 calc(var(--u) * 3.4) 0 calc(var(--u) * 2.4);
+  border-radius: calc(var(--u) * 4); font-size: calc(var(--u) * 14); font-weight: 900; line-height: 1; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  border: calc(var(--u) * 1.3) solid rgba(255, 243, 196, 0.85); box-shadow: 0 calc(var(--u) * 1.5) calc(var(--u) * 3) rgba(0, 0, 0, 0.6), inset 0 0 calc(var(--u) * 4) rgba(255, 255, 255, 0.25);
+}
+.nw.g0 { background: linear-gradient(180deg, #8a97ad, #4f5d75); } .nw.g1 { background: linear-gradient(180deg, #4b88e6, #1f4ea4); } .nw.g2 { background: linear-gradient(180deg, #34b878, #12704a); }
+.nw.g3 { background: linear-gradient(180deg, #ee5654, #9c2030); } .nw.g4 { background: linear-gradient(180deg, #4e4e5e, #14141c); }
+.nw .gem { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+.npts {
+  position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * 6); width: calc(var(--u) * 24); height: calc(var(--u) * 24); border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 17); line-height: 1; color: #3a2700; background: radial-gradient(circle at 35% 30%, #fff0b0, #f2bd2e 70%, #c98d16); border: calc(var(--u) * 1.6) solid #8a5a0c;
+  box-shadow: 0 calc(var(--u) * 1.5) calc(var(--u) * 3) rgba(0, 0, 0, 0.5);
+}
+.noble { cursor: zoom-in; }
+.noble.can { cursor: pointer; box-shadow: 0 0 0 calc(var(--u) * 3.5) #8be39d, 0 0 calc(var(--u) * 20) rgba(120, 235, 150, 0.8); }
 .noble.can:hover { transform: translateY(-4%) scale(1.05); }
 
 /* ---------------------------------------------------------------- the stage: nobles, three rows, the bank */
 .stage-wrap { min-width: 0; min-height: 0; container-type: size; }
 .stage-body {
-  --gap: clamp(6px, 1.3cqw, 14px); --cw: min(calc((100cqw - 4 * var(--gap)) / 5), calc((100cqh - 5 * var(--gap)) / 5.5)); --nw: calc(var(--cw) * 0.6);
+  --gap: clamp(6px, 1.3cqw, 14px); --cw: min(calc((100cqw - 4 * var(--gap)) / 5), calc((100cqh - 5 * var(--gap)) / 5.85)); --nw: calc(var(--cw) * 0.86);
   height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap);
 }
 .nobles { display: flex; gap: var(--gap); justify-content: center; min-height: var(--nw); }
@@ -438,3 +449,6 @@ aside.side.open { transform: none; visibility: visible; transition: transform 0.
 }
 .rules .rsample { display: inline-block; margin: 6px 10px 6px 0; vertical-align: top; --cw: 84px; --nw: 84px; }
 .rules .rsample .card { --cw: 84px; }
+.modal.noble-zoom { width: auto; max-width: 100%; display: grid; justify-items: center; gap: 6px; padding: 18px 22px; cursor: pointer; --nw: min(78vw, 420px); }
+.modal.noble-zoom .sub { margin: 6px 0 0; text-align: center; max-width: 34ch; }
+.fly .noble { cursor: default; }

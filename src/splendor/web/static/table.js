@@ -15,7 +15,7 @@ import {
   submit,
 } from "./actions.js";
 import { avatar, panelEl } from "./board.js";
-import { backEl, cardEl, nobleEl } from "./cards.js";
+import { backEl, cardEl, nobleEl, zoomNoble } from "./cards.js";
 import { chip, gem, gemName } from "./sprite.js";
 import { sfx } from "./sound.js";
 import { $, cap, hooks, legalActions, payment, plural, S, send, seatName } from "./state.js";
@@ -102,7 +102,7 @@ function renderStage(st) {
     g.nobles.map((id) => {
       const mv = nm.find((a) => a.noble === id);
       const el = nobleEl(id, { cls: mv ? "can" : "" });
-      if (mv) el.onclick = () => (sfx.select(), submit(mv));
+      el.onclick = mv ? () => (sfx.select(), submit(mv)) : () => zoomNoble(id);
       return el;
     }),
   );

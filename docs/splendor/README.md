@@ -12,7 +12,7 @@ a strong bot.
 - **Easy to play**: click gems in the bank and press *Take gems*, or click a card for *Buy* / *Reserve*; the cards you can pay for
   glow, the dock shows exactly what a purchase will cost you, and giving tokens back is a click on your own tokens.
 - **Our own art**: gems and chips with five different silhouettes (never only a colour), a generated scene for every card (mines,
-  ships, palaces in the colour of its gem), noble portraits and deck backs, all SVG. It works on a phone.
+  ships, palaces in the colour of its gem), ten painted-looking noble portraits (crowns, ermine, ruffs; click one to see it large) and deck backs, all SVG. It works on a phone.
 - **One strong bot**: the Merchant plays every legal action on a copy of the game and reads the position it leaves (points, engine,
   tokens, what each player could buy, how close the nobles are). Its weights were tuned by self-play. Against a greedy buyer it wins
   80 % of two-player games, 66 % with three and 49 % with four.

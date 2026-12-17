@@ -1,7 +1,8 @@
 // Development cards, noble tiles and deck backs. The art is generated from the card number (original scenes: mines,
 // ships and palaces in the colour of the card's gem), built once per card and cached as SVG markup.
 
-import { h, s } from "/static/shared/dom.js";
+import { h, openDialog, s } from "/static/shared/dom.js";
+import { nobleArt } from "./nobles.js";
 import { gem, GEM_COLORS } from "./sprite.js";
 import { cap, plural, S } from "./state.js";
 
@@ -127,32 +128,10 @@ export function backEl(level, cls = "", slot = null) {
 }
 
 // ------------------------------------------------------------------ nobles
-const SKIN = ["#f1c9a5", "#e0a97f", "#c98c63", "#f6d7bd", "#a86f4b"];
-const ROBE = [
-  ["#7a2e5b", "#d9a441"], ["#24527a", "#e6c15a"], ["#3c6e47", "#e9d27a"], ["#8a3a2a", "#f0c872"], ["#3d3a73", "#d6b24a"],
-  ["#2f6a6a", "#e8c266"], ["#6a3f1e", "#e5bd5d"], ["#5b2a73", "#eacb73"], ["#22404f", "#d9b04a"], ["#7a4a2e", "#efd58a"],
-];
-
-function portrait(id) {
-  const r = rng(id + 101);
-  const [robe, trim] = ROBE[id % ROBE.length];
-  const skin = SKIN[Math.floor(r() * SKIN.length)];
-  const hat = id % 4;
-  let o = `<defs><radialGradient id="nb${id}" cx="0.5" cy="0.35" r="0.8"><stop offset="0" stop-color="${trim}" stop-opacity="0.55"/><stop offset="1" stop-color="${robe}"/></radialGradient></defs><rect width="100" height="100" fill="url(#nb${id})"/>`;
-  o += `<path d="M10 100q2-26 40-26t40 26Z" fill="${robe}" stroke="${trim}" stroke-width="2"/><path d="M38 78l12 14 12-14" fill="none" stroke="${trim}" stroke-width="2.4"/><rect x="43" y="64" width="14" height="14" rx="5" fill="${skin}"/>`;
-  o += `<ellipse cx="50" cy="48" rx="15.5" ry="18" fill="${skin}" stroke="rgba(0,0,0,0.25)" stroke-width="0.8"/>`;
-  o += `<circle cx="44" cy="48" r="1.5" fill="#222"/><circle cx="56" cy="48" r="1.5" fill="#222"/><path d="M45 58q5 3.4 10 0" fill="none" stroke="#7a3b2b" stroke-width="1.3" stroke-linecap="round"/>`;
-  if (hat === 0) o += `<path d="M33 38 36 20l7 8 7-12 7 12 7-8 3 18Z" fill="#f2bd2e" stroke="#a8700f" stroke-width="1.2" stroke-linejoin="round"/><circle cx="50" cy="26" r="2.2" fill="#d83a3c"/>`;
-  else if (hat === 1) o += `<path d="M30 40q0-24 20-24t20 24q-20-8-40 0Z" fill="${robe}" stroke="${trim}" stroke-width="1.6"/><path d="M62 24q14-6 16 12" fill="none" stroke="#f4f1e6" stroke-width="3" stroke-linecap="round"/>`;
-  else if (hat === 2) o += `<path d="M32 42q2-22 18-22t18 22q-18-9-36 0Z" fill="#2a2018"/><path d="M28 40h44" stroke="${trim}" stroke-width="3" stroke-linecap="round"/>`;
-  else o += `<path d="M32 40q4-18 18-18t18 18q-18-7-36 0Z" fill="${trim}" stroke="#a8700f" stroke-width="1"/><path d="M42 24l8-8 8 8" fill="none" stroke="#fff" stroke-width="1.6"/>`;
-  return o;
-}
-
 export function nobleEl(id, opts = {}) {
   const req = S.config.nobles[id];
   const art = s("svg", { class: "art", viewBox: "0 0 100 100", "aria-hidden": "true" });
-  art.innerHTML = portrait(id);
+  art.innerHTML = nobleArt(id);
   const wants = [];
   for (let g = 0; g < 5; g++) if (req[g]) wants.push(h("span", { class: `nw g${g}` }, gem(g, "gem"), h("b", {}, req[g])));
   const text = req.map((n, g) => (n ? `${n} ${S.config.gem_names[g]}` : "")).filter(Boolean).join(", ");
@@ -175,4 +154,21 @@ export function installBacks() {
     o += `<symbol id="back${i + 1}" viewBox="0 0 100 140"><defs><linearGradient id="bg${i + 1}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100" height="140" fill="url(#bg${i + 1})"/><rect x="7" y="7" width="86" height="126" rx="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/><path d="M50 30 70 70 50 110 30 70Z" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1.5"/><path d="M50 44 61 70 50 96 39 70Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/><path d="M12 20h14M74 20h14M12 120h14M74 120h14" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/></symbol>`;
   });
   svg.insertAdjacentHTML("beforeend", o);
+}
+
+// A noble shown large (clicked anywhere on the table): the portrait, and in words what he asks for.
+export function zoomNoble(id) {
+  const req = S.config.nobles[id];
+  const text = req.map((n, g) => (n ? `${n} ${S.config.gem_names[g]}` : "")).filter(Boolean).join(", ");
+  let close = () => {};
+  const tile = nobleEl(id, { cls: "zoom" });
+  tile.removeAttribute("data-slot"); // the table's own copy keeps the slot
+  close = openDialog(
+    h(
+      "div",
+      { class: "modal noble-zoom", onclick: () => close() },
+      tile,
+      h("p", { class: "sub" }, `Visits whoever owns ${text} in bonuses. ${S.config.noble_points} prestige points.`),
+    ),
+  );
 }

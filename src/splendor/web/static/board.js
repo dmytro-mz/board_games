@@ -3,7 +3,7 @@
 
 import { h, s } from "/static/shared/dom.js";
 import { addBack, canAddBack, removeBack, selectCard } from "./actions.js";
-import { backEl, cardEl, nobleEl } from "./cards.js";
+import { backEl, cardEl, nobleEl, zoomNoble } from "./cards.js";
 import { chip, gem } from "./sprite.js";
 import { cap, legalActions, S } from "./state.js";
 
@@ -95,6 +95,10 @@ export function panelEl(st, seat, { big = false } = {}) {
     ),
     h("div", { class: "pb-tokens" }, tokens, h("span", { class: `tk-total${total > S.config.token_limit ? " over" : ""}`, title: "Tokens in hand (at most 10 at the end of a turn)" }, `${total}/${S.config.token_limit}`)),
     h("div", { class: "pb-engine" }, GEMS.map((c) => stack(st, seat, c))),
-    h("div", { class: "pb-low" }, hand(st, seat, mine), h("div", { class: "pb-nobles" }, p.nobles.map((n) => nobleEl(n, { cls: "sm" })))),
+    h("div", { class: "pb-low" }, hand(st, seat, mine), h("div", { class: "pb-nobles" }, p.nobles.map((n) => {
+      const el = nobleEl(n, { cls: "sm" });
+      el.onclick = () => zoomNoble(n);
+      return el;
+    }))),
   );
 }

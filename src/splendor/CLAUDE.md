@@ -70,7 +70,7 @@ Its games run long (about 25 rounds) because it prefers a big engine of cheap ca
 - A snapshot is public plus the viewer's own blind cards, and `me.legal` = every legal action for the player on turn. The client lights
   cards and bank piles from it and matches its selection against it (`actions.js`); it never decides legality.
 - Client (vanilla ES modules): `sprite.js` (gem and chip symbols), `cards.js` (card faces with generated scenes: mines, ships, palaces;
-  nobles; deck backs), `board.js` (a player's place: tokens, bonus stacks, hand, nobles), `table.js` (rail, nobles + rows + bank, dock),
+  nobles with `zoomNoble`; deck backs), `nobles.js` (the ten portraits: `CAST` parameters → SVG; `scripts/splendor/gallery.py` draws them large), `board.js` (a player's place: tokens, bonus stacks, hand, nobles), `table.js` (rail, nobles + rows + bank, dock),
   `actions.js` (selection → action), `anim.js` (flights), `lobby.js`, `final.js`, `rules.js`, `sound.js`, `app.js`.
 - Animations: a state is rendered first; cards and nobles that arrive are in `S.hold` (their `data-slot` keys) and invisible until their flight
   lands; tokens only fly (counts are right at once). Nothing loops; the only looping animations are opacity pulses.
