@@ -21,6 +21,7 @@ everyone else opens one link, votes for a game, and plays.
 | Blokus | 1–4 | yes | competitive |
 | Azul | 2–4 | yes | competitive |
 | Wizard | 3–6 | yes | competitive |
+| Splendor | 2–4 | yes | competitive |
 | The Lord of the Rings: Duel for Middle-earth | 2 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 

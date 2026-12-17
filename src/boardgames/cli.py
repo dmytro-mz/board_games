@@ -32,6 +32,7 @@ GAME_TOOLS = {
     "sumo": "Marble Sumo: bot matches",
     "toybattle": "Toy Battle: bot matches and terrain balance",
     "skyjo": "Skyjo: strategies, tournaments and RL training",
+    "splendor": "Splendor: bot matches",
     "ttr": "Ticket to Ride: Europe: bot matches",
 }
 for _key, _help in GAME_TOOLS.items():

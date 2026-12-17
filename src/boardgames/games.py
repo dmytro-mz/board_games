@@ -32,6 +32,7 @@ GAME_KEYS = (
     "blokus",
     "azul",
     "wizard",
+    "splendor",
 )
 
 
