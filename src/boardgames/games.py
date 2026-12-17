@@ -33,6 +33,7 @@ GAME_KEYS = (
     "azul",
     "wizard",
     "splendor",
+    "schadenfreude",
 )
 
 

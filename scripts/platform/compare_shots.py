@@ -26,6 +26,7 @@ STAGES = {
     "cascadia": ["lobby", "select", "place", "over"],
     "lotrduel": ["lobby", "play", "over"],
     "blokus": ["lobby", "play", "puzzle", "over"],
+    "schadenfreude": ["lobby", "play", "mid", "scores", "over"],
     "wizard": ["lobby", "bid", "play", "scores", "over"],
     "codenames": ["lobby", "clue", "guess", "over"],
     "harmonies": ["lobby", "take", "place", "over"],

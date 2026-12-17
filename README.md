@@ -1,6 +1,6 @@
 # Game night
 
-Seventeen board games in one place, played in the browser with friends and bots. One person runs a small Python server;
+Twenty board games in one place, played in the browser with friends and bots. One person runs a small Python server;
 everyone else opens one link, votes for a game, and plays.
 
 | Game | Players | Bots | Kind |
@@ -22,6 +22,7 @@ everyone else opens one link, votes for a game, and plays.
 | Azul | 2–4 | yes | competitive |
 | Wizard | 3–6 | yes | competitive |
 | Splendor | 2–4 | yes | competitive |
+| Schadenfreude | 3–5 | yes | competitive |
 | The Lord of the Rings: Duel for Middle-earth | 2 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 
