@@ -34,6 +34,7 @@ GAME_KEYS = (
     "wizard",
     "splendor",
     "crew",
+    "carcassonne",
 )
 
 
