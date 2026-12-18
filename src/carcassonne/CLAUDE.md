@@ -79,7 +79,9 @@ bot's strength, which is part of the game. The autopilot (timeouts, offline play
 - Nothing on the table is hidden except the order of the stack: the snapshot carries the board, the followers, the
   tile in play, the *counts* of tiles that remain (`unseen`, for the tile guide) and, for the player on turn only,
   `me.placements` (`[[x, y, [[rot, [pieces that may take a follower]], …]], …]`). Legality lives in the engine only.
-- Client: `art.js` (draws every tile kind × 4 turns into a hidden `<defs>`; the ground turns, the little things on it
+- Client: `shapes.js` (where the city walls, roads and villages run on every tile kind, measured on the distribution
+  sheet — geometry only; regenerate with `scripts/carcassonne/trace_shapes.py Base_Tiles.pdf`, never edit by hand),
+  `art.js` (draws every tile kind × 4 turns into a hidden `<defs>`; the ground turns, the little things on it
   — monastery, houses, pennants — stay upright; followers are one `<g id="meeple">` coloured with `--pc`),
   `board.js` (pan/zoom camera as one CSS transform; tiles and followers are `<use>` references, patched with `morph`),
   `app.js` (lobby, table, dock, results), `rules.js` (rule book + tile guide), `sound.js` (synthesised). A move is
