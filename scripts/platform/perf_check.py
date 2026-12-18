@@ -48,6 +48,7 @@ SERVER_GAMES = (
     "cascadia",
     "harmonies",
     "lotrduel",
+    "wondersduel",
     "blokus",
     "azul",
     "wizard",
