@@ -24,6 +24,7 @@ wondersduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile
 - Retune the evaluation: `uv run python scripts/wondersduel/tune.py --minutes 30` (self-play coordinate ascent; paste the
   result into `WEIGHTS` in `bots/vizier.py`)
 - See the UI: `uv run python scripts/wondersduel/demo.py --stage lobby|draft|play|over [--age 3 --turns 3] [--second]`
+- Look at the art big: `uv run python scripts/wondersduel/gallery.py --part icons|wonders|tokens|cards [--ids sphinx]`
 - Click through a whole game in Chrome: `uv run python scripts/wondersduel/ui_check.py [--second] [--motion] [--shots]`
 
 ## Rules engine
@@ -73,9 +74,10 @@ wondersduel/web/    room.py (sync table, bots via plan()/think) · spec.py (tile
   open prompt) to the autopilot (`_timeout`, a quicker Vizier). The actor is the owner of the open prompt, else the player
   whose turn it is (`Room._actor`).
 - Client (vanilla ES modules): `icons.js` (SVG `<symbol>` sprite: resources, science, 17 chaining symbols, Progress
-  glyphs), `art.js` (card / Wonder / token faces and their scenes, drawn from the data; effect texts), `board.js` (the
-  military track, always drawn with your capital on the left), `app.js` (lobby, table, dialogs, animations), `rules.js`,
-  `sound.js` (synthesised), `style.css`.
+  glyphs; they follow the game's iconography in our own drawing), `wonders.js` (the twelve Wonder paintings; their
+  gradients go into the sprite once), `art.js` (card / Wonder / token faces and the card scenes; effect texts),
+  `board.js` (the military track, always drawn with your capital on the left), `app.js` (lobby, table, dialogs,
+  animations), `rules.js`, `sound.js` (synthesised), `style.css`.
 - Layout (landscape): the military track and the five Progress tokens on top; your city on the left, the card structure
   in the middle (`layout()` sizes it from the stage: `--cw` is a card's width), the opponent's city on the right. A city
   is the coin count, victory points, the scientific symbols, the trading prices, the Wonders and one small chip per card

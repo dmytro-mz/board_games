@@ -1,6 +1,6 @@
 import { frameLoop, gameBase, leaveRoom, NAME_KEY, socketUrl, TOKEN_KEY } from "/static/shared/platform.js";
 import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
-import { COLOR_NAMES, RES_NAMES, SCI_NAMES, cardBack, cardFace, cardLines, ic, tokenFace, wonderFace, wonderLines } from "./art.js";
+import { COLOR_NAMES, PAINT_DEFS, RES_NAMES, SCI_NAMES, cardBack, cardFace, cardLines, ic, tokenFace, wonderFace, wonderLines } from "./art.js";
 import { buildTrack } from "./board.js";
 import { installIcons } from "./icons.js";
 import { rulesDialog } from "./rules.js";
@@ -1097,7 +1097,7 @@ for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, unlockA
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  installIcons();
+  installIcons(PAINT_DEFS);
   S.cfg = await fetch(`${BASE}api/config`).then((r) => r.json());
   router();
 }

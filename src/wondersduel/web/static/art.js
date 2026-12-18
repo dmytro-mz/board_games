@@ -3,6 +3,7 @@
 // every time, and no two look alike); nothing of the published artwork is copied.
 import { h } from "/static/shared/dom.js";
 import { NS, ic } from "./icons.js";
+import { WONDER_ART, WONDER_DEFS } from "./wonders.js";
 
 export { ic };
 export const COLOR_NAMES = { brown: "Raw goods", grey: "Manufactured goods", blue: "Civilian", green: "Scientific", yellow: "Commercial", red: "Military", purple: "Guild" };
@@ -172,29 +173,11 @@ export function cardBand(c, o = {}) {
   return h("div", { class: `band c-${c.color} ${o.cls || ""}`.trim(), "data-card": c.id, ...(o.key ? { "data-key": o.key } : {}) }, h("div", { class: "bfx" }, effectNodes(c).slice(0, 4)), h("span", { class: "bnm" }, c.name), c.gives ? ic(`chain-${c.gives}`, "bchain") : null);
 }
 
-// ------------------------------------------------------------------ Wonders
-const WONDER_SCENE = {
-  pyramids: ["#f7c46b", `<circle cx="120" cy="22" r="11" fill="#fff3c0"/><path d="M10 76L70 22l60 54zM86 76L128 38l42 38z" fill="#e0a24a" stroke="#8a5a1c"/><path d="M70 22L130 76H70z" fill="#c4842e"/><rect y="76" width="170" height="26" fill="#d9a85a"/>`],
-  great_library: ["#f0b98a", `<path d="M24 78V40l61-18 61 18v38z" fill="#f1e6cc" stroke="#7a6a48" stroke-width="2"/>${[0, 1, 2, 3, 4].map((i) => `<rect x="${34 + i * 21}" y="44" width="9" height="34" fill="#fff8e8" stroke="#a59a7a"/>`).join("")}<path d="M24 78h122v8H24z" fill="#cdbf9a"/><path d="M60 58h50v8H60z" fill="#b94a2c"/>`],
-  hanging_gardens: ["#bde0a8", `<path d="M20 90V70h130v20zM34 70V52h102v18zM50 52V36h70v16z" fill="#c9b27a" stroke="#6a5a30" stroke-width="1.500"/>${[28, 60, 96, 128].map((x) => `<circle cx="${x}" cy="66" r="7" fill="#3f8a3f"/>`).join("")}${[60, 85, 110].map((x) => `<circle cx="${x}" cy="48" r="6" fill="#5aa04a"/>`).join("")}<circle cx="85" cy="32" r="7" fill="#3f8a3f"/>`],
-  temple_of_artemis: ["#243a66", `<circle cx="132" cy="22" r="10" fill="#f4eed0"/><circle cx="137" cy="20" r="9" fill="#243a66"/><path d="M26 44l59-18 59 18z" fill="#e8e0c8" stroke="#8a826a" stroke-width="1.500"/>${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${32 + i * 21}" y="46" width="8" height="32" fill="#f1ead4" stroke="#8a826a"/>`).join("")}<rect x="22" y="78" width="126" height="8" fill="#cfc6aa"/><path d="M84 76l8 -20l8 20z" fill="#f2c85c" opacity=".7"/>`],
-  mausoleum: ["#6fb7c4", `<path d="M30 82V52h110v30z" fill="#ece6d6" stroke="#7a7466" stroke-width="1.500"/>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${36 + i * 14.500}" y="54" width="6" height="26" fill="#fff9e8" stroke="#aaa28c"/>`).join("")}<path d="M38 52L85 26l47 26z" fill="#d8d0bc" stroke="#7a7466"/><path d="M62 38L85 14l23 24z" fill="#c9a24a"/><rect x="20" y="82" width="130" height="8" fill="#b9b19a"/>`],
-  great_lighthouse: ["#27456f", `<path d="M70 86L76 30h18l6 56z" fill="#ece6d6" stroke="#7a7466" stroke-width="1.500"/><rect x="72" y="22" width="26" height="10" fill="#c9a24a"/><path d="M76 22l9 -12 9 12z" fill="#b94a2c"/><path d="M98 25L170 6v38z" fill="#fff2a0" opacity=".55"/><path d="M0 84q14 -7 28 0t28 0 28 0 28 0 28 0 28 0v18H0z" fill="#2f6aa8"/>`],
-  colossus: ["#9dd0e6", `<path d="M70 90l6 -34h18l6 34z" fill="#c8845a" stroke="#6a3a1a" stroke-width="1.500"/><circle cx="85" cy="40" r="9" fill="#d8946a" stroke="#6a3a1a" stroke-width="1.500"/><path d="M76 54l-18 -26" stroke="#d8946a" stroke-width="7" stroke-linecap="round"/><path d="M52 18q4 -9 8 0q-2 9 -8 0z" fill="#ff8a2a"/><path d="M0 88q14 -6 28 0t28 0 28 0 28 0 30 0v14H0z" fill="#3a7ab8"/>`],
-  statue_of_zeus: ["#3b2c5a", `<path d="M30 90V64h110v26z" fill="#6a5a3a"/><path d="M62 64l6 -34h34l6 34z" fill="#e0c24f" stroke="#6a4a10" stroke-width="1.500"/><circle cx="85" cy="22" r="10" fill="#efe0b0" stroke="#6a4a10" stroke-width="1.500"/><path d="M118 8l-12 22h9l-7 20 18 -26h-10z" fill="#fff59a"/>`],
-  sphinx: ["#f09a6a", `<path d="M10 90V58q0 -12 24 -12h54q34 0 48 22v22z" fill="#d49a52" stroke="#7a4a1c" stroke-width="1.500"/><circle cx="50" cy="34" r="12" fill="#e0aa62" stroke="#7a4a1c" stroke-width="1.500"/><path d="M36 30q14 -20 28 0v14H36z" fill="#2c4aa0" opacity=".8"/><path d="M100 20L150 78H100z" fill="#c4783a" opacity=".6"/>`],
-  circus_maximus: ["#f1b27a", `<ellipse cx="85" cy="68" rx="76" ry="24" fill="#c9a363" stroke="#6a4a1a" stroke-width="2"/><ellipse cx="85" cy="68" rx="50" ry="12" fill="#ead2a0"/>${Array.from({ length: 9 }, (_, i) => `<path d="M${22 + i * 16.500} 58v-18a5.500 5.500 0 0 1 11 0v18z" fill="#8a6a40"/>`).join("")}<path d="M60 68h16l4 -6h18" stroke="#b8301f" stroke-width="3"/><circle cx="64" cy="72" r="3.500" fill="#3a2a18"/>`],
-  piraeus: ["#a8d6f0", `<path d="M0 78q14 -6 28 0t28 0 28 0 28 0 28 0 30 0v24H0z" fill="#3a7ab8"/><path d="M40 74l6 14h54l8 -14z" fill="#7a4f23"/><path d="M72 74V26l30 40z" fill="#f2efe6" stroke="#8a8a80"/><path d="M68 74V34L46 66z" fill="#e8d8b0"/><path d="M120 50l-8 22h30l-6 -12h-10z" fill="#9a6a35"/>`],
-  appian_way: ["#cfe8a8", `<path d="M0 100V60h170v40z" fill="#7aa84a"/><path d="M70 100L82 52h6l12 48z" fill="#c9c0a8"/>${[18, 42, 122, 146].map((x) => `<path d="M${x} 70l-5 -34l5 -6l5 6z" fill="#2c6a34"/>`).join("")}<path d="M0 52q30 -14 60 -2t60 0 50 -4v14H0z" fill="#8fbf7a"/>`],
-};
+// ------------------------------------------------------------------ Wonders (the paintings are in wonders.js)
+export const PAINT_DEFS = WONDER_DEFS;
 
 export function wonderScene(id) {
-  return cached(`wonder:${id}`, () => makeWonderScene(id));
-}
-
-function makeWonderScene(id) {
-  const w = WONDER_SCENE[id] || ["#ddd", ""];
-  return svgOf("0 0 170 100", `<rect width="170" height="100" fill="${w[0]}"/>${w[1]}`);
+  return cached(`wonder:${id}`, () => svgOf("0 0 156 100", WONDER_ART[id] ? WONDER_ART[id]() : `<rect width="156" height="100" fill="#ddd"/>`));
 }
 
 export function wonderEffects(w) {
@@ -216,7 +199,7 @@ export function wonderFace(w, o = {}) {
     "div",
     { class: `wonder ${o.built ? "built" : ""} ${o.cls || ""}`.trim(), "data-wonder": w.id, ...(o.key ? { "data-key": o.key } : {}), style: o.w ? { "--w": `${o.w}px` } : {} },
     h("div", { class: "w-art" }, wonderScene(w.id)),
-    h("div", { class: "w-cost" }, [...w.cost].map((r) => res(r))),
+    h("div", { class: `w-cost n${w.cost.length}` }, [...w.cost].map((r) => res(r))),
     h("div", { class: "w-fx" }, wonderEffects(w)),
     h("div", { class: "w-nm" }, w.name),
     o.built ? h("div", { class: "w-built" }, "Built") : null,

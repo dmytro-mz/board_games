@@ -182,7 +182,7 @@ svg { display: block; }
 .wonder::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .1em #f3cf7288; pointer-events: none; }
 .w-art, .w-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .w-cost { position: absolute; left: .35em; top: .35em; bottom: 1.7em; width: 1.7em; display: flex; flex-direction: column; justify-content: center; gap: .15em; padding: .2em 0; border-radius: 1em; background: #000a; }
-.w-cost .ic { width: 1.5em; height: 1.5em; margin: 0 auto; }
+.w-cost .ic { width: 1.5em; height: 1.5em; margin: 0 auto; } .w-cost.n4 .ic { width: 1.3em; height: 1.3em; } .w-cost.n5 .ic { width: 1.04em; height: 1.04em; }
 .w-fx { position: absolute; right: .35em; top: .35em; bottom: 1.7em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .2em .25em; border-radius: 1em; background: #000a; }
 .w-fx .ic { width: 1.6em; height: 1.6em; } .w-fx .res { width: 1.4em; height: 1.4em; } .w-fx .again { color: #cfe8ff; } .w-fx .lib { color: #f4ecd0; }
 .w-fx .coin-n, .w-fx .laurel-n { width: 1.8em; height: 1.8em; font-size: .85em; } .w-fx .coin-n.big, .w-fx .laurel-n.big { width: 2em; height: 2em; }
