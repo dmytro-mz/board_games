@@ -72,4 +72,5 @@ RECIPES: dict[str, Recipe] = {
     "wizard": Recipe("archmage", 4),
     "splendor": Recipe("merchant", 4),
     "crew": Recipe("navigator", 4, max_humans=1, settings={"mission": 5}),
+    "flip7": Recipe("counter", 4),
 }
