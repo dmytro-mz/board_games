@@ -48,7 +48,12 @@ export function installDefs() {
   document.body.insertAdjacentHTML("afterbegin", DEFS);
 }
 
-const corner = (txt, cls = "") => `<text class="idx ${cls}" x="13" y="24" text-anchor="middle">${txt}</text>`;
+// Corner index: the longer the text, the smaller, so it stays inside the frame (x 6 to 25). The rotated copy at the bottom
+// occupies x 75-94, y 104-134: nothing else may reach into that box (plates and ribbons stop at x 74).
+const corner = (txt, cls = "") => {
+  const n = String(txt).length;
+  return `<text class="idx ${cls}" x="15.5" y="${n > 2 ? 22 : 24}" font-size="${n > 2 ? 11 : n > 1 ? 15 : 19}" text-anchor="middle">${txt}</text>`;
+};
 const both = (inner) => `<g>${inner}</g><g transform="rotate(180 50 70)">${inner}</g>`;
 const NAMES = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE"];
 
@@ -58,18 +63,18 @@ function numberFace(v) {
 <rect class="cfr" x="6" y="6" width="88" height="128" rx="6"/>
 <path class="wing" d="M6 52Q22 70 6 88Z"/><path class="wing" d="M94 52Q78 70 94 88Z"/>
 <text class="num${v > 9 ? " two" : ""}" x="50" y="${v > 9 ? 90 : 96}" text-anchor="middle"${rainbow}>${v}</text>
-<rect class="plate" x="22" y="108" width="56" height="14" rx="3"/><text class="pname" x="50" y="118.5" text-anchor="middle">${NAMES[v]}</text>
-${both(corner(v) + '<circle class="pip" cx="13" cy="33" r="3.2"/>')}`;
+<rect class="plate" x="26" y="108" width="48" height="14" rx="3"/><text class="pname" x="50" y="118.5" text-anchor="middle">${NAMES[v]}</text>
+${both(corner(v) + '<circle class="pip" cx="15.5" cy="33" r="3.2"/>')}`;
 }
 
 function plusFace(amount, times) {
   const big = times ? "×2" : `+${amount}`;
   return `<rect class="cbg mod" x="1.5" y="1.5" width="97" height="137" rx="9"/>
 <rect class="cfr light" x="6" y="6" width="88" height="128" rx="6"/>
-<path d="M14 118H86M14 22H86" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 5"/>
+<path d="M28 118H72M28 22H72" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 5"/>
 <text class="modnum" x="50" y="88" text-anchor="middle">${big}</text>
-<text class="cap" x="50" y="${times ? 112 : 108}" text-anchor="middle">${times ? "NUMBER CARDS" : "POINTS"}</text>
-${both(`<text class="idx light" x="13" y="24" text-anchor="middle">${big}</text>`)}`;
+<text class="cap" x="50" y="${times ? 112 : 108}" text-anchor="middle">${times ? "NUMBERS" : "POINTS"}</text>
+${both(corner(big, "light"))}`;
 }
 
 function freezeFace() {
@@ -77,8 +82,8 @@ function freezeFace() {
 <rect class="cfr light" x="6" y="6" width="88" height="128" rx="6"/>
 <rect x="6" y="6" width="88" height="128" rx="6" fill="url(#f7-dots)"/>
 <use href="#f7-flake" x="14" y="26" width="72" height="72" color="#fff"/>
-<rect class="ribbon" x="12" y="104" width="76" height="16" rx="3"/><text class="rtext" x="50" y="116" text-anchor="middle">FREEZE</text>
-${both('<use href="#f7-flake" x="6" y="10" width="15" height="15" color="#fff"/>')}`;
+<rect class="ribbon" x="26" y="104" width="48" height="16" rx="3"/><text class="rtext" x="50" y="116" text-anchor="middle">FREEZE</text>
+${both('<use href="#f7-flake" x="8" y="10" width="15" height="15" color="#fff"/>')}`;
 }
 
 function flip3Face() {
@@ -90,8 +95,8 @@ function flip3Face() {
   <rect x="37" y="24" width="34" height="48" rx="5" fill="#fffdf2"/>
 </g>
 <text class="three" x="54" y="62" text-anchor="middle">3</text>
-<rect class="ribbon sunr" x="10" y="104" width="80" height="16" rx="3"/><text class="rtext" x="50" y="116" text-anchor="middle">FLIP THREE</text>
-${both('<text class="idx light" x="13" y="24" text-anchor="middle">3</text>')}`;
+<rect class="ribbon sunr" x="26" y="100" width="48" height="22" rx="3"/><text class="rtext" x="50" y="109.5" text-anchor="middle">FLIP</text><text class="rtext" x="50" y="118.5" text-anchor="middle">THREE</text>
+${both(corner(3, "light"))}`;
 }
 
 function chanceFace() {
@@ -101,8 +106,8 @@ function chanceFace() {
 <use href="#f7-heart" x="22" y="24" width="56" height="56" color="#fff"/>
 <use href="#f7-heart" x="34" y="36" width="32" height="32" color="#e2475a"/>
 <path d="M58 80C70 80 78 72 78 62" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-<rect class="ribbon rosr" x="9" y="100" width="82" height="22" rx="3"/><text class="rtext" x="50" y="109.5" text-anchor="middle">SECOND</text><text class="rtext" x="50" y="118.5" text-anchor="middle">CHANCE</text>
-${both('<use href="#f7-heart" x="6.5" y="10" width="13" height="13" color="#fff"/>')}`;
+<rect class="ribbon rosr" x="26" y="100" width="48" height="22" rx="3"/><text class="rtext" x="50" y="109.5" text-anchor="middle">SECOND</text><text class="rtext" x="50" y="118.5" text-anchor="middle">CHANCE</text>
+${both('<use href="#f7-heart" x="9" y="11" width="13" height="13" color="#fff"/>')}`;
 }
 
 const BACK = `<rect x="1.5" y="1.5" width="97" height="137" rx="9" fill="#0a2f44" stroke="#04161f" stroke-width="2"/>
