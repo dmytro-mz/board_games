@@ -328,6 +328,8 @@ def main() -> None:
             if n == "I" and len(polys) == 1:
                 c = polys[0]
                 merged_walls = [d_poly(w, False) for w in walls_of(c)]
+                # the wall the two cities share runs from where they meet on to the corner of the tile (as on the sheet)
+                merged_walls.append(d_poly(np.array([[3.5, 0.0], [13.0, 20.0]]), False))
                 ib = nearest(c, (11, 23))
                 ia = nearest(c, (14, 19))
                 i0 = nearest(c, (0, 0))
