@@ -23,6 +23,15 @@ const SECTIONS = [
   ],
 ];
 
+// The distribution sheet, left to right and top to bottom: [kind, turn as drawn on the sheet, the starting tile?]
+const SHEET = [
+  ["B", 0], ["A", 0], ["C", 0], ["R", 0], ["Q", 0],
+  ["T", 0], ["S", 0], ["N", 0], ["M", 0], ["P", 0],
+  ["O", 0], ["G", 1], ["F", 1], ["I", 0], ["H", 0],
+  ["E", 0], ["J", 0], ["K", 0], ["L", 0], ["D", 0],
+  ["U", 0], ["V", 0], ["W", 0], ["X", 0], ["D", 0, true],
+];
+
 export function showRules(config, state, start = "rules") {
   const unseen = state?.game?.unseen || null;
   const tab = { now: start };
@@ -38,14 +47,23 @@ export function showRules(config, state, start = "rules") {
       body.replaceChildren(...SECTIONS.map(([title, ...content]) => h("section", { class: "rsec" }, h("h3", {}, title), ...content)));
     } else {
       body.replaceChildren(
-        h("p", { class: "rsec-note" }, `72 tiles (the dark-backed starting tile is one of the four D tiles).${unseen ? " Counts show the tiles still to be drawn." : ""}`),
+        h("p", { class: "rsec-note" }, `72 tiles in the order and the turn of the distribution sheet.${unseen ? " Counts show the tiles still to be drawn." : ""}`),
         h(
           "div",
           { class: "guide" },
-          config.tile_order.map((k) => {
+          SHEET.map(([k, rot, start]) => {
             const t = config.tiles[k];
-            const left = unseen ? unseen[k] || 0 : null;
-            return h("div", { class: `guide-tile${left === 0 ? " none" : ""}`, title: t.title }, tileSvg(k, 0, 64), h("b", {}, k), h("small", {}, left == null ? `×${t.count}` : `${left} of ${t.count} left`), h("span", { class: "gt-name" }, t.title));
+            const total = start ? 1 : t.count - (k === "D" ? 1 : 0);
+            const left = unseen && !start ? unseen[k] || 0 : null;
+            const title = start ? "Starting tile (a D tile): placed first, upright" : t.title;
+            return h(
+              "div",
+              { class: `guide-tile${start ? " start" : ""}${left === 0 ? " none" : ""}`, title },
+              tileSvg(k, rot, 64),
+              h("b", {}, start ? "Start" : k),
+              h("small", {}, left == null ? `×${total}` : `${left} of ${total} left`),
+              h("span", { class: "gt-name" }, title),
+            );
           }),
         ),
       );
