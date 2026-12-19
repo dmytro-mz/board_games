@@ -226,31 +226,39 @@ export function cardLines(c) {
   if (c.science) out.push(`Scientific symbol: ${SCI_NAMES[c.science]}. Two matching symbols earn a Progress token; six different symbols win the game.`);
   if (c.gain) out.push(`Take ${c.gain} coins now.`);
   if (c.per) out.push(`Take ${c.per_n} coin${c.per_n > 1 ? "s" : ""} for each ${c.per === "wonder" ? "Wonder built in your city" : `${c.per} card in your city`} (this one included, if it counts) when you build it.`);
-  if (c.guild) out.push(GUILD_TEXT[c.guild]);
+  if (c.guild) out.push(...GUILD_TEXT[c.guild]);
   if (c.vp) out.push(`Worth ${c.vp} victory point${c.vp > 1 ? "s" : ""}.`);
   if (c.gives) out.push(`Gives the ${CHAIN_NAMES[c.gives]} symbol: a later card showing it is free.`);
   return out;
 }
+const colourGuild = (col) => [
+  `When you build it: take 1 coin for each ${col} card in the city with more ${col} cards — yours or your opponent's.`,
+  `At the end of the game: 1 victory point for each ${col} card in the city with more ${col} cards at that time.`,
+  `Example: you have 2 ${col} cards, your opponent 4: you take 4 coins (and score 4 points if it is still so at the end).`,
+];
 const GUILD_TEXT = {
-  merchants: "Now: 1 coin per yellow card in the city that has the most. End: 1 point per yellow card in the city that has the most.",
-  magistrates: "Now: 1 coin per blue card in the city that has the most. End: 1 point per blue card in the city that has the most.",
-  scientists: "Now: 1 coin per green card in the city that has the most. End: 1 point per green card in the city that has the most.",
-  tacticians: "Now: 1 coin per red card in the city that has the most. End: 1 point per red card in the city that has the most.",
-  shipowners: "Now: 1 coin per brown and grey card in the city that has the most (one city for both). End: 1 point for each.",
-  builders: "End: 2 points per Wonder in the city that has the most Wonders.",
-  moneylenders: "End: 1 point per set of 3 coins in the richest city.",
+  merchants: colourGuild("yellow"),
+  magistrates: colourGuild("blue"),
+  scientists: colourGuild("green"),
+  tacticians: colourGuild("red"),
+  shipowners: [
+    "When you build it: take 1 coin for each brown and grey card (both colours together) in the city with more of them — yours or your opponent's.",
+    "At the end of the game: 1 victory point for each brown and grey card in the city with more of them at that time.",
+  ],
+  builders: ["At the end of the game: 2 victory points for each Wonder built in the city with more Wonders — yours or your opponent's."],
+  moneylenders: ["At the end of the game: 1 victory point for every 3 coins in the richer city — yours or your opponent's (only full sets of 3 count)."],
 };
 
 export function wonderLines(w) {
   const out = [];
-  if (w.gain) out.push(`Take ${w.gain} coins.`);
-  if (w.steal) out.push(`Your opponent loses ${w.steal} coins.`);
-  if (w.shields) out.push(`${w.shields} shield${w.shields > 1 ? "s" : ""}.`);
-  if (w.choice) out.push(`Produces one of ${[...w.choice].map((r) => RES_NAMES[r]).join(" / ")} each turn.`);
-  if (w.destroy) out.push(`Discard a ${w.destroy} card of your opponent's city.`);
-  if (w.effect === "library") out.push("Draw 3 of the Progress tokens set aside at the start, take one and play it.");
-  if (w.effect === "mausoleum") out.push("Build a card of your choice from the discard pile for free.");
-  if (w.again) out.push("Play again at once.");
-  if (w.vp) out.push(`Worth ${w.vp} victory point${w.vp > 1 ? "s" : ""}.`);
+  if (w.gain) out.push(`Take ${w.gain} coins from the bank.`);
+  if (w.steal) out.push(`Your opponent loses ${w.steal} coins (they go back to the bank).`);
+  if (w.shields) out.push(`${w.shields} shield${w.shields > 1 ? "s" : ""}: the Conflict pawn moves ${w.shields} space${w.shields > 1 ? "s" : ""} towards your opponent's capital.`);
+  if (w.choice) out.push(`Every turn, produces one of ${[...w.choice].map((r) => RES_NAMES[r]).join(" / ")}, your choice (it does not raise your opponent's trading prices).`);
+  if (w.destroy) out.push(`Take one ${w.destroy} card from your opponent's city and put it in the discard pile.`);
+  if (w.effect === "library") out.push("Draw 3 of the 5 Progress tokens set aside at the start, keep one of them and return the other two to the box.");
+  if (w.effect === "mausoleum") out.push("Look through the discard pile and build one card from it for free.");
+  if (w.again) out.push("Play a second turn right after this one.");
+  if (w.vp) out.push(`Worth ${w.vp} victory point${w.vp > 1 ? "s" : ""} at the end of the game.`);
   return out;
 }

@@ -838,7 +838,7 @@ function renderStage(st) {
   const stage = $("#stage");
   if (g.phase === "draft") {
     const mine = canAct(st) && g.pending?.kind === "wonder";
-    const inner = h("div", { class: "draft", "data-key": "draft" }, h("h3", {}, "Wonder selection"), h("p", { class: "tip" }, "Eight Wonders will be built or left unbuilt over the game, but only seven can ever stand. Each of you takes four."), h("div", { class: "offer" }, g.offer.map((id) => h("div", { class: `offer-card ${mine ? "pickable" : ""}`, "data-key": id, onclick: () => mine && act({ type: "pick_wonder", wonder: id }) }, wonderFace(wonder(id), { cls: "big" }), mine ? h("button", { class: "btn primary small" }, "Choose") : null))));
+    const inner = h("div", { class: "draft", "data-key": "draft" }, h("h3", {}, "Wonder selection"), h("p", { class: "tip" }, "Eight Wonders will be built or left unbuilt over the game, but only seven can ever stand. Each of you takes four."), h("p", { class: "tip" }, mine ? "Click a Wonder to read what it does; Choose takes it." : "Click a Wonder to read what it does."), h("div", { class: "offer" }, g.offer.map((id) => h("div", { class: `offer-card ${mine ? "pickable" : ""}`, "data-key": id }, h("div", { class: "offer-face", title: "What does it do?", onclick: () => showDetail({ wonder: id, offer: true }) }, wonderFace(wonder(id), { cls: "big" })), h("ul", { class: "offer-lines" }, wonderLines(wonder(id)).map((l) => h("li", {}, l))), mine ? h("button", { class: "btn primary small offer-choose", onclick: () => act({ type: "pick_wonder", wonder: id }) }, "Choose") : null))));
     morph(stage, [inner]);
     return;
   }
@@ -972,10 +972,19 @@ function detailDialog(d) {
   }
   if (d.wonder) {
     const w = wonder(d.wonder);
-    return dismissable(h("div", { class: "backdrop pick-bd" }, h("div", { class: "pick wide" }, h("div", { class: "pk-face wonder-face", style: { "--w": "300px" } }, wonderFace(w)), h("div", { class: "pk-info" }, h("h2", {}, w.name), h("ul", { class: "lines" }, wonderLines(w).map((l) => h("li", {}, l))), h("p", { class: "cost-line" }, "Cost: ", [...w.cost].map((r) => ic(`res-${r}`, "res"))), h("div", { class: "pk-actions" }, h("button", { class: "btn", onclick: closeAll }, "Close"))))));
+    return dismissable(h("div", { class: "backdrop pick-bd" }, h("div", { class: "pick wide" }, h("div", { class: "pk-face wonder-face", style: { "--w": "300px" } }, wonderFace(w)), h("div", { class: "pk-info" }, h("h2", {}, w.name), h("ul", { class: "lines" }, wonderLines(w).map((l) => h("li", {}, l))), h("p", { class: "cost-line" }, "Cost to build later: ", [...w.cost].map((r) => ic(`res-${r}`, "res"))), wonderActions(d)))));
   }
   const t = S.cfg.tokens[d.token];
   return dismissable(h("div", { class: "backdrop pick-bd" }, h("div", { class: "pick" }, h("div", { class: "pk-face" }, tokenFace(t, { w: 120 })), h("div", { class: "pk-info" }, h("h2", {}, t.name), h("p", {}, t.text), h("div", { class: "pk-actions" }, h("button", { class: "btn", onclick: closeAll }, "Close"))))));
+}
+
+/** The buttons under a Wonder's description: in the draft, the player choosing may take it from there. */
+function wonderActions(d) {
+  const st = S.state;
+  const g = st?.game;
+  const choosing = d.offer && g?.phase === "draft" && canAct(st) && g.pending?.kind === "wonder" && g.offer.includes(d.wonder);
+  if (!choosing) return h("div", { class: "pk-actions" }, h("button", { class: "btn", onclick: closeAll }, "Close"));
+  return h("div", { class: "pk-actions" }, h("button", { class: "btn primary", onclick: () => { closeAll(); act({ type: "pick_wonder", wonder: d.wonder }); } }, "Choose this Wonder"), h("button", { class: "btn", onclick: closeAll }, "Back"));
 }
 
 function costText(c) {

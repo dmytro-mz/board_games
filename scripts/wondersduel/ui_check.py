@@ -47,7 +47,12 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     offers = page.locator(".offer-card.pickable")
     if await offers.count():
         await shot("draft")
-        await offers.nth(rng.randrange(await offers.count())).click()
+        pick = offers.nth(rng.randrange(await offers.count()))
+        if rng.random() < 0.5:  # read the Wonder first, then take it from its description
+            await pick.locator(".offer-face").click()
+            await page.locator(".pick-bd .btn.primary").click()
+            return "draft (from the description)"
+        await pick.locator(".offer-choose").click()
         return "draft"
     open_slots = page.locator(".slot.open")
     if await open_slots.count():
