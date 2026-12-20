@@ -20,7 +20,7 @@ src/boardgames/          the platform (one package)
   static/shared/         modules games import: platform.js (identity, URLs, leaveRoom, frameLoop),
                          dom.js (h/s/morph/toast/dialog)
 src/<game>/              one top-level package per game: avenue azul blokus carcassonne cascadia codenames crew flip7 harmonies karak lostcities lotrduel
-                         pandemic phase10 catan skyjo skyteam splendor sumo toybattle ttr wizard. Inside: game/ (pure rules engine), bots/, web/room.py, web/spec.py,
+                         pandemic phase10 catan skyjo skyteam splendor sumo toybattle ttr wizard wondersduel. Inside: game/ (pure rules engine), bots/, web/room.py, web/spec.py,
                          web/static/ (vanilla JS client), cli.py (bot tools), plus game-specific bits (rl/, nn/…).
                          Each has its own CLAUDE.md with the game's invariants.
 tests/platform/          party + server tests     tests/<game>/   each game's tests

@@ -48,6 +48,7 @@ module-name = [
     "toybattle",
     "ttr",
     "wizard",
+    "wondersduel",
 ]
 
 [dependency-groups]
@@ -91,4 +92,4 @@ testpaths = ["tests"]
 # importlib: every game has its own tests/<game>/test_engine.py, so module names must not collide.
 addopts = "-q --import-mode=importlib"
 # Shared helper modules of these suites (`from pandemic_helpers import ...`).
-pythonpath = ["tests/pandemic", "tests/phase10", "tests/lotrduel", "tests/crew"]
+pythonpath = ["tests/pandemic", "tests/phase10", "tests/lotrduel", "tests/crew", "tests/wondersduel"]
