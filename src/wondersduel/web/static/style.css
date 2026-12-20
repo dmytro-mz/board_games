@@ -121,13 +121,13 @@ svg { display: block; }
 /* ------------------------------------------------------------------ icon badges used on cards, Wonders and chips */
 .coin-n, .laurel-n { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.9em; height: 1.9em; flex: none; vertical-align: middle; }
 .coin-n .ic, .laurel-n .ic { position: absolute; inset: 0; width: 100%; height: 100%; }
-.coin-n b { position: relative; font: 800 1.2em/1 var(--font-b); color: #3a2204; text-shadow: 0 .04em 0 #fff7; }
-.laurel-n b { position: relative; font: 800 1em/1 var(--font-b); color: #1d4a27; }
+.coin-n b { position: relative; top: -.07em; font: 800 1em/1 var(--font-b); color: #3a2204; text-shadow: 0 .04em 0 #fff7; }
+.laurel-n b { position: relative; top: -.07em; font: 800 1em/1 var(--font-b); color: #1d4a27; }
 .coin-n.big, .laurel-n.big { width: 2.5em; height: 2.5em; }
-.coin-n.big b { font-size: 1.5em; } .laurel-n.big b { font-size: 1.3em; }
+.coin-n.big b { font-size: 1.3em; } .laurel-n.big b { font-size: 1.3em; }
 .coin-n.sm, .laurel-n.sm { width: 1.4em; height: 1.4em; }
-.coin-n.sm b { font-size: .95em; } .laurel-n.sm b { font-size: .78em; }
-.laurel-n.d2 b { font-size: .8em; } .laurel-n.big.d2 b { font-size: 1em; } .laurel-n.sm.d2 b { font-size: .62em; }
+.coin-n.sm b { font-size: .75em; } .laurel-n.sm b { font-size: .78em; }
+.coin-n.d2 b { font-size: .8em; } .coin-n.big.d2 b { font-size: 1.05em; } .coin-n.sm.d2 b { font-size: .6em; } .laurel-n.d2 b { font-size: .8em; } .laurel-n.big.d2 b { font-size: 1em; } .laurel-n.sm.d2 b { font-size: .62em; }
 .coin-n.neg b::before { content: "−"; }
 .colorcard { display: inline-flex; width: 1.5em; height: 1.9em; }
 .colorcard .ic { width: 100%; height: 100%; }
@@ -187,6 +187,7 @@ svg { display: block; }
 .w-fx { position: absolute; right: .35em; top: .35em; bottom: 1.7em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .2em .25em; border-radius: 1em; background: #000a; }
 .w-fx .ic { width: 1.6em; height: 1.6em; } .w-fx .res { width: 1.4em; height: 1.4em; } .w-fx .again { color: #cfe8ff; } .w-fx .lib { color: #f4ecd0; }
 .w-fx .coin-n, .w-fx .laurel-n { width: 1.8em; height: 1.8em; font-size: .85em; } .w-fx .coin-n.big, .w-fx .laurel-n.big { width: 2em; height: 2em; }
+.w-fx .laurel-n.big b { font-size: 1em; } .w-fx .laurel-n.big.d2 b { font-size: .82em; } .w-fx .coin-n.big b { font-size: 1.05em; } .w-fx .coin-n.big.d2 b { font-size: .85em; }
 .w-fx .slash { display: none; } .w-fx .colorcard { width: 1.2em; height: 1.55em; }
 .w-nm { position: absolute; left: 0; right: 0; bottom: 0; height: 1.6em; display: flex; align-items: center; justify-content: center; padding: 0 .3em; font: 700 .78em/1 var(--font-h); background: linear-gradient(#3a2a12cc, #1a1208ee); border-top: .1em solid #f3cf7288; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wonder.built .w-art { filter: saturate(.5) brightness(.75); }

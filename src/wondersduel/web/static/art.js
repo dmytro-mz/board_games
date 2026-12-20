@@ -12,7 +12,7 @@ export const SCI_NAMES = { globe: "Armillary sphere", wheel: "Wheel", sundial: "
 export const CHAIN_NAMES = { horseshoe: "Horseshoe", sword: "Sword", tower: "Tower", book: "Book", gear: "Gear", mask: "Mask", moon: "Moon", drop: "Drop", vase: "Vase", barrel: "Barrel", target: "Target", helmet: "Helmet", harp: "Harp", lamp: "Lamp", pillar: "Pillar", sun: "Sun", portico: "Portico" };
 export const COLOR_HEX = { brown: "#8a5a2b", grey: "#8a8f96", blue: "#3478c0", green: "#43a04e", yellow: "#e8b52c", red: "#c8452a", purple: "#8c4cab" };
 
-const coinN = (n, cls = "") => h("span", { class: `coin-n ${cls}` }, ic("coin"), h("b", {}, n));
+const coinN = (n, cls = "") => h("span", { class: `coin-n ${cls} ${String(n).length > 1 || /neg/.test(cls) ? "d2" : ""}` }, ic("coin"), h("b", {}, n));
 const GUILD_COLOR = { merchants: "yellow", magistrates: "blue", scientists: "green", tacticians: "red" };
 const laurelN = (n, cls = "") => h("span", { class: `laurel-n ${cls} ${String(n).length > 1 ? "d2" : ""}` }, ic("laurel"), h("b", {}, n));
 const colorIc = (color) => h("span", { class: "colorcard", style: { color: COLOR_HEX[color] } }, ic("cardcol"));
