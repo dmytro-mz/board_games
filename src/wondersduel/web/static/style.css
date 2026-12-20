@@ -182,9 +182,10 @@ svg { display: block; }
 .w-cost { position: absolute; left: .35em; top: .35em; bottom: 1.7em; width: 1.7em; display: flex; flex-direction: column; justify-content: center; gap: .15em; padding: .2em 0; border-radius: 1em; background: #000a; }
 .w-cost .ic { width: 1.5em; height: 1.5em; margin: 0 auto; } .w-cost.n4 .ic { width: 1.3em; height: 1.3em; } .w-cost.n5 .ic { width: 1.04em; height: 1.04em; }
 .w-fx { position: absolute; right: .35em; top: .35em; bottom: 1.7em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .2em .25em; border-radius: 1em; background: #000a; }
-.w-fx .ic { width: 1.6em; height: 1.6em; } .w-fx .res { width: 1.4em; height: 1.4em; } .w-fx .again { color: #cfe8ff; } .w-fx .lib { color: #f4ecd0; }
-.w-fx .coin-n, .w-fx .laurel-n { width: 1.8em; height: 1.8em; font-size: .85em; } .w-fx .coin-n.big, .w-fx .laurel-n.big { width: 2em; height: 2em; }
-.w-fx .slash { display: none; } .w-fx .colorcard { width: 1.4em; height: 1.8em; }
+.w-fx { --fx: 1.7em; } .w-fx.n4 { --fx: 1.4em; gap: .05em; } .w-fx.n5 { --fx: 1.15em; gap: .05em; }
+.w-fx .ic, .w-fx .res, .w-fx .coin-n, .w-fx .laurel-n, .w-fx .coin-n.big, .w-fx .laurel-n.big { width: var(--fx); height: var(--fx); flex: none; }
+.w-fx .destroy { width: var(--fx); height: var(--fx); align-items: center; justify-content: center; }
+.w-fx .slash { display: none; } .w-fx .colorcard { width: 1.15em; height: 1.5em; }
 .w-nm { position: absolute; left: 0; right: 0; bottom: 0; height: 1.6em; display: flex; align-items: center; justify-content: center; padding: 0 .3em; font: 700 .78em/1 var(--font-h); background: linear-gradient(#3a2a12cc, #1a1208ee); border-top: .1em solid #f3cf7288; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wonder.built .w-art { filter: saturate(.5) brightness(.75); }
 .w-built { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: .05em .5em; border: .1em solid #f3cf72; border-radius: .3em; color: #f3cf72; font: 800 .8em var(--font-h); letter-spacing: .1em; text-transform: uppercase; background: #000b; }
@@ -378,3 +379,4 @@ table.score tr.total td { font: 800 17px var(--font-h); color: var(--ink); borde
 }
 @media (max-width: 560px) { .brand { display: none; } .c-wonders { grid-template-columns: repeat(2, minmax(0, 1fr)); } .c-wonders .wonder { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .pawn { transition: none; } .popped, .ptoken.pickable .pt-disc { animation: none; } }
+.w-fx .colorcard .ic { width: 100%; height: 100%; }

@@ -203,6 +203,13 @@ export function wonderScene(id) {
   return cached(`wonder:${id}`, () => svgOf("0 0 156 100", WONDER_ART[id] ? WONDER_ART[id]() : `<rect width="156" height="100" fill="#ddd"/>`));
 }
 
+// The column of effects: as many tokens as the Wonder has, all one size; the more there are, the smaller they get.
+function wonderFx(w) {
+  const items = wonderEffects(w);
+  const n = items.filter((e) => !e.classList.contains("slash")).length;
+  return h("div", { class: `w-fx n${Math.min(n, 5)}` }, items);
+}
+
 export function wonderEffects(w) {
   const out = [];
   if (w.gain) out.push(coinN(w.gain, "big"));
@@ -210,9 +217,9 @@ export function wonderEffects(w) {
   if (w.choice) out.push(...[...w.choice].flatMap((r, i) => (i ? [slash(), res(r)] : [res(r)])));
   if (w.shields) out.push(...Array.from({ length: w.shields }, () => ic("shield", "shield")));
   if (w.destroy) out.push(h("span", { class: "destroy" }, colorIc(w.destroy), ic("cross")));
-  if (w.effect === "library") out.push(ic("tok-law", "lib"));
-  if (w.effect === "mausoleum") out.push(ic("cards", "mausoleum"));
-  if (w.again) out.push(ic("again", "again"));
+  if (w.effect === "library") out.push(ic("fx-law", "lib"));
+  if (w.effect === "mausoleum") out.push(ic("fx-cards", "mausoleum"));
+  if (w.again) out.push(ic("fx-again", "again"));
   if (w.vp) out.push(laurelN(w.vp, "big"));
   return out;
 }
@@ -223,7 +230,7 @@ export function wonderFace(w, o = {}) {
     { class: `wonder ${o.built ? "built" : ""} ${o.cls || ""}`.trim(), "data-wonder": w.id, ...(o.key ? { "data-key": o.key } : {}), style: o.w ? { "--w": `${o.w}px` } : {} },
     h("div", { class: "w-art" }, wonderScene(w.id)),
     h("div", { class: `w-cost n${w.cost.length}` }, [...w.cost].map((r) => res(r))),
-    h("div", { class: "w-fx" }, wonderEffects(w)),
+    wonderFx(w),
     h("div", { class: "w-nm" }, w.name),
     o.built ? h("div", { class: "w-built" }, "Built") : null,
   );

@@ -192,6 +192,9 @@ const laurel = () => {
   return leaves.join("");
 };
 
+const AGAIN = line("M19.4 10.2A7.6 7.6 0 0 0 5.6 7.6M4.6 13.8a7.6 7.6 0 0 0 13.8 2.6", 2.2) + solid("M3 3.6l.6 6.4 5.8-2.8zM21 20.4l-.6-6.4-5.8 2.8z");
+const CARDS = `<g stroke="#000" stroke-opacity=".55" stroke-width="1"><rect x="3" y="5" width="12" height="16" rx="2" fill="#7a5a30" transform="rotate(-10 9 13)"/><rect x="9" y="3" width="12" height="16" rx="2" fill="#a07d44" transform="rotate(8 15 11)"/></g><path d="M12.6 7.4h6.2M12.4 10h6.2" stroke="#f6e7c4" stroke-width=".9" transform="rotate(8 15 11)"/>`;
+
 export const MISC = {
   coin: disc("coin", `<circle cx="12" cy="12" r="7.6" fill="none" stroke="#9a6a0c" stroke-width=".7" stroke-dasharray=".6 .9"/>`),
   shield: disc("shield", [45, -45].map((a) => `<g transform="rotate(${a} 12 12)">${solid("M11.1 2.6l.9-1 .9 1v11.4h-1.8z", "#fbf1da")}${solid("M8.4 14h7.2v1.5H8.4zM11.2 15.5h1.6v3.4h-1.6z", "#f0c04a")}<circle cx="12" cy="19.7" r="1.1" fill="#f0c04a"/></g>`).join("") + `<circle cx="12" cy="12" r="10.7" fill="none" stroke="#f3cf72" stroke-width=".9"/>`),
@@ -201,9 +204,13 @@ export const MISC = {
   wonder:
     `<path d="M1.8 20.6L11 4.2l3.6 16.4z" fill="url(#wdi-gold)" stroke="#5a3a06" stroke-width=".8" stroke-linejoin="round"/><path d="M11 4.2l11.2 16.4h-7.6z" fill="#a8720e" stroke="#5a3a06" stroke-width=".8" stroke-linejoin="round"/>` +
     `<path d="M5.6 13.8h7.2M3.8 17.2h9.9M15.4 13.8l2.6 0M16.9 17.2h3.4" stroke="#6e4806" stroke-width=".5" opacity=".7"/><path d="M11 4.2l-.9 1.6 1.3.3z" fill="#fff6c8"/>`,
-  again: line("M19.4 10.2A7.6 7.6 0 0 0 5.6 7.6M4.6 13.8a7.6 7.6 0 0 0 13.8 2.6", 2.2) + solid("M3 3.6l.6 6.4 5.8-2.8zM21 20.4l-.6-6.4-5.8 2.8z"),
+  again: AGAIN,
+  // the same three as minted discs, so every effect on a Wonder is a token of one size
+  "fx-again": disc("g", `<g color="#fff" transform="translate(5 5) scale(.58)">${AGAIN}</g>`),
+  "fx-law": disc("p", `<g color="#4a2e08" transform="translate(5.2 5.2) scale(.57)">${TOKEN.law}</g>`),
+  "fx-cards": disc("s", `<g transform="translate(5.2 5.4) scale(.57)">${CARDS}</g>`),
   trash: `<g fill="none" stroke="currentColor" stroke-width="1.7" ${ST}><path d="M5 7h14l-1.200 13.500H6.200zM3.500 7h17M9.500 7V4h5v3M10 11v6M14 11v6"/></g>`,
-  cards: `<g stroke="#000" stroke-opacity=".55" stroke-width="1"><rect x="3" y="5" width="12" height="16" rx="2" fill="#7a5a30" transform="rotate(-10 9 13)"/><rect x="9" y="3" width="12" height="16" rx="2" fill="#a07d44" transform="rotate(8 15 11)"/></g><path d="M12.6 7.4h6.2M12.4 10h6.2" stroke="#f6e7c4" stroke-width=".9" transform="rotate(8 15 11)"/>`,
+  cards: CARDS,
   eye: `<g fill="none" stroke="currentColor" stroke-width="1.700" ${ST}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g>`,
   crown: solid("M2.6 18.6L1.6 7.4l5.4 4.6L12 3.6l5 8.4 5.4-4.6-1 11.2zM3 19.8h18v2.2H3z") + `<circle cx="12" cy="15.4" r="1.4" fill="#0006"/><circle cx="7" cy="16" r="1" fill="#0006"/><circle cx="17" cy="16" r="1" fill="#0006"/>`,
   quest: `<path d="M5 3.500h14v11L12 20.500l-7-6z" fill="none" stroke="currentColor" stroke-width="1.700" ${ST}/>`,
