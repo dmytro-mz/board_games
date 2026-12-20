@@ -13,7 +13,8 @@ export const CHAIN_NAMES = { horseshoe: "Horseshoe", sword: "Sword", tower: "Tow
 export const COLOR_HEX = { brown: "#8a5a2b", grey: "#8a8f96", blue: "#3478c0", green: "#43a04e", yellow: "#e8b52c", red: "#c8452a", purple: "#8c4cab" };
 
 const coinN = (n, cls = "") => h("span", { class: `coin-n ${cls}` }, ic("coin"), h("b", {}, n));
-const laurelN = (n, cls = "") => h("span", { class: `laurel-n ${cls}` }, ic("laurel"), h("b", {}, n));
+const GUILD_COLOR = { merchants: "yellow", magistrates: "blue", scientists: "green", tacticians: "red" };
+const laurelN = (n, cls = "") => h("span", { class: `laurel-n ${cls} ${String(n).length > 1 ? "d2" : ""}` }, ic("laurel"), h("b", {}, n));
 const colorIc = (color) => h("span", { class: "colorcard", style: { color: COLOR_HEX[color] } }, ic("cardcol"));
 const res = (r, cls = "") => ic(`res-${r}`, `res ${cls}`);
 const slash = () => h("i", { class: "slash" }, "/");
@@ -38,8 +39,17 @@ export function effectNodes(c) {
   return out;
 }
 
+// The glyph in the ring of a Guild card: the card colour(s) it counts, the Wonder, the coin.
+function guildGlyph(g, dark) {
+  const card = (color, x = 0) => `<use href="#wd-cardcol" x="${x}" style="color:${COLOR_HEX[color]}" width="24" height="24"/>`;
+  const col = GUILD_COLOR[g];
+  if (col) return card(col);
+  if (g === "shipowners") return `<g transform="translate(5 3) scale(.86)">${card("brown", -4)}${card("grey", 4)}</g>`;
+  return `<use href="#wd-${g === "builders" ? "wonder" : "coin"}" style="color:${dark}"/>`;
+}
+
 function guildNodes(g) {
-  const col = { merchants: "yellow", magistrates: "blue", scientists: "green", tacticians: "red" }[g];
+  const col = GUILD_COLOR[g];
   if (col) return [colorIc(col), coinN(1, "sm"), laurelN(1, "sm")];
   if (g === "shipowners") return [colorIc("brown"), colorIc("grey"), coinN(1, "sm"), laurelN(1, "sm")];
   if (g === "builders") return [ic("wonder", "wonder-mini"), laurelN(2)];
@@ -96,7 +106,7 @@ function motif(c, k, p) {
     case "grey":
       return c.prod === "g"
         ? `<path d="M42 14h16v16l16 30a7 7 0 0 1-6 10H32a7 7 0 0 1-6-10l16-30z" fill="#d6f0ff" stroke="#17506f" stroke-width="2"/><path d="M30 52h40" stroke="#2f8fc8" stroke-width="7"/><circle cx="45" cy="58" r="2.500" fill="#fff8"/><circle cx="56" cy="46" r="2" fill="#fff8"/>`
-        : `<path d="M22 22h50a8 8 0 0 1 8 8v34H30a8 8 0 0 1-8-8z" fill="#f8e8c2" stroke="#62421a" stroke-width="2"/><path d="M22 22a8 8 0 0 0 0 16h8M38 38h34M38 48h34M38 58h24" fill="none" stroke="#62421a" stroke-width="2"/>${[0, 1, 2].map((i) => `<path d="M${10 + i * 6} 70V40" stroke="#7a9b4a" stroke-width="2.400"/>`).join("")}`;
+        : `<g transform="translate(9 6) scale(.8)"><path d="M22 22h50a8 8 0 0 1 8 8v34H30a8 8 0 0 1-8-8z" fill="#f8e8c2" stroke="#62421a" stroke-width="2"/><path d="M22 22a8 8 0 0 0 0 16h8M38 38h34M38 48h34M38 58h24" fill="none" stroke="#62421a" stroke-width="2"/></g>`;
     case "red": {
       const banners = Array.from({ length: Math.max(1, c.shields || 1) }, (_, i) => `<path d="M${22 + i * 22} 14v22l7 -5 7 5V14z" fill="#b8301f" stroke="#2a0a05" stroke-width="1.300"/>`).join("");
       const tower = `<path d="M30 66V30h-5v-8h8v4h6v-4h8v4h6v-4h8v8h-5v36z" fill="#b8a898" stroke="#3a2e22" stroke-width="1.500"/><path d="M45 66V52a5 5 0 0 1 10 0v14z" fill="#2a1a12"/>`;
@@ -118,7 +128,7 @@ function motif(c, k, p) {
       return `<path d="M14 34L24 18h52l10 16z" fill="${accent}"/><path d="M14 34q9 8 18 0t18 0 18 0 18 0" fill="#f4e4c4"/><path d="M20 38v28M80 38v28" stroke="#5a3715" stroke-width="3"/>${crates}<circle cx="50" cy="60" r="7" fill="#f0c33c" stroke="#7a5410" stroke-width="1.500"/>`;
     }
     case "purple":
-      return `<path d="M14 68V30M86 68V30" stroke="#efe3f6" stroke-width="9"/><path d="M8 30h24M68 30h24" stroke="#efe3f6" stroke-width="4"/><circle cx="50" cy="38" r="19" fill="${accent}" stroke="${dark}" stroke-width="2.500"/><g transform="translate(36 24)" color="${dark}"><svg width="28" height="28" viewBox="0 0 24 24"><use href="#wd-${c.guild === "builders" ? "wonder" : c.guild === "moneylenders" ? "coin" : "cardcol"}"/></svg></g><path d="M30 68h40l-5 -10H35z" fill="#e1d3ea"/>`;
+      return `<path d="M14 68V30M86 68V30" stroke="#efe3f6" stroke-width="9"/><path d="M8 30h24M68 30h24" stroke="#efe3f6" stroke-width="4"/><circle cx="50" cy="38" r="19" fill="${accent}" stroke="${dark}" stroke-width="2.500"/><g transform="translate(36 24)" color="${dark}"><svg width="28" height="28" viewBox="0 0 24 24">${guildGlyph(c.guild, dark)}</svg></g><path d="M30 68h40l-5 -10H35z" fill="#e1d3ea"/>`;
     default:
       return "";
   }

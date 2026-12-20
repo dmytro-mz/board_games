@@ -34,6 +34,7 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
         if shots and name not in seen:
             seen.add(name)
             shots.mkdir(parents=True, exist_ok=True)
+            await page.wait_for_timeout(500)  # let dialogs finish fading in
             await page.screenshot(path=str(shots / f"{name}.png"))
 
     if await page.locator(".over-bd .modal").count():

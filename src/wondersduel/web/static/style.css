@@ -121,12 +121,13 @@ svg { display: block; }
 /* ------------------------------------------------------------------ icon badges used on cards, Wonders and chips */
 .coin-n, .laurel-n { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.9em; height: 1.9em; flex: none; vertical-align: middle; }
 .coin-n .ic, .laurel-n .ic { position: absolute; inset: 0; width: 100%; height: 100%; }
-.coin-n b { position: relative; font: 800 1.05em/1 var(--font-h); color: #3a2204; text-shadow: 0 .04em 0 #fff7; }
-.laurel-n b { position: relative; font: 800 1.05em/1 var(--font-h); color: #1d4a27; }
+.coin-n b { position: relative; font: 800 1.2em/1 var(--font-b); color: #3a2204; text-shadow: 0 .04em 0 #fff7; }
+.laurel-n b { position: relative; font: 800 1em/1 var(--font-b); color: #1d4a27; }
 .coin-n.big, .laurel-n.big { width: 2.5em; height: 2.5em; }
-.coin-n.big b, .laurel-n.big b { font-size: 1.3em; }
+.coin-n.big b { font-size: 1.5em; } .laurel-n.big b { font-size: 1.3em; }
 .coin-n.sm, .laurel-n.sm { width: 1.4em; height: 1.4em; }
-.coin-n.sm b, .laurel-n.sm b { font-size: .85em; }
+.coin-n.sm b { font-size: .95em; } .laurel-n.sm b { font-size: .78em; }
+.laurel-n.d2 b { font-size: .8em; } .laurel-n.big.d2 b { font-size: 1em; } .laurel-n.sm.d2 b { font-size: .62em; }
 .coin-n.neg b::before { content: "−"; }
 .colorcard { display: inline-flex; width: 1.5em; height: 1.9em; }
 .colorcard .ic { width: 100%; height: 100%; }
@@ -174,7 +175,7 @@ svg { display: block; }
 .chip .ic { width: 17px; height: 17px; }
 .chip .ic.sci { width: 17px; height: 17px; color: #f7edd2; }
 .chip .ch { width: 11px; height: 11px; margin-left: 1px; color: #fbf6e6; opacity: .9; }
-.chip .n-vp { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; border-radius: 50%; background: #e9f3e2; color: #1d4a27; font: 800 11px/1 var(--font-h); box-shadow: 0 0 0 1.5px #2f6b3c; }
+.chip .n-vp { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; border-radius: 50%; background: #e9f3e2; color: #1d4a27; font: 800 12px/1 var(--font-b); box-shadow: 0 0 0 1.5px #2f6b3c; }
 .chip .n-shield { display: inline-flex; align-items: center; gap: 1px; } .chip .n-shield b { font-size: 12px; }
 
 /* ------------------------------------------------------------------ Wonders (landscape cards) */
@@ -195,7 +196,7 @@ svg { display: block; }
 .ptoken { --w: 50px; width: var(--w); text-align: center; flex: none; font-size: calc(var(--w) / 6); }
 .pt-disc { position: relative; width: var(--w); height: var(--w); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #f6efd4; background: radial-gradient(circle at 35% 30%, #5fae62, #1d5a2e 70%); box-shadow: 0 0 0 .22em #e8cd86, 0 0 0 .34em #5a3f10, 0 .3em .6em #000b; }
 .pt-disc > .ic { width: 58%; height: 58%; filter: drop-shadow(0 .06em .08em #0008); }
-.pt-vp, .pt-coin { position: absolute; right: -.2em; bottom: -.2em; min-width: 1.9em; padding: .1em .3em; border-radius: 1em; font: 800 1em/1.3 var(--font-h); text-align: center; background: #e9f3e2; color: #1d4a27; box-shadow: 0 0 0 .13em #2f6b3c; }
+.pt-vp, .pt-coin { position: absolute; right: -.2em; bottom: -.2em; min-width: 1.9em; padding: .1em .3em; border-radius: 1em; font: 800 1.05em/1.3 var(--font-b); text-align: center; background: #e9f3e2; color: #1d4a27; box-shadow: 0 0 0 .13em #2f6b3c; }
 .pt-coin { background: #ffdf6e; color: #3a2204; box-shadow: 0 0 0 .13em #8a6420; }
 .pt-nm { margin-top: .6em; font: 700 1.1em/1.1 var(--font-h); color: var(--gold); }
 .ptoken.pickable .pt-disc { cursor: pointer; animation: tokpulse 1.4s ease-in-out infinite; }

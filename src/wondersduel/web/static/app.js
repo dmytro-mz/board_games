@@ -807,7 +807,7 @@ function renderStatus(st) {
   let text;
   let sub = "";
   if (g.over) text = g.winner == null ? "Shared victory" : `${seatName(st, g.winner)} wins`;
-  else if (g.pending && mine) text = { wonder: "Choose a Wonder", progress: "Choose a Progress token", destroy: "Discard one of their cards", revive: "Build a card from the discard pile", first: `Who opens Age ${ROMAN[g.age + 1]}?` }[g.pending.kind];
+  else if (g.pending && mine) text = { wonder: "Choose a Wonder", progress: "Choose a Progress token", destroy: "Discard one of their cards", revive: "Build a card from the discard pile", first: `Who opens Age ${ROMAN[g.age]}?` }[g.pending.kind];
   else if (g.pending) text = `${seatName(st, a)} is ${{ wonder: "choosing a Wonder", progress: "choosing a Progress token", destroy: "choosing a card to discard", revive: "choosing a card to revive", first: "choosing who opens the Age" }[g.pending.kind]}…`;
   else if (mine) text = "Your turn";
   else text = `${seatName(st, a)}${st.seats[a]?.bot ? " is thinking…" : "'s turn"}`;
