@@ -33,6 +33,7 @@ module-name = [
     "cascadia",
     "catan",
     "codenames",
+    "flip7",
     "harmonies",
     "crew",
     "karak",
