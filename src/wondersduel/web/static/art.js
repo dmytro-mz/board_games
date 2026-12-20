@@ -12,9 +12,22 @@ export const SCI_NAMES = { globe: "Armillary sphere", wheel: "Wheel", sundial: "
 export const CHAIN_NAMES = { horseshoe: "Horseshoe", sword: "Sword", tower: "Tower", book: "Book", gear: "Gear", mask: "Mask", moon: "Moon", drop: "Drop", vase: "Vase", barrel: "Barrel", target: "Target", helmet: "Helmet", harp: "Harp", lamp: "Lamp", pillar: "Pillar", sun: "Sun", portico: "Portico" };
 export const COLOR_HEX = { brown: "#8a5a2b", grey: "#8a8f96", blue: "#3478c0", green: "#43a04e", yellow: "#e8b52c", red: "#c8452a", purple: "#8c4cab" };
 
-const coinN = (n, cls = "") => h("span", { class: `coin-n ${cls} ${String(n).length > 1 || /neg/.test(cls) ? "d2" : ""}` }, ic("coin"), h("b", {}, n));
+// A disc with a number on it. The number is SVG text centred on the disc (not HTML text), so it sits in the middle
+// whatever the font's metrics are.
+const numDisc = (kind, text, cls) => {
+  const el = ic(kind);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("class", `num ${String(text).length > 1 ? "d2" : ""}`);
+  t.setAttribute("x", "12");
+  t.setAttribute("y", "12");
+  t.setAttribute("dy", ".36em");
+  t.textContent = text;
+  el.append(t);
+  return h("span", { class: `${kind === "coin" ? "coin-n" : "laurel-n"} ${cls}` }, el);
+};
+const coinN = (n, cls = "") => numDisc("coin", /neg/.test(cls) ? `−${n}` : n, cls);
 const GUILD_COLOR = { merchants: "yellow", magistrates: "blue", scientists: "green", tacticians: "red" };
-const laurelN = (n, cls = "") => h("span", { class: `laurel-n ${cls} ${String(n).length > 1 ? "d2" : ""}` }, ic("laurel"), h("b", {}, n));
+const laurelN = (n, cls = "") => numDisc("laurel", n, cls);
 const colorIc = (color) => h("span", { class: "colorcard", style: { color: COLOR_HEX[color] } }, ic("cardcol"));
 const res = (r, cls = "") => ic(`res-${r}`, `res ${cls}`);
 const slash = () => h("i", { class: "slash" }, "/");
@@ -196,7 +209,7 @@ export function wonderEffects(w) {
   if (w.steal) out.push(h("span", { class: "steal" }, coinN(w.steal, "neg")));
   if (w.choice) out.push(...[...w.choice].flatMap((r, i) => (i ? [slash(), res(r)] : [res(r)])));
   if (w.shields) out.push(...Array.from({ length: w.shields }, () => ic("shield", "shield")));
-  if (w.destroy) out.push(h("span", { class: "destroy" }, colorIc(w.destroy), h("i", { class: "x" }, "✕")));
+  if (w.destroy) out.push(h("span", { class: "destroy" }, colorIc(w.destroy), ic("cross")));
   if (w.effect === "library") out.push(ic("tok-law", "lib"));
   if (w.effect === "mausoleum") out.push(ic("cards", "mausoleum"));
   if (w.again) out.push(ic("again", "again"));

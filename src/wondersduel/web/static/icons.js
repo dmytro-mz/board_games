@@ -195,6 +195,7 @@ const laurel = () => {
 export const MISC = {
   coin: disc("coin", `<circle cx="12" cy="12" r="7.6" fill="none" stroke="#9a6a0c" stroke-width=".7" stroke-dasharray=".6 .9"/>`),
   shield: disc("shield", [45, -45].map((a) => `<g transform="rotate(${a} 12 12)">${solid("M11.1 2.6l.9-1 .9 1v11.4h-1.8z", "#fbf1da")}${solid("M8.4 14h7.2v1.5H8.4zM11.2 15.5h1.6v3.4h-1.6z", "#f0c04a")}<circle cx="12" cy="19.7" r="1.1" fill="#f0c04a"/></g>`).join("") + `<circle cx="12" cy="12" r="10.7" fill="none" stroke="#f3cf72" stroke-width=".9"/>`),
+  cross: `<circle cx="12" cy="12" r="10.6" fill="#c8301f" stroke="#fff" stroke-width="1.6"/><path d="M7.6 7.6l8.8 8.8M16.4 7.6l-8.8 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>`,
   laurel: disc("laurel", `${laurel()}<circle cx="12" cy="12" r="7.8" fill="#f4faec" stroke="#123a1a" stroke-width=".5"/>`),
   cardcol: `<rect x="4.6" y="2.2" width="14.8" height="19.6" rx="2.2" fill="currentColor" stroke="#000" stroke-opacity=".6" stroke-width="1"/><rect x="4.6" y="2.2" width="14.8" height="5.4" rx="2.2" fill="#fff" fill-opacity=".28"/><rect x="6.4" y="9" width="11.2" height="10.8" rx="1" fill="#000" fill-opacity=".18"/>`,
   wonder:
