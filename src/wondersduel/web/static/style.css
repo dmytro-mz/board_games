@@ -380,3 +380,4 @@ table.score tr.total td { font: 800 17px var(--font-h); color: var(--ink); borde
 @media (max-width: 560px) { .brand { display: none; } .c-wonders { grid-template-columns: repeat(2, minmax(0, 1fr)); } .c-wonders .wonder { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .pawn { transition: none; } .popped, .ptoken.pickable .pt-disc { animation: none; } }
 .w-fx .colorcard .ic { width: 100%; height: 100%; }
+.wonder-pick .wp-cost.short { color: #9a9488; font-weight: 700; } .wonder-pick .wp-cost.short .ic { filter: grayscale(1) opacity(.75); }

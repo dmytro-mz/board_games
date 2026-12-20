@@ -1000,12 +1000,12 @@ function pickDialog(st, sel) {
   const cost = (g.costs || []).find((x) => x.card === sel.card);
   const mine = canAct(st) && cost;
   const gain = 2 + g.cards[st.you.seat ?? 0].filter((id) => card(id).color === "yellow").length;
-  const buildLabel = !cost ? "" : cost.chain ? "Build for free (chain)" : cost.build === 0 ? "Build (free)" : cost.build == null ? "Cannot afford" : `Build for ${cost.build} coin${cost.build === 1 ? "" : "s"}`;
+  const buildLabel = !cost ? "" : cost.chain ? "Build for free (chain)" : cost.build === 0 ? "Build (free)" : cost.build == null ? `Not enough coins: it costs ${cost.price}` : `Build for ${cost.build} coin${cost.build === 1 ? "" : "s"}`;
   const wonders = mine ? g.wonders[st.you.seat].filter((w) => !w.built) : [];
   const wonderRows = wonders.map((w) => {
     const pay = cost.wonders[w.id];
     const full = g.wonders.flat().filter((x) => x.built).length >= 7;
-    return h("button", { class: "btn wonder-pick", disabled: pay == null || full, onclick: () => act({ type: "wonder", card: sel.card, wonder: w.id }) }, h("b", {}, wonder(w.id).name), h("span", { class: "wp-cost" }, pay == null ? "can't afford" : pay === 0 ? "free" : [ic("coin"), pay]), h("span", { class: "wp-res" }, [...wonder(w.id).cost].map((r) => ic(`res-${r}`, "res"))));
+    return h("button", { class: "btn wonder-pick", disabled: pay == null || full, onclick: () => act({ type: "wonder", card: sel.card, wonder: w.id }) }, h("b", {}, wonder(w.id).name), h("span", { class: `wp-cost ${pay == null ? "short" : ""}`, title: pay == null ? `You need ${cost.wonder_prices[w.id]} coins, you have ${g.coins[st.you.seat]}` : "" }, pay == null ? [ic("coin"), cost.wonder_prices[w.id]] : pay === 0 ? "free" : [ic("coin"), pay]), h("span", { class: "wp-res" }, [...wonder(w.id).cost].map((r) => ic(`res-${r}`, "res"))));
   });
   return dismissable(
     h("div", { class: "backdrop pick-bd" }, h("div", { class: "pick" }, h("div", { class: "pk-face", style: { "--w": "240px" } }, cardFace(c)), h("div", { class: "pk-info" }, h("h2", {}, c.name), h("p", { class: `kind c-${c.color}` }, COLOR_NAMES[c.color], ` · Age ${ROMAN[c.age]}`), h("ul", { class: "lines" }, cardLines(c).map((l) => h("li", {}, l))), costText(c),

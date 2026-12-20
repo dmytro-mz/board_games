@@ -188,6 +188,21 @@ def test_masonry_and_architecture_take_two_resources_off():
     assert g.wonder_cost(0, "pyramids")[0] == 4  # 3 stone + 1 papyrus (8) less two units
 
 
+def test_costs_tell_the_price_also_of_what_cannot_be_afforded():
+    g = started()
+    g.coins[0] = 0
+    rows = g.costs(0)
+    assert rows
+    for row in rows:
+        assert row["price"] == g.building_price(0, row["card"])[0]
+        assert (row["build"] is None) == (row["price"] > 0 and not row["chain"])
+        for wid, pay in row["wonders"].items():
+            assert row["wonder_prices"][wid] == g.wonder_price(0, wid)
+            assert (pay is None) == (row["wonder_prices"][wid] > 0)
+    g.coins[0] = 99
+    assert all(pay == row["wonder_prices"][w] for row in g.costs(0) for w, pay in row["wonders"].items())
+
+
 def test_what_cannot_be_paid_is_not_a_legal_move():
     g = started()
     g.coins[0] = 1

@@ -245,19 +245,27 @@ class Game:
             best = min(best, _cover(lack, me.choices, 0, price))
         return best
 
-    def building_cost(self, seat: int, cid: str) -> tuple[int, int, bool] | None:
-        """(coins to pay in all, of which paid for resources, built by chaining) or None when it cannot be afforded."""
+    def building_price(self, seat: int, cid: str) -> tuple[int, int, bool]:
+        """(coins to pay in all, of which paid for resources, built by chaining), also when `seat` lacks the coins."""
         card = CARDS[cid]
         if card.needs and card.needs in self.city(seat).chains:
             return 0, 0, True
         rebate = 2 if card.color == BLUE and "masonry" in self.tokens[seat] else 0
         trade = self._trade_cost(seat, card.cost, rebate)
-        total = card.coins + trade
-        return (total, trade, False) if total <= self.coins[seat] else None
+        return card.coins + trade, trade, False
+
+    def building_cost(self, seat: int, cid: str) -> tuple[int, int, bool] | None:
+        """`building_price`, or None when it cannot be afforded."""
+        price = self.building_price(seat, cid)
+        return price if price[0] <= self.coins[seat] else None
+
+    def wonder_price(self, seat: int, wid: str) -> int:
+        """Coins `seat` would pay to build the Wonder, whether or not it has them."""
+        rebate = 2 if "architecture" in self.tokens[seat] else 0
+        return self._trade_cost(seat, WONDERS[wid].cost, rebate)
 
     def wonder_cost(self, seat: int, wid: str) -> tuple[int, int] | None:
-        rebate = 2 if "architecture" in self.tokens[seat] else 0
-        trade = self._trade_cost(seat, WONDERS[wid].cost, rebate)
+        trade = self.wonder_price(seat, wid)
         return (trade, trade) if trade <= self.coins[seat] else None
 
     def discard_gain(self, seat: int) -> int:
@@ -321,19 +329,30 @@ class Game:
 
     def costs(self, seat: int) -> list[dict[str, Any]]:
         """For the UI: for each accessible card, what building it would cost `seat` and what each Wonder would cost
-        (None: cannot be afforded). Only uses what is on the table."""
+        (None: cannot be afforded; `price` / `wonder_prices` hold the coins needed anyway). Uses only what is on the
+        table."""
         unbuilt = [w for w in self.wonders[seat] if w not in self.built] if self.wonders_built() < MAX_WONDERS else []
         wonder_pay = {}
+        wonder_price = {}
         for w in unbuilt:
             c = self.wonder_cost(seat, w)
             wonder_pay[w] = c[0] if c else None
+            wonder_price[w] = self.wonder_price(seat, w)
         out = []
         for i in self.accessible():
             cid = self.slot_card[i]
             assert cid is not None
             b = self.building_cost(seat, cid)
             out.append(
-                {"slot": i, "card": cid, "build": b[0] if b else None, "chain": bool(b and b[2]), "wonders": wonder_pay}
+                {
+                    "slot": i,
+                    "card": cid,
+                    "build": b[0] if b else None,
+                    "price": self.building_price(seat, cid)[0],
+                    "chain": bool(b and b[2]),
+                    "wonders": wonder_pay,
+                    "wonder_prices": wonder_price,
+                }
             )
         return out
 
