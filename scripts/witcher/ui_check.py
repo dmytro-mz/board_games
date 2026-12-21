@@ -44,44 +44,56 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     cards = page.locator(".v-pick .pickc")
     if await cards.count():
         await shot(page, "pick-cards", seen, shots)
-        await cards.nth(rng.randrange(await cards.count())).click()
+        await cards.nth(rng.randrange(await cards.count())).click(force=True)
         return "pick card"
     if await page.locator(".v-battle").count() and not await page.locator(".dock:not(.wait)").count():
         await shot(page, "battle", seen, shots)
         dice = page.locator(".v-battle .dcell.pickable")
         if await dice.count():
-            await dice.first.click()
+            await dice.first.click(force=True)
             go = page.locator("[data-a=rrgo]:not(.off)")
             if await go.count():
-                await go.click()
+                await go.click(force=True)
             return "reroll"
         use = page.locator(".v-battle .opt.go .btn")
         if await use.count() and rng.random() < 0.5:
-            await use.first.click()
+            await use.first.click(force=True)
             return "battle: use"
         go = page.locator(".v-battle .btn.pri[data-a]")
         if await go.count():
-            await go.first.click()
+            await go.first.click(force=True)
             return "battle: go"
         return None
+    if await page.locator(".v-trade").count():
+        await shot(page, "trade", seen, shots)
+        if rng.random() < 0.5:  # offer something the other hero may accept or not
+            for sel in ('[data-a^="tr|give|"][data-a$="|1"]', '[data-a^="tr|get|"][data-a$="|1"]'):
+                for k in range(await page.locator(sel).count()):
+                    await page.locator(sel).nth(k).click(force=True)
+            go = page.locator("[data-a=tradego]")
+            if await go.count():
+                await go.click(force=True)
+                return "trade offered"
+        await page.locator("[data-a=trx]").first.click(force=True)
+        return "trade closed"
     ask = page.locator("[data-a=asksq], [data-a=askend]")
     if await ask.count():
         await shot(page, "ask", seen, shots)
-        await ask.nth(rng.randrange(await ask.count())).click()
+        await ask.nth(rng.randrange(await ask.count())).click(force=True)
         return "side quest question"
     dock = page.locator(".dock:not(.wait)")
     if await dock.count():
         await shot(page, "dock", seen, shots)
         opts = page.locator(".dock .opt.go, .dock .colb")
         if await opts.count():
-            await opts.nth(rng.randrange(await opts.count())).click()
+            await opts.nth(rng.randrange(await opts.count())).click(force=True)
             return "dock choice"
         if await page.locator("[data-a=cntok]").count():
-            await page.locator("[data-a=cnt\\|1]").click()
-            await page.locator("[data-a=cntok]").click()
+            await page.locator("[data-a=cnt\\|1]").click(force=True)
+            await page.locator("[data-a=cntok]").click(force=True)
             return "count"
         if await page.locator(".pop [data-a^='act|']").count():
-            await page.locator(".pop [data-a^='act|']").first.click()
+            await page.locator(".pop [data-a^='act|']").first.click(force=True)
             return "go"
         reach = page.locator("g.reach")
         if await reach.count():
@@ -102,30 +114,30 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
             return "select place"
         for sel in (".zone4.go", ".arow5.pickrow", ".armor .go"):
             if await page.locator(sel).count():
-                await page.locator(sel).first.click()
+                await page.locator(sel).first.click(force=True)
                 return "pick space"
         acc = page.locator("[data-a^='act|'][data-a*='accept']")
         if await acc.count():
-            await acc.click()
+            await acc.click(force=True)
             return "trade accept"
     # the turn menu
     ops = page.locator(".op5.go, .xb.go, .supq.go, .hchip.go")
     if await ops.count() and rng.random() < 0.75:
         await shot(page, "ops", seen, shots)
-        await ops.nth(rng.randrange(await ops.count())).click()
+        await ops.nth(rng.randrange(await ops.count())).click(force=True)
         return "operation"
     uses = page.locator(".dev.go, .gf6.go")
     if await uses.count() and rng.random() < 0.3:
-        await uses.nth(rng.randrange(await uses.count())).click()
+        await uses.nth(rng.randrange(await uses.count())).click(force=True)
         return "card use"
     end = page.locator(".btn.big.pri[data-a]")
     acts = page.locator(".arow5.go")
     if await acts.count():
         await shot(page, "turn", seen, shots)
-        await acts.nth(rng.randrange(await acts.count())).click()
+        await acts.nth(rng.randrange(await acts.count())).click(force=True)
         return "action"
     if await end.count():
-        await end.click()
+        await end.click(force=True)
         return "end turn"
     return None
 
@@ -154,6 +166,7 @@ async def play(args: argparse.Namespace) -> int:
                 else None
             ),
         )
+        page.set_default_timeout(4000)
         await page.goto(url)
         await page.wait_for_selector("#tbl")
         idle = 0
@@ -170,6 +183,38 @@ async def play(args: argparse.Namespace) -> int:
                 what = await act_once(page, rng, seen, shots)
             except Exception as e:
                 fails += 1
+                if args.verbose:
+                    print("fail:", str(e).splitlines()[0:2])
+                    print(
+                        "fps:",
+                        await page.evaluate(
+                            "new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; performance.now() - t0 < 1000 ? requestAnimationFrame(f) : r(n); }; requestAnimationFrame(f); })"
+                        ),
+                        "reveals:",
+                        await page.locator(".reveal").count(),
+                        "banners:",
+                        await page.locator(".banner").count(),
+                        "floaters:",
+                        await page.locator(".floater").count(),
+                    )
+                    print(
+                        "mut:",
+                        await page.evaluate(
+                            "new Promise(r => { const m = {}; const o = new MutationObserver((l) => l.forEach((x) => { const k = (x.target.id || x.target.className?.baseVal || x.target.className || x.target.nodeName) + ':' + x.type + ':' + (x.attributeName || ''); m[k] = (m[k] || 0) + 1; })); o.observe(document.getElementById('tbl'), {subtree: true, childList: true, attributes: true, characterData: true}); setTimeout(() => { o.disconnect(); r(Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 6)); }, 1000); })"
+                        ),
+                    )
+                    print(
+                        "reveal:",
+                        await page.evaluate(
+                            "(() => { const e = document.querySelector('.reveal'); return e ? e.className + ' | ' + getComputedStyle(e).animationName + ' ' + getComputedStyle(e).opacity + ' | ' + e.getAnimations().map(a => a.currentTime + '/' + a.effect.getTiming().duration + ' ' + a.playState) : null })()"
+                        ),
+                    )
+                    print(
+                        "anims:",
+                        await page.evaluate(
+                            "document.getAnimations().map(a => (a.animationName || a.transitionProperty) + ' @ ' + (a.effect?.target?.className?.baseVal ?? a.effect?.target?.className ?? a.effect?.target?.tagName) + ' ' + a.playState)"
+                        ),
+                    )
                 if fails > 25:
                     print(
                         "click failed:",
@@ -185,6 +230,8 @@ async def play(args: argparse.Namespace) -> int:
                 await page.wait_for_timeout(100)
                 continue
             trail.append(what)
+            if args.verbose and what:
+                print(f"{time.time() - t0:6.1f}s {what}")
             if what == "over":
                 break
             if what is None:
@@ -223,6 +270,7 @@ if __name__ == "__main__":
     ap.add_argument("--size", default="1440x900")
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--epic", action="store_true")
+    ap.add_argument("--verbose", action="store_true")
     ap.add_argument(
         "--motion", action="store_true", help="keep animations on (by default the page runs with reduced motion)"
     )

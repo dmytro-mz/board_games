@@ -422,6 +422,7 @@ export function panelClick(name, arg) {
     case "tr": {
       const [side, c, d] = arg.split("|");
       const t = S.ui.trade;
+      if (!t) return true;
       const who = g.players[side === "give" ? mySeat() : t.s];
       const have = c === "g" ? who.gold : who.lead[c];
       t[side][c] = Math.max(0, Math.min(have, (t[side][c] || 0) + Number(d)));
@@ -430,6 +431,7 @@ export function panelClick(name, arg) {
     }
     case "tradego": {
       const t = S.ui.trade;
+      if (!t) return true;
       S.ui.trade = null;
       act({ t: "trade", s: t.s, give: { ...t.give }, get: { ...t.get } });
       return true;
