@@ -28,9 +28,9 @@ CUSTOM: dict[str, str] = {
     "clear_charges": "Remove all {ch} from your development cards",
     "archery": "Roll the battle dice: {r} for each {sw}",
     "fate_to_region": "Move a {ff} from your sheet to any region",
-    "drain_charges": "Remove {ch} from your development cards",
+    "drain_charges": "Remove {n}{ch} from your development cards",
     "swap3": "Swap 3 leads for 3 of another colour",
-    "lead_same": "Receive leads of one colour",
+    "lead_same": "Receive {n} leads of one colour",
     "ally": "The hero with most VP loses 2, you receive 2 VP",
     "poisoned": "Flip all {w} to {ws}; with no {w}, suffer {w}",
     "apparition": "Look at the top of each investigation deck: keep setbacks, discard the rest",
@@ -49,7 +49,7 @@ CUSTOM: dict[str, str] = {
     "force_delay": "Another hero becomes delayed",
     "nenneke": "Remove a {ws} or up to 2 {w}",
     "nenneke_plus": "Remove one more {ws} or {w}",
-    "quest_extra": "Draw more quest cards",
+    "quest_extra": "Draw {n} more quest card(s), keep one",
     "heal_one": "Remove a {w} or {ws}",
     "ignore_all": "Ignore all obstacles in your region",
     "zoltan": "Remove a {ff} or {en} from any region",
@@ -68,13 +68,25 @@ CUSTOM: dict[str, str] = {
     "ignore_monsters": "Ignore all {en} in your region",
     "bernie": "Complete support quests in your region this turn",
     "carmen": "Take a good fortune card from the discard pile",
-    "myhrman": "Another hero in your region suffers {ff}",
+    "myhrman": "Remove a {ff} from your sheet: another hero in your region suffers {ff}",
     "ignore_sheet_fate": "Ignore the {ff} on your sheet",
     "ignore_ff": "Ignore the {ff} in your region",
     "banner": "Use one more companion",
     "signet": "Look at the top 2 foul fate or good fortune cards",
     "chronicles": "Receive 1 VP for each completed side and support quest",
 }
+
+
+STAT = {"now": "sh"}  # which result the "for each ... short" of the clause being described counts
+
+
+def clause_text(key: str, ops: Any) -> str:
+    """A battle clause (swok, shbad, ...) as a phrase."""
+    STAT["now"] = key[:2]
+    try:
+        return inline(ops)
+    finally:
+        STAT["now"] = "sh"
 
 
 def lc1(t: str) -> str:
@@ -133,7 +145,7 @@ def one(op: tuple[Any, ...]) -> str:
     if k == "hurt":
         w, s, per = op[1], op[2], op[3]
         parts = ([n_icon(w, "w")] if w else []) + ([n_icon(s, "ws")] if s else [])
-        return "Suffer " + " and ".join(parts) + (" for each {sh} short" if per else "")
+        return "Suffer " + " and ".join(parts) + (f" for each {{{STAT['now']}}} short" if per else "")
     if k == "flip":
         return "Flip all your {w} to {ws}" if op[1] == "all" else f"Flip {op[1]} {{w}} to {{ws}}"
     if k == "heal":
@@ -144,7 +156,7 @@ def one(op: tuple[Any, ...]) -> str:
             parts.append(("all " if op[2] == "all" else "") + n_icon(op[2] if isinstance(op[2], int) else 1, "ws"))
         return "Remove " + " and ".join(parts)
     if k == "fate":
-        return f"Suffer {n_icon(op[1], 'ff')}" + (" for each {sw} short" if op[2] else "")
+        return f"Suffer {n_icon(op[1], 'ff')}" + (f" for each {{{STAT['now']}}} short" if op[2] else "")
     if k == "fate_row":
         return f"Place {{ff}} on your {ROW[op[1]]} action, if able"
     if k == "wound_row":
@@ -184,7 +196,9 @@ def one(op: tuple[Any, ...]) -> str:
         deck = "an investigation deck" if op[1] is None else "the {" + op[1] + "} investigation deck"
         return f"Draw {op[2]} card{'s' if op[2] > 1 else ''} from {deck}" + (", resolve 1" if op[3] else "")
     if k == "reveal":
-        return f"Reveal {op[2]} investigation cards, resolve 1" + (", also the setbacks" if op[3] == "all" else "")
+        deck = "from an investigation deck" if op[1] is None else "from the {" + op[1] + "} investigation deck"
+        more = {"all": " and every revealed setback", "one": " and one revealed setback"}.get(op[3], "")
+        return f"Reveal {op[2]} cards {deck}, resolve 1{more}, discard the rest"
     if k == "war":
         return "Advance the war track" + (" twice" if op[1] == 2 else "")
     if k == "delay":
@@ -237,10 +251,12 @@ def one(op: tuple[Any, ...]) -> str:
     if k == "iff":
         return describe(op[2])
     if k == "each_hero":
-        return "Each hero: " + lc1(inline(op[1]))
+        return ("Each hero in your region: " if len(op) > 2 and op[2] else "Each hero: ") + lc1(inline(op[1]))
     if k == "others":
         return "Each other hero: " + lc1(inline(op[1]))
     if k == "custom":
+        if op[1] == "drain_charges" and len(op[2]) > 1:
+            return f"Remove {op[2][0]}{{ch}} from your development cards for each {{{STAT['now']}}} short"
         t = CUSTOM.get(op[1], op[1])
         return t.replace("{n}", str(op[2][0]) if op[2] else "")
     if k == "task":
@@ -323,7 +339,7 @@ def battle_text(e: dict[str, int], cl: dict[str, Any]) -> str:
         ("spbad", "Failed {sp}"),
     ):
         if cl.get(key):
-            out.append(f"{label}: {inline(cl[key])}")
+            out.append(f"{label}: {clause_text(key, cl[key])}")
     return ". ".join(out)
 
 

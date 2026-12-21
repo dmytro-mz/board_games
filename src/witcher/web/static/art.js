@@ -71,155 +71,8 @@ const LOC = {
   Maribor: { x: 940, y: 1090, reg: 'yellow', lead: 'p' },
 };
 const REG = { red: '#c4574a', gray: '#8f99a6', purple: '#8a62c4', blue: '#4d8fd1', yellow: '#cfa845', green: '#5e9d5c' };
-const J = { J1: [1115, 605], J2: [1115, 935], X: [1430, 740] };
-const ROUTES = [
-  ['Novigrad', 'Oxenfurt'], ['Oxenfurt', 'Wyzima', [[600, 700], [760, 790]]], ['Oxenfurt', 'J1', [[760, 560]]], ['Tretogor', 'J1', [[960, 560], [900, 620]]], ['Ellander', 'J1', [[1000, 900], [900, 760]]],
-  ['Tretogor', 'Ard Carraigh', [[1050, 330], [1300, 250], [1500, 380]]], ['Ard Carraigh', 'Kaer Morhen', [[1700, 520], [1790, 400]]], ['Ard Carraigh', 'Shaerrawedd', [[1450, 600], [1350, 510]]],
-  ['Shaerrawedd', 'X', [[1330, 560], [1400, 620]]], ['Vengerberg', 'X', [[1400, 850], [1380, 760]]], ['Ellander', 'X', [[1330, 800], [1380, 730]]], ['Dol Blathanna', 'X', [[1650, 780], [1520, 700]]],
-  ['Vengerberg', 'Rivia', [[1650, 1010], [1660, 1100]]], ['Rivia', 'Mahakam'], ['Mahakam', 'J2', [[1130, 1060]]], ['Wyzima', 'J2', [[1030, 880]]], ['Maribor', 'J2', [[1000, 1040]]],
-  ['Wyzima', 'Brokilon', [[880, 880], [790, 900]]], ['Brokilon', 'Duén Canell', [[660, 905], [580, 870]]], ['Cintra', 'Jaruga'], ['Jaruga', 'Maribor', [[830, 1170]]],
-  ['Novigrad', 'Duén Canell', [[250, 600], [230, 760]], 2], ['Duén Canell', 'Cintra', [[320, 960], [340, 1080]], 1],
-];
-const pt = (n) => (LOC[n] ? [LOC[n].x, LOC[n].y + 28] : J[n]);
-const routePath = (a, b, via = []) => { const P = [pt(a), ...via, pt(b)]; let d = `M${P[0][0]} ${P[0][1]}`; for (let i = 1; i < P.length; i++) { const [x0, y0] = P[i - 1], [x1, y1] = P[i]; const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; const nx = -(y1 - y0), ny = x1 - x0; const k = 0.10; d += ` Q${mx + nx * k} ${my + ny * k} ${x1} ${y1}`; } return d; };
-
-function terrain(R) {
-  let s = '';
-  const mount = (x, y, sc, snow) => { const w = 70 * sc, h = 78 * sc; const j = R() * 0.3; return `<g transform="translate(${x} ${y})"><path d="M${-w / 2} 0L${-w * 0.08} ${-h}L${w * 0.12} ${-h * (0.82 + j)}L${w / 2} 0z" fill="#46515f"/><path d="M${-w / 2} 0L${-w * 0.08} ${-h}L${w * 0.08} 0z" fill="#6d7b8c"/><path d="M${-w * 0.08} ${-h}L${w * 0.12} ${-h * 0.82}L${w * 0.2} ${-h * 0.62}L${w * 0.02} ${-h * 0.7}L${-w * 0.06} ${-h * 0.58}L${-w * 0.2} ${-h * 0.68}z" fill="${snow ? '#e6eef3' : '#8e9cab'}" opacity=".92"/><path d="M${-w / 2} 0L${w / 2} 0" stroke="#0b0f15" stroke-opacity=".25" stroke-width="3"/></g>`; };
-  const pine = (x, y, sc, hue) => `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M0 -34L11 -10H-11z" fill="${hue}"/><path d="M0 -24L13 2H-13z" fill="${hue}" /><path d="M0 -34L11 -10H0z M0 -24L13 2H0z" fill="#fff" opacity=".09"/><rect x="-2" y="2" width="4" height="6" fill="#2a1d14"/></g>`;
-  const blobs = [
-    ['m', 1750, 200, 340, 210], ['m', 1500, 330, 300, 140], ['m', 1050, 230, 380, 100], ['m', 560, 240, 190, 90], ['m', 1195, 1090, 210, 170], ['m', 1460, 790, 170, 90], ['m', 1900, 700, 80, 250], ['m', 1330, 160, 160, 60], ['m', 880, 1230, 120, 50],
-    ['f', 745, 930, 190, 150], ['f', 1150, 560, 200, 120], ['f', 1560, 1160, 190, 90], ['f', 860, 1180, 140, 100], ['f', 1650, 930, 120, 70], ['f', 590, 760, 110, 80], ['f', 1000, 700, 90, 70],
-  ];
-  const placed = [];
-  const free = (x, y, r) => { for (const n in LOC) { const L = LOC[n]; if (Math.hypot(x - L.x, y - (L.y + 10)) < r + 70) return false; } return true; };
-  for (const [t, cx, cy, rx, ry] of blobs) {
-    const n = t === 'm' ? Math.round(rx * ry / 3200) : Math.round(rx * ry / 650);
-    for (let i = 0; i < n; i++) { const a = R() * 6.283, d = Math.sqrt(R()); const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d; if (!free(x, y, t === 'm' ? 36 : 20)) continue; if (x < 330 || x > 1960 || y < 90 || y > 1280) continue; placed.push({ t, x, y, sc: t === 'm' ? 0.7 + R() * 0.9 : 0.6 + R() * 0.55, z: y, snow: y < 380 && R() < 0.9 }); }
-  }
-  const plains = [[560,650,190,190],[520,1000,170,170],[950,760,220,110],[1780,860,170,110],[1000,1000,170,100],[1640,1000,150,70],[1900,1180,60,60],[700,420,170,100],[1100,380,120,60]];
-  for (const [cx, cy, rx, ry] of plains) for (let i = 0; i < Math.round(rx * ry / 1700); i++) { const a = R() * 6.283, d = Math.sqrt(R()); const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d; if (!free(x, y, 16) || x < 340 || x > 1950 || y < 100 || y > 1270) continue; placed.push({ t: R() < 0.6 ? 'o' : 'h', x, y, sc: 0.7 + R() * 0.7, z: y }); }
-  placed.sort((a, b) => a.z - b.z);
-  const hues = ['#1c4630', '#1f4f35', '#18402b', '#245a3c'];
-  const oak = (x, y, sc) => `<g transform="translate(${x} ${y}) scale(${sc})"><ellipse cx="2" cy="2" rx="11" ry="4" fill="#000" opacity=".25"/><rect x="-1.500" y="-6" width="3" height="8" fill="#3b2a1b"/><circle cx="0" cy="-14" r="11" fill="#3f7a3c"/><circle cx="-4" cy="-17" r="7" fill="#5a9a4c" opacity=".8"/></g>`; const hill = (x, y, sc) => `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M-34 0C-24 -22 -8 -26 2 -22S28 -18 36 0z" fill="#8b8a45"/><path d="M-34 0C-24 -22 -8 -26 2 -22C-8 -14 -18 -6 -22 0z" fill="#b0ae60" opacity=".7"/></g>`;
-  for (const p of placed) s += p.t === 'o' ? oak(p.x, p.y, p.sc) : p.t === 'h' ? hill(p.x, p.y, p.sc) : p.t === 'm' ? mount(p.x, p.y, p.sc, p.snow) : pine(p.x, p.y, p.sc, hues[Math.floor(R() * hues.length)]);
-  return s;
-}
-
-function town(name, L, R, big) {
-  const x = L.x, y = L.y + 90; let s = '';
-  const house = (dx, dy, w, h, c) => `<g transform="translate(${x + dx} ${y + dy})"><rect x="${-w / 2}" y="${-h}" width="${w}" height="${h}" fill="${c}"/><path d="M${-w / 2 - 3} ${-h}L0 ${-h - w * 0.55}L${w / 2 + 3} ${-h}z" fill="#7b3d2e"/><path d="M0 ${-h - w * 0.55}L${w / 2 + 3} ${-h}H0z" fill="#000" opacity=".22"/><rect x="${-w * 0.12}" y="${-h * 0.5}" width="${w * 0.24}" height="${h * 0.5}" fill="#2b1d14"/></g>`;
-  const tower = (dx, dy, w, h) => `<g transform="translate(${x + dx} ${y + dy})"><rect x="${-w / 2}" y="${-h}" width="${w}" height="${h}" fill="#9a8f7a"/><rect x="0" y="${-h}" width="${w / 2}" height="${h}" fill="#000" opacity=".2"/><path d="M${-w / 2 - 3} ${-h}L0 ${-h - w * 1.1}L${w / 2 + 3} ${-h}z" fill="#6b3a35"/><rect x="${-w * 0.12}" y="${-h * 0.7}" width="${w * 0.24}" height="${w * 0.4}" fill="#1b1410"/></g>`;
-  const wall = (w, h) => `<path d="M${x - w} ${y}h${2 * w}v${-h}h${-10}v5h${-10}v-5h${-10}v5h${-10}v-5h${-w * 2 + 50}v-5z" fill="#8c826e" opacity=".0"/>`;
-  const sets = { big: [[-70, 0, 26, 22, '#c9bda5'], [-38, 8, 22, 18, '#b9ad94'], [34, 6, 28, 24, '#c9bda5'], [66, -2, 22, 18, '#b0a58d'], [0, 14, 30, 20, '#d1c6ae']], mid: [[-44, 4, 24, 20, '#c9bda5'], [-8, 10, 22, 17, '#b9ad94'], [30, 6, 26, 21, '#c9bda5'], [58, 0, 20, 16, '#b0a58d']], small: [[-30, 6, 22, 18, '#c9bda5'], [4, 10, 20, 16, '#b9ad94'], [34, 4, 22, 18, '#c9bda5']] };
-  const k = { Novigrad: 'big', Oxenfurt: 'big', Wyzima: 'big', Tretogor: 'big', 'Kaer Morhen': 'mid', 'Ard Carraigh': 'mid', Vengerberg: 'big', Maribor: 'mid', Cintra: 'mid', Rivia: 'small', Mahakam: 'mid', Shaerrawedd: 'small', 'Dol Blathanna': 'mid', Ellander: 'small', Brokilon: 'small', Jaruga: 'small', 'Duén Canell': 'mid' }[name] || 'small';
-  s += `<ellipse cx="${x}" cy="${y + 6}" rx="${k === 'big' ? 100 : 76}" ry="20" fill="#000" opacity=".28"/>`;
-  for (const [dx, dy, w, h, c] of sets[k]) s += house(dx, dy, w, h, c);
-  if (k !== 'small') s += tower(k === 'big' ? 0 : -8, -4, 16, 46);
-  if (name === 'Kaer Morhen' || name === 'Ard Carraigh' || name === 'Tretogor') s += tower(-60, -6, 14, 40) + tower(64, -4, 14, 38);
-  return s;
-}
-
-function lootSlots(L, state) {
-  /* four discs above banner, with hero tokens occupying slots */
-  const gap = 56, r = 21, y = L.y - 6; let s = '';
-  s += `<rect x="${L.x - gap * 2 + 6}" y="${y - r - 10}" width="${gap * 4 - 12}" height="${r * 2 + 20}" rx="${r + 10}" fill="#0b0f15" opacity=".78" stroke="#caa860" stroke-opacity=".7" stroke-width="2.500"/>`;
-  for (let i = 0; i < 4; i++) {
-    const cx = L.x + (i - 1.5) * gap; s += `<g transform="translate(${cx} ${y})">`;
-    if (!L.lead) s += `<circle r="${r}" fill="none" stroke="#9aa5b3" stroke-opacity=".55" stroke-width="3" stroke-dasharray="3 5"/>`;
-    else if (L.lead === 'any') s += leadDisc('rbp', r);
-    else if (L.lead === 'r+p') s += `<g transform="translate(-9 0)">${leadDisc('p', r * 0.68)}</g><g transform="translate(9 0)">${leadDisc('r', r * 0.68)}</g>`;
-    else s += leadDisc(L.lead, r);
-    s += '</g>';
-  }
-  return s;
-}
-
-function banner(name, L) {
-  const w = Math.max(160, name.length * 17 + 78), h = 40, x = L.x - w / 2, y = L.y + 22, col = REG[L.reg];
-  const sym = { red: 'M0 -9l9 9-9 9-9-9z', gray: 'M0 -9L9 7H-9z', purple: 'M-8 -8H8L0 0 8 8H-8L0 0z', blue: 'M0 -9L9 7H-9z M0 -3L4 4H-4z', yellow: 'M0 9L9 -7H-9z', green: 'M0 9L9 -7H-9z M0 3L4 -4H-4z' }[L.reg];
-  return `<g><path d="M${x - 20} ${y + 6}l20 0 0 28 -20 0 10 -14z" fill="${col}" opacity=".75"/><path d="M${x + w + 20} ${y + 6}l-20 0 0 28 20 0 -10 -14z" fill="${col}" opacity=".75"/>
-  <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${col}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="url(#bnShade)"/><rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="3" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.500"/>
-  <g transform="translate(${x + 20} ${y + 20})" fill="#0b0f15" opacity=".55"><path d="${sym}"/></g><g transform="translate(${x + w - 20} ${y + 20})" fill="#0b0f15" opacity=".55"><path d="${sym}"/></g>
-  <text x="${L.x}" y="${y + 27}" text-anchor="middle" class="locname" fill="#10141b" style="font-size:22px">${name}</text>
-  ${L.heal ? `<g transform="translate(${L.x - 14} ${y + 46}) scale(.9)">${I.heart('#e04a55')}</g>` : ''}</g>`;
-}
-
-
-const smooth = (P) => { const n = P.length; let d = `M${P[0][0]} ${P[0][1]}`; for (let i = 0; i < n; i++) { const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n]; d += ` C${p1[0] + (p2[0] - p0[0]) / 6} ${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6} ${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]} ${p2[1]}`; } return d + 'z'; };
-const LAND = smooth([[430,175],[520,118],[640,95],[760,125],[860,82],[980,108],[1100,70],[1220,100],[1340,58],[1470,90],[1590,48],[1720,78],[1850,100],[1935,170],[1962,290],[1932,400],[1968,520],[1938,640],[1976,760],[1948,880],[1974,1000],[1936,1110],[1905,1210],[1810,1272],[1690,1300],[1560,1282],[1450,1312],[1320,1288],[1200,1312],[1070,1284],[950,1306],[830,1288],[720,1312],[600,1284],[520,1308],[440,1272],[372,1215],[412,1158],[352,1108],[300,1060],[338,985],[300,905],[342,835],[290,765],[306,682],[352,600],[322,520],[356,440],[330,360],[372,282],[404,222]]);
-const ISLES = [[[120,330],[190,290],[245,330],[215,390],[140,380]],[[1790,1330],[1850,1310],[1900,1340],[1840,1370]]].map(smooth);
-function mapSVG(o = {}) {
-  const R = rng(7);
-  const { heroes = [], reach = [], showRoutes = true } = o;
-  let s = `<svg class="map" viewBox="-120 0 2120 1333" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-<defs>
- <radialGradient id="sea" cx="35%" cy="55%" r="90%"><stop offset="0" stop-color="#14465a"/><stop offset=".55" stop-color="#0d2e40"/><stop offset="1" stop-color="#071622"/></radialGradient>
- <linearGradient id="bnShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".30"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
- <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="4" seed="9"/><feDisplacementMap in="SourceGraphic" scale="34"/></filter>
- <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="2" result="n"/><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0"/></filter>
- <filter id="blur40"><feGaussianBlur stdDeviation="46"/></filter><filter id="blur14"><feGaussianBlur stdDeviation="14"/></filter><filter id="blur5"><feGaussianBlur stdDeviation="5"/></filter>
- <pattern id="waves" width="90" height="40" patternUnits="userSpaceOnUse"><path d="M0 22c15-10 30-10 45 0s30 10 45 0" fill="none" stroke="#7fc6d8" stroke-opacity=".09" stroke-width="2"/></pattern>
- <clipPath id="land"><path id="landShape" filter="url(#rough)" d="${LAND}"/></clipPath>
- <linearGradient id="vig" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
-</defs>
-<rect x="-400" y="-100" width="2600" height="1550" fill="url(#sea)"/><rect x="-400" y="-100" width="2600" height="1550" fill="url(#waves)"/>
-<g>
- <path d="${LAND}" filter="url(#rough)" fill="none" stroke="#8fd3df" stroke-opacity=".13" stroke-width="64"/>
- <path d="${LAND}" filter="url(#rough)" fill="none" stroke="#8fd3df" stroke-opacity=".16" stroke-width="30"/>
- <path d="${LAND}" filter="url(#rough)" fill="#6a5a3b"/>
-</g>
-<g clip-path="url(#land)">
- <rect width="2000" height="1333" fill="#3c4a2d"/>
- <g filter="url(#blur40)" opacity=".95">
-  <ellipse cx="1750" cy="200" rx="340" ry="200" fill="#cfd9e0"/><ellipse cx="1500" cy="320" rx="260" ry="130" fill="#7d8a98"/><ellipse cx="1050" cy="230" rx="360" ry="110" fill="#66727f"/><ellipse cx="620" cy="280" rx="180" ry="110" fill="#5a6672"/>
-  <ellipse cx="1200" cy="1100" rx="200" ry="160" fill="#6c685f"/><ellipse cx="1900" cy="650" rx="90" ry="260" fill="#7d8a98"/><ellipse cx="1470" cy="780" rx="170" ry="100" fill="#6e7480"/>
-  <ellipse cx="760" cy="930" rx="220" ry="170" fill="#1c4a30"/><ellipse cx="1160" cy="570" rx="230" ry="140" fill="#245c3a"/><ellipse cx="1560" cy="1170" rx="220" ry="100" fill="#1f5236"/><ellipse cx="870" cy="1190" rx="170" ry="110" fill="#2e5d3a"/>
-  <ellipse cx="560" cy="640" rx="200" ry="200" fill="#6f7a3b"/><ellipse cx="520" cy="1000" rx="170" ry="170" fill="#78793e"/><ellipse cx="950" cy="760" rx="220" ry="120" fill="#7b8140"/><ellipse cx="1780" cy="860" rx="170" ry="120" fill="#4f7a43"/><ellipse cx="1000" cy="1000" rx="160" ry="110" fill="#8d7a43"/><ellipse cx="1640" cy="1000" rx="150" ry="80" fill="#8a6f3d"/>
- </g>
- <g opacity=".5"><rect width="2000" height="1333" filter="url(#grain)"/></g>
- <!-- rivers -->
- <g fill="none" stroke="#5fb4cf" stroke-linecap="round" opacity=".9"><path d="M960 760C930 700 880 690 840 640S790 560 745 540 700 490 672 505" stroke-width="9"/><path d="M1520 420C1480 480 1400 520 1360 600S1300 700 1230 740" stroke-width="7"/><path d="M1200 1020C1150 1000 1100 1040 1040 1010S960 1060 930 1050" stroke-width="7"/><path d="M700 780C650 830 620 870 600 905S560 980 530 1010" stroke-width="7"/><path d="M1610 1000C1600 1080 1580 1120 1540 1160" stroke-width="6"/></g>
- <g fill="#5fb4cf" opacity=".9"><ellipse cx="880" cy="660" rx="70" ry="38"/><ellipse cx="1330" cy="600" rx="46" ry="22"/></g><g fill="none" stroke="#bfe9f2" stroke-opacity=".5" stroke-width="2"><ellipse cx="880" cy="660" rx="70" ry="38"/></g>
- <g>${terrain(R)}</g>
-</g>
-<path d="${LAND}" filter="url(#rough)" fill="none" stroke="#2b2616" stroke-opacity=".55" stroke-width="5"/>`;
-  if (showRoutes) {
-    let road = '';
-    for (const [a, b, via, cost] of ROUTES) road += `<path d="${routePath(a, b, via || [])}" ${cost ? 'stroke-dasharray="3 14" stroke="#7fd0e6"' : 'stroke-dasharray="14 9" stroke="#e8c56a"'} fill="none" stroke-width="${cost ? 6 : 5.500}" stroke-linecap="round"/>`;
-    s += `<g filter="url(#blur5)" opacity=".7">${road.replace(/stroke="#e8c56a"/g, 'stroke="#000"').replace(/stroke="#7fd0e6"/g, 'stroke="#000"')}</g><g>${road}</g>`;
-    for (const [pos, n] of [[[270, 690], 2], [[292, 1040], 1]]) { s += `<g transform="translate(${pos[0]} ${pos[1]})"><circle r="21" fill="#0b0f15" opacity=".8"/>${Array.from({ length: n }, (_, i) => `<g transform="translate(${(i - (n - 1) / 2) * 24 - 12} -12) scale(.75)">${I.coin()}</g>`).join('')}</g>`; }
-    for (const [n, p] of Object.entries(J)) s += `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="#e8c56a" stroke="#0b0f15" stroke-width="3"/>`;
-  }
-  for (const [n, L] of Object.entries(LOC)) s += `<g class="loc${reach.includes(n) ? ' reach' : ''}" data-n="${n}">${town(n, L, R)}${lootSlots(L)}${banner(n, L)}</g>`;
-  for (const h of heroes) { const L = LOC[h.at]; const gap = 56; const cx = L.x + (h.slot - 1.5) * gap, cy = L.y - 6; s += `<g transform="translate(${cx} ${cy})">${pawn(h.id, 21, h.active)}</g>`; }
-  for (const n of reach) { const L = LOC[n]; s += `<g><ellipse cx="${L.x}" cy="${L.y + 50}" rx="150" ry="78" fill="none" stroke="#ffe08a" stroke-width="5" stroke-dasharray="10 8" opacity=".95"><animate attributeName="stroke-dashoffset" from="0" to="-36" dur="2s" repeatCount="indefinite"/></ellipse><ellipse cx="${L.x}" cy="${L.y + 50}" rx="150" ry="78" fill="#ffe08a" opacity=".10"/></g>`; }
-  const ship = (x, y, sc, rot) => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})" opacity=".9"><path d="M-34 0C-20 14 20 14 34 0z" fill="#3a2a1c"/><path d="M0 -4V-54" stroke="#2a1d12" stroke-width="3"/><path d="M-2 -52C-26 -44 -28 -14 -2 -8z" fill="#e8dfc7"/><path d="M2 -48C22 -42 24 -18 2 -12z" fill="#d4c9ad"/></g>`;
-  s += ship(150, 520, 1.1, -4) + ship(200, 940, 0.9, 5) + ship(110, 740, 0.8, -8) + ship(1010, 1318, .8, 3);
-  s += `<g fill="#9fd4e2" opacity=".3" class="seanm"><text x="60" y="430" transform="rotate(-82 60 430)">THE GREAT SEA</text></g>`;
-  s += ISLES.map((d) => `<path d="${d}" fill="#4b5a35" stroke="#8fd3df" stroke-opacity=".3" stroke-width="10" paint-order="stroke"/>`).join('');
-  s += `<rect x="-300" width="2400" height="1333" fill="url(#vig)"/></svg>`;
-  return s;
-}
-
 /* hero emblem tokens */
 const HERO = { geralt: { name: 'Geralt', col: '#c8404f', ico: 'wolf', dark: '#3a1015' }, triss: { name: 'Triss', col: '#3f93d8', ico: 'flame', dark: '#0f2740' }, dandelion: { name: 'Dandelion', col: '#8a5bd0', ico: 'lute', dark: '#26143f' }, yarpen: { name: 'Yarpen', col: '#d9a93a', ico: 'axe', dark: '#3a2a08' } };
-function pawn(id, r = 21, active) {
-  const h = HERO[id];
-  return `<g>${active ? `<circle r="${r + 9}" fill="${h.col}" opacity=".35"><animate attributeName="r" values="${r + 6};${r + 12};${r + 6}" dur="2.400s" repeatCount="indefinite"/></circle>` : ''}<circle r="${r + 3}" fill="#0b0f15"/><circle r="${r}" fill="${h.dark}" stroke="${h.col}" stroke-width="3.500"/><circle r="${r - 4}" fill="none" stroke="#fff" stroke-opacity=".18"/><g transform="translate(${-r * 0.66} ${-r * 0.66}) scale(${r * 1.32 / 32})" color="${h.col}">${I[h.ico]('#f1ead8')}</g></g>`;
-}
-
-/* card scene art: seeded landscapes */
-function scene(seed, kind = 'forest', w = 300, h = 170) {
-  const R = rng(seed);
-  const pal = { forest: ['#1b2a3a', '#2d4a52', '#16301f'], dusk: ['#3a2236', '#a4503c', '#1d1824'], snow: ['#2a3a4c', '#9fb4c4', '#34465a'], night: ['#0a1020', '#27365a', '#101828'], blood: ['#2a0f14', '#7d2a2e', '#150a0c'], sea: ['#12303f', '#3b7a91', '#0b1c27'], gold: ['#35270f', '#c99a3e', '#1a1307'], arcane: ['#140f2e', '#5a3ea8', '#0c0a1c'] }[kind];
-  let s = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sk${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal[0]}"/><stop offset="1" stop-color="${pal[1]}"/></linearGradient><radialGradient id="gl${seed}" cx="${30 + R() * 40}%" cy="${25 + R() * 20}%" r="55%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="${w}" height="${h}" fill="url(#sk${seed})"/><rect width="${w}" height="${h}" fill="url(#gl${seed})"/>`;
-  if (kind === 'night' || kind === 'arcane') for (let i = 0; i < 26; i++) s += `<circle cx="${R() * w}" cy="${R() * h * 0.55}" r="${R() * 1.2 + .3}" fill="#fff" opacity="${.3 + R() * .6}"/>`;
-  s += `<circle cx="${w * (0.2 + R() * 0.6)}" cy="${h * (0.2 + R() * 0.2)}" r="${h * 0.09}" fill="${kind === 'dusk' ? '#ffd9a0' : '#e8eef5'}" opacity=".9"/>`;
-  for (let L = 0; L < 3; L++) { let d = `M0 ${h}`; const base = h * (0.5 + L * 0.15); let x = 0; while (x <= w + 20) { d += `L${x} ${base - R() * h * (0.28 - L * 0.06) - Math.sin(x / 40 + L) * 6}`; x += 18 + R() * 24; } d += `L${w} ${h}z`; s += `<path d="${d}" fill="${L === 2 ? pal[2] : pal[0]}" opacity="${.45 + L * .25}"/>`; }
-  for (let i = 0; i < 16; i++) { const x = R() * w, y = h * (0.72 + R() * 0.28), sc = .6 + R() * 1.1; s += `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M0 -26L8 -8H-8z M0 -18L10 2H-10z" fill="#050a0a" opacity=".88"/></g>`; }
-  return s + '</svg>';
-}
 /* Painted-map crop used as illustration backdrop (lobby, cards, monsters). */
 const ART_SPOTS = [[1750, 190], [920, 715], [675, 480], [1205, 1030], [1230, 395], [470, 760], [1775, 735], [415, 440], [750, 880], [1520, 860], [1640, 1150], [1000, 260]];
 function mapArt(ux, uy, z = 0.6, extra = '') {
@@ -240,44 +93,6 @@ const mdefs = () => `<defs>
 <filter id="emb" x="-5%" y="-20%" width="110%" height="150%"><feOffset dy="1.400" in="SourceAlpha" result="o"/><feComponentTransfer in="o" result="w"><feFuncA type="linear" slope=".7"/></feComponentTransfer><feFlood flood-color="#fff" flood-opacity=".5"/><feComposite in2="o" operator="in" result="hl"/><feMerge><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>`;
 const shade = (hex, f) => { const c = hex.replace('#', ''); const n = [0, 2, 4].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * f)))); return `rgb(${n})`; };
-/* ---- primitives ---- */
-const iso = (x, y, w, d, h, wall, roof, rh = 0.9, lit = 1) => { const wl = shade(wall, 1.05), wr = shade(wall, 0.66), rl = shade(roof, 1.08), rr = shade(roof, 0.7); const A = [x, y - h - (h ? 0 : 0) - rh * h]; return `<g><polygon points="${x - w},${y} ${x},${y + d} ${x},${y + d - h} ${x - w},${y - h}" fill="${wl}"/><polygon points="${x},${y + d} ${x + w},${y} ${x + w},${y - h} ${x},${y + d - h}" fill="${wr}"/><polygon points="${x - w - 2},${y - h + 1} ${x},${y + d - h + 3} ${x},${y - h - rh * h - d * 0.2}" fill="${rl}"/><polygon points="${x},${y + d - h + 3} ${x + w + 2},${y - h + 1} ${x},${y - h - rh * h - d * 0.2}" fill="${rr}"/><polygon points="${x - w - 2},${y - h + 1} ${x},${y - d - h} ${x + w + 2},${y - h + 1} ${x},${y - h - rh * h - d * 0.2}" fill="${shade(roof, 0.9)}" opacity=".55"/>${lit ? `<rect x="${x - w * 0.65}" y="${y - h * 0.65}" width="${w * 0.25}" height="${h * 0.32}" fill="#ffd27a" opacity=".9"/><rect x="${x + w * 0.35}" y="${y - h * 0.6}" width="${w * 0.22}" height="${h * 0.3}" fill="#ffd27a" opacity=".6"/>` : ''}</g>`; };
-const tower = (x, y, r, h, wall, roof, cone = 2.4) => `<g><rect x="${x - r}" y="${y - h}" width="${r * 2}" height="${h}" fill="${shade(wall, 0.72)}"/><rect x="${x - r}" y="${y - h}" width="${r * 1.1}" height="${h}" fill="${shade(wall, 1.1)}"/><ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.45}" fill="${shade(wall, 0.72)}"/><polygon points="${x - r * 1.22},${y - h + 1} ${x},${y - h - r * cone} ${x + r * 1.22},${y - h + 1}" fill="${shade(roof, 0.75)}"/><polygon points="${x - r * 1.22},${y - h + 1} ${x},${y - h - r * cone} ${x + r * 0.1},${y - h + 1}" fill="${shade(roof, 1.12)}"/><rect x="${x - r * 0.18}" y="${y - h * 0.62}" width="${r * 0.36}" height="${r * 0.7}" fill="#ffd27a" opacity=".85"/></g>`;
-const dome = (x, y, r, col = '#f1ebdc', cap = '#4aa7b0') => `<g><rect x="${x - r}" y="${y - r * 0.9}" width="${r * 2}" height="${r * 0.9}" fill="${shade(col, 0.82)}"/><rect x="${x - r}" y="${y - r * 0.9}" width="${r}" height="${r * 0.9}" fill="${col}"/><path d="M${x - r * 1.05} ${y - r * 0.9}A${r * 1.05} ${r * 1.1} 0 0 1 ${x + r * 1.05} ${y - r * 0.9}z" fill="${cap}"/><path d="M${x - r * 1.05} ${y - r * 0.9}A${r * 1.05} ${r * 1.1} 0 0 1 ${x} ${y - r * 2}L${x} ${y - r * 0.9}z" fill="#fff" opacity=".28"/><path d="M${x} ${y - r * 2}v${-r * 0.6}" stroke="#d6b25e" stroke-width="2"/><rect x="${x - r * 0.28}" y="${y - r * 0.6}" width="${r * 0.56}" height="${r * 0.6}" rx="${r * 0.28}" fill="#2a3a46"/></g>`;
-const wallseg = (x1, y1, x2, y2, h, col = '#a59a84') => `<g><polygon points="${x1},${y1} ${x2},${y2} ${x2},${y2 - h} ${x1},${y1 - h}" fill="${shade(col, 0.85)}"/><polygon points="${x1},${y1 - h} ${x2},${y2 - h} ${x2},${y2 - h - 4} ${x1},${y1 - h - 4}" fill="${shade(col, 1.2)}"/>${Array.from({ length: Math.round(Math.hypot(x2 - x1, y2 - y1) / 11) }, (_, i) => { const t = (i + 0.5) / Math.round(Math.hypot(x2 - x1, y2 - y1) / 11); return `<rect x="${x1 + (x2 - x1) * t - 2.5}" y="${y1 + (y2 - y1) * t - h - 9}" width="5" height="6" fill="${shade(col, 1.0)}"/>`; }).join('')}</g>`;
-const pine = (x, y, s = 1, c = '#1d5230') => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="3" cy="2" rx="9" ry="3" fill="#000" opacity=".3"/><polygon points="0,-30 9,-9 -9,-9" fill="${c}"/><polygon points="0,-22 11,0 -11,0" fill="${c}"/><polygon points="0,-30 9,-9 0,-9 0,-22 11,0 0,0" fill="#fff" opacity=".1"/></g>`;
-const oak = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="4" cy="3" rx="13" ry="4" fill="#000" opacity=".3"/><rect x="-2" y="-9" width="4" height="10" fill="#4a3220"/><circle cx="0" cy="-17" r="13" fill="#3d7a36"/><circle cx="-5" cy="-21" r="8" fill="#63a24c"/><circle cx="6" cy="-15" r="7" fill="#2f6a30"/></g>`;
-const ship = (x, y, s = 1, r = 0, sail = '#ece3cc') => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><ellipse cx="0" cy="8" rx="38" ry="6" fill="#fff" opacity=".18"/><path d="M-34 0C-22 12 22 12 34 0L28 -3H-28z" fill="#4a3322"/><path d="M-34 0L34 0" stroke="#d6b25e" stroke-width="2"/><path d="M0 -3V-56" stroke="#2a1d12" stroke-width="3"/><path d="M-2 -54C-28 -46 -30 -14 -2 -8z" fill="${sail}"/><path d="M3 -50C24 -44 26 -18 3 -11z" fill="${shade(sail, 0.82)}"/><path d="M0 -56l10 3-10 3z" fill="#b8323f"/></g>`;
-const tent = (x, y, w, col) => `<g><polygon points="${x - w},${y} ${x},${y - w * 0.9} ${x + w},${y}" fill="${col}"/><polygon points="${x - w * 0.5},${y} ${x},${y - w * 0.9} ${x + w * 0.5},${y}" fill="#fff" opacity=".7"/><polygon points="${x},${y - w * 0.9} ${x + w},${y} ${x},${y}" fill="#000" opacity=".2"/></g>`;
-const field = (x, y, w, h, c1, c2) => `<g opacity=".8"><polygon points="${x},${y} ${x + w},${y - h * 0.3} ${x + w + 10},${y + h * 0.5} ${x + 10},${y + h * 0.8}" fill="${c1}"/><path d="M${x + 4} ${y + 6}L${x + w + 6} ${y - h * 0.22}M${x + 7} ${y + 14}L${x + w + 9} ${y + h * 0.1}M${x + 9} ${y + 22}L${x + w + 11} ${y + h * 0.3}" stroke="${c2}" stroke-width="2" opacity=".7"/></g>`;
-const WALLS = ['#d8cdb4', '#cbbf9f', '#bfb391', '#dcd2bb'], ROOFS = ['#a84a35', '#8e3a30', '#5d6877', '#9a6a3a', '#6e4a3a'];
-const rngTown = (n) => rng(n.length * 977 + n.charCodeAt(0));
-function landmark(name, L) {
-  const X = L.x, Y = L.y + 150, R = rngTown(name); let s = '';
-  const shadow = (rx) => `<ellipse cx="${X}" cy="${Y + 6}" rx="${rx}" ry="${rx * 0.2}" fill="#000" opacity=".34"/>`;
-  const H = (dx, dy, w = 15, d = 8, h = 15, wall, roof) => iso(X + dx, Y + dy, w, d, h, wall || WALLS[(R() * 4) | 0], roof || ROOFS[(R() * 5) | 0], 0.9, R() < .6);
-  const city = (n, spread, rows = 2) => { let a = []; for (let i = 0; i < n; i++) { const r = i % rows; a.push([(i / (n - 1) - 0.5) * spread * 2 + (R() - 0.5) * 10, r * 13 - 6 + (R() - 0.5) * 6]); } return a.sort((a, b) => a[1] - b[1]).map(([dx, dy]) => H(dx, dy, 13 + R() * 6, 7, 12 + R() * 8)).join(''); };
-  switch (name) {
-    case 'Novigrad': s += shadow(120) + field(X - 150, Y + 2, 60, 30, '#9d8c4a', '#6c5f2d') + `<path d="M${X + 62} ${Y + 10}l60 22" stroke="#6a4a2a" stroke-width="7"/><path d="M${X + 62} ${Y + 16}l60 22" stroke="#8b6b42" stroke-width="3"/>` + city(7, 78, 2) + tower(X - 38, Y - 14, 8, 34, '#cfc3a8', '#8e3a30') + tower(X + 44, Y - 12, 9, 40, '#cfc3a8', '#5d6877', 2.2) + H(0, -22, 22, 10, 22, '#e3d9c1', '#a84a35') + ship(X + 100, Y + 40, 0.5, -4) + ship(X + 70, Y + 52, 0.42, 4, '#d9cfae'); break;
-    case 'Oxenfurt': s += shadow(100) + field(X - 120, Y + 4, 50, 26, '#a89a52', '#7a6c34') + city(6, 62, 2) + tower(X, Y - 18, 9, 64, '#d6cdb6', '#7c3a2e', 2.8) + `<circle cx="${X}" cy="${Y - 60}" r="5" fill="#f1e8c8" stroke="#3a2a1a"/>` + H(-48, -10, 16, 9, 18, '#e3d9c1', '#5d6877') + H(50, -8, 16, 9, 16, '#e3d9c1', '#5d6877'); break;
-    case 'Wyzima': s += shadow(116) + field(X + 50, Y + 8, 60, 28, '#a89a52', '#7a6c34') + city(8, 80, 2) + iso(X, Y - 20, 30, 14, 30, '#cfc3a8', '#7c3a2e', .5, 0) + tower(X - 38, Y - 18, 9, 52, '#cfc3a8', '#2f6a78') + tower(X + 38, Y - 18, 9, 52, '#cfc3a8', '#2f6a78') + tower(X, Y - 36, 10, 64, '#d6cdb6', '#a84a35', 2.6) + `<path d="M${X} ${Y - 108}v-14" stroke="#2a1d12" stroke-width="2"/><path d="M${X} ${Y - 122}l16 4-16 4z" fill="#b8323f"/>`; break;
-    case 'Tretogor': s += shadow(128) + city(9, 90, 3) + iso(X, Y - 16, 36, 16, 26, '#e0d6bd', '#b08a3a', .35, 0) + tower(X - 46, Y - 14, 10, 54, '#d6cdb6', '#c9a24a', 3) + tower(X + 46, Y - 14, 10, 54, '#d6cdb6', '#c9a24a', 3) + tower(X, Y - 30, 12, 76, '#e0d6bd', '#c9a24a', 3) + `<path d="M${X} ${Y - 126}v-16" stroke="#2a1d12" stroke-width="2"/><path d="M${X} ${Y - 142}l15 4-15 4z" fill="#b8323f"/>`; break;
-    case 'Kaer Morhen': s += shadow(110) + `<polygon points="${X - 100},${Y + 10} ${X - 50},${Y - 36} ${X + 20},${Y - 28} ${X + 100},${Y + 10}" fill="#6a717b"/><polygon points="${X - 50},${Y - 36} ${X + 20},${Y - 28} ${X + 100},${Y + 10} ${X + 30},${Y + 6}" fill="#4a515b"/>` + wallseg(X - 70, Y - 4, X + 66, Y - 4, 24, '#a9a59c') + iso(X, Y - 24, 28, 14, 30, '#b9b5ab', '#e8f0f5', .8, 0) + tower(X - 70, Y - 4, 10, 54, '#a9a59c', '#e8f0f5', 2) + tower(X + 66, Y - 4, 10, 48, '#a9a59c', '#e8f0f5', 2) + tower(X - 22, Y - 20, 9, 66, '#b9b5ab', '#e8f0f5', 2.4) + pine(X + 94, Y + 12, 1.2, '#1d4a34') + pine(X - 96, Y + 12, 1.1, '#1d4a34'); break;
-    case 'Ard Carraigh': s += shadow(110) + wallseg(X - 80, Y - 6, X + 80, Y - 6, 22, '#9fa4ad') + iso(X, Y - 20, 30, 15, 30, '#aeb3bb', '#5a6a82', .9, 0) + tower(X - 80, Y - 6, 11, 50, '#9fa4ad', '#4a5a74') + tower(X + 80, Y - 6, 11, 50, '#9fa4ad', '#4a5a74') + tower(X - 30, Y - 18, 9, 62, '#aeb3bb', '#4a5a74') + tower(X + 30, Y - 18, 9, 62, '#aeb3bb', '#4a5a74') + `<path d="M${X} ${Y - 54}v-14" stroke="#2a1d12" stroke-width="2"/><path d="M${X} ${Y - 68}l14 4-14 4z" fill="#3f93d8"/>`; break;
-    case 'Shaerrawedd': s += shadow(100) + [-72, -40, -8, 24, 56].map((d, i) => `<g><rect x="${X + d - 5}" y="${Y - 36 + (i % 2) * 8}" width="10" height="${40 - (i % 2) * 8}" fill="#cfc9bb"/><rect x="${X + d - 5}" y="${Y - 36 + (i % 2) * 8}" width="5" height="${40 - (i % 2) * 8}" fill="#e7e2d4"/><rect x="${X + d - 7}" y="${Y - 40 + (i % 2) * 8}" width="14" height="5" fill="#e7e2d4"/></g>`).join('') + `<path d="M${X - 40} ${Y - 28}q16 -22 32 0M${X - 8} ${Y - 28}q16 -22 32 0" stroke="#cfc9bb" stroke-width="6" fill="none"/>` + `<ellipse cx="${X + 24}" cy="${Y + 10}" rx="12" ry="4" fill="#cfc9bb"/>` + H(-80, 8, 12, 6, 10) + H(78, 8, 12, 6, 10); break;
-    case 'Ellander': s += shadow(86) + city(4, 40, 2) + `<g><rect x="${X - 4}" y="${Y - 44}" width="8" height="40" fill="#d8d2c2"/><circle cx="${X}" cy="${Y - 50}" r="7" fill="#d8d2c2"/><path d="M${X - 14} ${Y - 40}q14 -14 28 0" stroke="#d8d2c2" stroke-width="4" fill="none"/></g>` + oak(X - 78, Y + 6, 0.9) + oak(X + 78, Y + 8, 0.8); break;
-    case 'Dol Blathanna': s += shadow(110) + dome(X - 56, Y, 15) + dome(X, Y - 8, 20, '#f6f1e2', '#3d9aa8') + dome(X + 56, Y, 15) + `<path d="M${X - 90} ${Y + 6}q20 -34 40 0M${X + 50} ${Y + 6}q20 -34 40 0" stroke="#e7e2d4" stroke-width="5" fill="none"/>` + oak(X - 100, Y + 8, 0.9) + oak(X + 100, Y + 8, 0.9) + `<path d="M${X + 24} ${Y - 40}c6 14 -6 28 0 52" stroke="#9fd8ea" stroke-width="5" fill="none" opacity=".9"/>`; break;
-    case 'Vengerberg': s += shadow(120) + wallseg(X - 82, Y - 2, X + 82, Y - 2, 22, '#aab2b8') + city(7, 64, 2) + tower(X - 64, Y - 12, 12, 58, '#aab2b8', '#2f7f86', 2.8) + tower(X, Y - 26, 14, 76, '#b8c0c6', '#2f7f86', 2.8) + tower(X + 64, Y - 12, 12, 58, '#aab2b8', '#2f7f86', 2.8) + `<path d="M${X} ${Y - 118}v-12" stroke="#2a1d12" stroke-width="2"/><path d="M${X} ${Y - 130}l14 4-14 4z" fill="#d6b25e"/>`; break;
-    case 'Rivia': s += shadow(100) + field(X - 120, Y, 56, 28, '#b09a45', '#7c6a2c') + city(5, 52, 2) + tent(X - 36, Y + 20, 14, '#b8323f') + tent(X - 8, Y + 24, 13, '#3f93d8') + tent(X + 22, Y + 20, 14, '#d6b25e') + `<g><ellipse cx="${X + 78}" cy="${Y + 6}" rx="16" ry="9" fill="#c9a24a"/><ellipse cx="${X + 78}" cy="${Y - 2}" rx="12" ry="7" fill="#e0bf63"/></g>`; break;
-    case 'Mahakam': s += shadow(106) + `<polygon points="${X - 90},${Y + 6} ${X - 30},${Y - 60} ${X + 10},${Y - 36} ${X + 70},${Y - 70} ${X + 100},${Y + 6}" fill="#5f5a54"/><polygon points="${X - 30},${Y - 60} ${X + 10},${Y - 36} ${X + 20},${Y + 6} ${X - 30},${Y + 6}" fill="#7a746b"/><path d="M${X - 30} ${Y + 6}v-28a22 22 0 0 1 44 0v28z" fill="#17120e"/><path d="M${X - 30} ${Y - 22}a22 22 0 0 1 44 0" stroke="#d8a468" stroke-width="4" fill="none"/>` + H(46, 4, 14, 7, 13, '#bfb391', '#6e4a3a') + `<rect x="${X + 76}" y="${Y - 42}" width="8" height="30" fill="#6a625a"/><circle cx="${X + 80}" cy="${Y - 50}" r="6" fill="#bbb" opacity=".5"/><circle cx="${X + 84}" cy="${Y - 62}" r="8" fill="#bbb" opacity=".35"/><rect x="${X - 66}" y="${Y - 6}" width="18" height="10" fill="#5a4a38"/><circle cx="${X - 62}" cy="${Y + 5}" r="3" fill="#222"/><circle cx="${X - 52}" cy="${Y + 5}" r="3" fill="#222"/>`; break;
-    case 'Duén Canell': s += shadow(100) + `<g transform="translate(${X} ${Y + 8}) scale(2.6)">${oak(0, 0, 1)}</g>` + H(-70, 6, 11, 6, 10, '#bfb391', '#6e4a3a') + H(72, 8, 11, 6, 10, '#bfb391', '#6e4a3a') + pine(X - 96, Y + 10, 1.1) + pine(X + 98, Y + 12, 1.1); break;
-    case 'Brokilon': s += shadow(90) + `<g transform="translate(${X} ${Y + 10}) scale(2.9)">${oak(0, 0, 1)}</g>` + [[-70, 4], [-52, 12], [60, 6], [78, 12], [-30, 14], [34, 16]].map(([dx, dy], i) => pine(X + dx, Y + dy, 1 + (i % 3) * 0.12, '#17432a')).join('') + [[-20, -40], [14, -70], [32, -30], [-40, -20]].map(([dx, dy]) => `<circle cx="${X + dx}" cy="${Y + dy}" r="3" fill="#b8ff9a" opacity=".9"/><circle cx="${X + dx}" cy="${Y + dy}" r="9" fill="#b8ff9a" opacity=".25"/>`).join(''); break;
-    case 'Cintra': s += shadow(110) + city(6, 58, 2) + iso(X + 6, Y - 22, 28, 13, 30, '#dcd2bb', '#b8323f', .6, 0) + tower(X - 40, Y - 16, 10, 56, '#d6cdb6', '#b8323f', 2.6) + tower(X + 50, Y - 14, 9, 48, '#d6cdb6', '#b8323f', 2.6) + ship(X - 98, Y + 34, 0.5, 4) + ship(X + 102, Y + 40, 0.45, -5, '#d9cfae'); break;
-    case 'Jaruga': s += shadow(90) + H(-48, 4, 14, 7, 13) + H(46, 6, 14, 7, 14) + `<g><rect x="${X - 18}" y="${Y - 30}" width="34" height="32" fill="#c9bda5"/><rect x="${X}" y="${Y - 30}" width="16" height="32" fill="#000" opacity=".2"/><polygon points="${X - 22},${Y - 30} ${X},${Y - 52} ${X + 20},${Y - 30}" fill="#8e3a30"/><circle cx="${X + 26}" cy="${Y - 8}" r="17" fill="none" stroke="#6e4a2a" stroke-width="4"/><path d="M${X + 26} ${Y - 25}v34M${X + 9} ${Y - 8}h34M${X + 14} ${Y - 20}l24 24M${X + 38} ${Y - 20}l-24 24" stroke="#6e4a2a" stroke-width="3"/></g>`; break;
-    case 'Maribor': s += shadow(104) + wallseg(X - 72, Y - 2, X + 72, Y - 2, 18, '#c9c1ae') + city(6, 54, 2) + dome(X - 38, Y - 4, 14, '#efe6d0', '#b8323f') + dome(X + 10, Y - 12, 17, '#f4ecd8', '#b8323f') + tower(X + 58, Y - 6, 9, 46, '#d6cdb6', '#b8323f', 2.4); break;
-  }
-  return `<g class="lm" transform="translate(${X} ${Y}) scale(1.14) translate(${-X} ${-Y})">${s}</g>`;
-}
 /* ---- slot plates ---- */
 function bezel(r, inner) { return `<g><circle r="${r + 6}" fill="#0b0705" opacity=".6" transform="translate(0 2.500)"/><circle r="${r + 5}" fill="url(#bronze)"/><circle r="${r + 5}" fill="none" stroke="${BR.ink}" stroke-opacity=".7" stroke-width="1.500"/><circle r="${r + 2.500}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1"/><circle r="${r}" fill="#0b0705"/>${inner}<circle r="${r}" fill="url(#gloss)" opacity=".5"/></g>`; }
 function slots(L, tokens = []) {
@@ -295,7 +110,7 @@ function slots(L, tokens = []) {
 function ribbon(name, L) {
   const w = Math.max(158, name.length * 16 + 70), h = 38, x = L.x - w / 2, y = L.y + 30, col = REG[L.reg], dk = shade(col, 0.62), lt = shade(col, 1.22);
   const sym = { red: 'M0 -8l8 8-8 8-8-8z', gray: 'M0 -8L8 7H-8z', purple: 'M-7 -7H7L0 0 7 7H-7L0 0z', blue: 'M0 -8L8 7H-8z M0 -3L3.500 4H-3.500z', yellow: 'M0 8L8 -7H-8z', green: 'M0 8L8 -7H-8z M0 3L3.500 -4H-3.500z' }[L.reg];
-  return `<g><g transform="translate(0 3)" opacity=".5" filter="url(#blur2)"><rect x="${x - 14}" y="${y + 4}" width="${w + 28}" height="${h}" fill="#000"/></g>
+  return `<g class="lrib"><g transform="translate(0 3)" opacity=".5" filter="url(#blur2)"><rect x="${x - 14}" y="${y + 4}" width="${w + 28}" height="${h}" fill="#000"/></g>
   <path d="M${x - 24} ${y + 6}h30v${h}h-30l10 -${h / 2}z" fill="${dk}"/><path d="M${x + w + 24} ${y + 6}h-30v${h}h30l-10 -${h / 2}z" fill="${dk}"/>
   <path d="M${x + 6} ${y + h + 6}l-10 0 10 -6z" fill="#000" opacity=".5"/><path d="M${x + w - 6} ${y + h + 6}l10 0 -10 -6z" fill="#000" opacity=".5"/>
   <rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="${col}"/><rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="url(#bnShade)"/>
@@ -306,20 +121,6 @@ function ribbon(name, L) {
 }
 const RIVERS = [['M1520 400C1470 470 1400 520 1360 600S1320 690 1240 735S1130 800 1070 850S1010 905 980 940', 11], ['M960 770C930 700 880 690 840 640S790 560 745 540S700 490 672 505', 9], ['M1200 1020C1150 1000 1100 1040 1040 1010S960 1060 930 1050', 7], ['M705 800C650 840 625 880 600 905S560 980 520 1020', 8], ['M1620 1010C1612 1080 1590 1120 1550 1170S1540 1260 1520 1300', 8], ['M1000 330C960 390 900 400 880 470S880 560 880 640', 7]];
 
-function pois() {
-  const g = (x, y, s, inner) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
-  const glow = (r, c) => `<circle r="${r}" fill="${c}" opacity=".35" filter="url(#blur5)"/>`;
-  let s = '';
-  s += g(338, 1008, 1.1, `<ellipse cx="4" cy="4" rx="20" ry="6" fill="#000" opacity=".35"/><path d="M-9 0L-6 -56H6L9 0z" fill="#e9e1cd"/><path d="M-8 -14H8M-7 -28H7M-6 -42H6" stroke="#b8323f" stroke-width="7"/><rect x="-8" y="-66" width="16" height="10" fill="#2a2a30"/><polygon points="-10,-66 0,-78 10,-66" fill="#8e3a30"/><circle cy="-61" r="3.500" fill="#ffe08a"/>${glow(30, '#ffe08a').replace('<circle', '<circle cy="-61"')}<path d="M0 -61L120 -90V-32z" fill="#ffe9a8" opacity=".12"/>`);
-  s += g(612, 330, 1, `<ellipse cx="4" cy="4" rx="26" ry="7" fill="#000" opacity=".35"/><path d="M-16 0V-34l8 -10 6 6 6 -14 8 12 6 -4V0z" fill="#8c8678"/><path d="M-16 0V-34l8 -10v44z" fill="#a8a291"/><rect x="-6" y="-24" width="7" height="12" fill="#1a1612"/><path d="M-28 0l10 -10 8 10z" fill="#6f6a5d"/>`);
-  s += g(1340, 330, 1, `<ellipse cx="0" cy="14" rx="62" ry="16" fill="#000" opacity=".28"/>` + [0, 1, 2, 3, 4, 5].map((i) => { const a = i / 6 * 6.283; const x = Math.cos(a) * 46, y = Math.sin(a) * 11; return `<g transform="translate(${x} ${y + 8})"><path d="M-6 6l2 -26 6 -3 4 4 1 25z" fill="#9a9484"/><path d="M-6 6l2 -26 3 -1 -1 27z" fill="#b9b3a2"/></g>`; }).join('') + `<circle cy="10" r="4" fill="#9fe0ff" opacity=".6"/>${glow(22, '#9fe0ff').replace('<circle', '<circle cy="10"')}`);
-  s += g(1812, 1075, 1, `<ellipse cx="0" cy="12" rx="70" ry="14" fill="#000" opacity=".28"/>` + [-40, -22, -4, 14, 32].map((x, i) => `<path d="M${x} 6C${x - 14} -28 ${x + 12} -34 ${x + 6} 6" fill="none" stroke="#e6dfc9" stroke-width="5" stroke-linecap="round" opacity=".95" transform="translate(0 ${i % 2 * 2})"/>`).join('') + `<path d="M-56 4h104" stroke="#cfc7ae" stroke-width="5" stroke-linecap="round"/><g transform="translate(-72 -2)"><path d="M0 8C-4 -8 20 -12 30 -2l14 4v8L26 14C12 18 4 16 0 8z" fill="#efe8d2"/><circle cx="14" cy="0" r="4" fill="#15110b"/></g>`);
-  s += g(1040, 1252, 1, `<ellipse cx="0" cy="10" rx="50" ry="10" fill="#000" opacity=".3"/><g transform="translate(-26 4)">${tent(0, 0, 18, '#b8323f')}</g><g transform="translate(24 6)">${tent(0, 0, 16, '#3f7fb0')}</g>${glow(26, '#ff9a3c').replace('<circle', '<circle cy="2"')}<path d="M-5 6l5 -16 5 16z" fill="#ff8a2c"/><path d="M-2 6l2 -9 2 9z" fill="#ffe08a"/>`);
-  s += g(1508, 1322, 1.1, `<ellipse cx="2" cy="8" rx="50" ry="8" fill="#fff" opacity=".16"/><path d="M-36 -2C-22 12 22 12 34 -4L20 -10 8 -2-14 -10z" fill="#3a2a1c"/><path d="M-10 -8L-14 -58M10 -4L18 -44" stroke="#2a1d12" stroke-width="3"/><path d="M-14 -58l-16 14 14 4z" fill="#d9cfae" opacity=".8"/>`);
-  s += g(1562, 740, 1, `<ellipse cx="3" cy="4" rx="14" ry="4" fill="#000" opacity=".35"/><path d="M-6 0L-4 -64L0 -72L4 -64L6 0z" fill="#8f98a3"/><path d="M-6 0L-4 -64L0 -72V0z" fill="#b8c2cc"/><path d="M0 -30v-12M-3 -36h6" stroke="#9fe0ff" stroke-width="2" opacity=".9"/>${glow(14, '#9fe0ff').replace('<circle', '<circle cy="-36"')}`);
-  s += g(566, 770, 1, `<ellipse cx="4" cy="3" rx="22" ry="6" fill="#000" opacity=".3"/><path d="M-12 0L-8 -34H8L12 0z" fill="#d9cdb0"/><path d="M0 -34l-22 -12 4 -6 18 10 18 -10 4 6z" fill="#7a5a3a" opacity="0"/><g transform="translate(0 -36)"><path d="M0 0L-26 -14M0 0L26 14M0 0L14 -26M0 0L-14 26" stroke="#8a6a46" stroke-width="3.500"/><path d="M0 0L-26 -14L-30 -8z M0 0L26 14L30 8z M0 0L14 -26L8 -30z M0 0L-14 26L-8 30z" fill="#efe6cf" opacity=".9"/></g>`);
-  return s;
-}
 /* route courses (map units = board image pixels): endpoints sit just inside a plate or ribbon edge */
 const RT = [
   ['Novigrad', 'Oxenfurt', [[520, 514], [552, 520], [570, 538], [556, 556], [572, 576]]],
@@ -369,10 +170,6 @@ function mapOverlay(o = {}) {
     s += `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="64" fill="#ffe08a" opacity="${on ? 0.22 : 0.12}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="64" fill="none" stroke="#ffe9a8" stroke-width="${on ? 7 : 5}" ${on ? '' : 'stroke-dasharray="11 9"'}/></g>`; }
   return s + '</svg>';
 }
-function pawn2__mapb(id, r = 19, active) { const h = HERO[id]; return `<g>${active ? `<circle r="${r + 14}" fill="${h.col}" opacity=".4" filter="url(#blur5)"/>` : ''}<circle r="${r + 6}" fill="#0b0705" opacity=".6" transform="translate(0 3)"/><circle r="${r + 5}" fill="url(#bronze)"/><circle r="${r + 1}" fill="${h.dark}" stroke="${h.col}" stroke-width="2.500"/><g transform="translate(${-r * .68} ${-r * .68}) scale(${r * 1.36 / 32})">${I[h.ico]('#f4ecd6')}</g><circle r="${r + 1}" fill="url(#gloss)" opacity=".6"/></g>`; }
-function mapHTML(o) { return `<div class="mapstack"><img class="terr" src="${MAP_URL}" alt="">${mapOverlay(o)}</div>`; }
-function initMap() {}
-
 /* ---- portraits.js ---- */
 /* Hero portrait medallions: lit silhouette busts on coloured enamel in a beaded bronze bezel. Original drawings. */
 /* Triss: a big curly mane — outline scalloped into curls, auburn light caught on the curls */
@@ -450,8 +247,6 @@ function pawn2(id, r = 19, active) {
   ${active ? `<circle r="${r + 8.2}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s}" opacity=".95"/><circle r="${r + 8.2}" fill="none" stroke="${B.light}" stroke-width="${0.5 * s + 0.3}" opacity=".8"/>` : ''}
   </g>`;
 }
-pawn = pawn2;
-
 /* ---- chrome.js ---- */
 /* Ornate board chrome: bronze frame with the VP track, war-track plaque, decks, support ribbons, obstacle arches. */
 function medallion(r, inner, ring = 'url(#bronze)') { return `<g><circle r="${r + 3.200}" fill="#0b0705" opacity=".55" transform="translate(0 1.800)"/><circle r="${r + 2.600}" fill="${ring}"/><circle r="${r + 2.600}" fill="none" stroke="#2a190b" stroke-opacity=".7"/><circle r="${r}" fill="#120d09"/>${inner}</g>`; }
@@ -461,35 +256,20 @@ function boardFrame(marks, W = 966, H = 644) {
   <path fill-rule="evenodd" fill="url(#fr)" d="M0 0H${W}V${H}H0z M${S} ${T}H${W - S}V${H - S}H${S}z"/><path fill-rule="evenodd" fill="url(#leather)" d="M0 0H${W}V${H}H0z M${S} ${T}H${W - S}V${H - S}H${S}z"/>
   <rect x="${S - 1}" y="${T - 1}" width="${W - 2 * S + 2}" height="${H - S - T + 2}" fill="none" stroke="url(#bronze)" stroke-width="3"/><rect x="${S - 3}" y="${T - 3}" width="${W - 2 * S + 6}" height="${H - S - T + 6}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>
   <rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" fill="none" stroke="url(#bronze)" stroke-width="2"/>`;
-  const pos = (n) => { if (n <= 20) return [15, 20 + n * (H - S - 20 - 8) / 20]; if (n <= 60) return [S + 4 + (n - 21) * ((W - 2 * S - 8) / 39), H - 15]; return [W - 15, (H - S - 8) - (n - 61) * ((H - S - 28) / 19)]; };
+  const pos = (n) => framePos(n, W, H);
   for (let n = 0; n <= 80; n++) { const [x, y] = pos(n); const five = n % 5 === 0; s += `<g transform="translate(${x} ${y})">${medallion(8.600, `<text y="3.400" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${n > 9 ? 8.800 : 9.600}" fill="${five ? '#ffe9a8' : '#b9a88a'}">${n}</text>`, five ? 'url(#bronze)' : 'url(#bronzeR)')}</g>`; }
-  const seen = {};
-  /* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset */
-  for (const [id, v] of marks) { const [x, y] = pos(v); const k = seen[v] = (seen[v] || 0) + 1; const off = (k - 1) * 5; s += `<g transform="translate(${x + off} ${y - off})">${vpDisc(id, v, 12.8)}</g>`; }
-  return s + '</svg>';
+  return s + frameMarks(marks, W, H) + '</svg>';
 }
-function warPlaque(active = 1) {
-  const cx = 60, cy = 56, R = 38, kinds = ['fate', 'bronze', 'fate', 'silver', 'fate'];
-  const pts = kinds.map((_, i) => [cx + R * Math.cos((-90 + i * 72) * Math.PI / 180), cy + R * Math.sin((-90 + i * 72) * Math.PI / 180)]);
-  const outer = [0, 1, 2, 3, 4].map((i) => [cx + 58 * Math.cos((-90 + i * 72) * Math.PI / 180), cy + 58 * Math.sin((-90 + i * 72) * Math.PI / 180)]);
-  let s = `<svg width="120" height="116" viewBox="0 0 120 116">${mdefs()}<polygon points="${outer.map((p) => p.join(',')).join(' ')}" fill="url(#bronze)"/><polygon points="${outer.map((p) => [cx + (p[0] - cx) * .9, cy + (p[1] - cy) * .9].join(',')).join(' ')}" fill="#0b121c"/><polygon points="${outer.map((p) => [cx + (p[0] - cx) * .9, cy + (p[1] - cy) * .9].join(',')).join(' ')}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>`;
-  pts.forEach((p, i) => s += `<path d="M${cx} ${cy}L${p[0]} ${p[1]}" stroke="#a8703a" stroke-width="2" opacity=".7"/>`);
-  s += `<circle cx="${cx}" cy="${cy}" r="14" fill="#101a28" stroke="#c9a15a" stroke-width="2"/><g transform="translate(${cx - 9} ${cy - 9}) scale(.56)">${I.flame('#f4d98a')}</g>`;
-  pts.forEach((p, i) => { const k = kinds[i], act = i === active; s += `<g transform="translate(${p[0]} ${p[1]})">${act ? `<circle r="17" fill="#ffe08a" opacity=".35" filter="url(#blur5)"/>` : ''}<circle r="13.500" fill="#0b0705" opacity=".6" transform="translate(0 2)"/><circle r="13" fill="${act ? '#ffe08a' : 'url(#bronze)'}"/><circle r="10" fill="${k === 'fate' ? '#17161d' : k === 'bronze' ? '#b87a46' : '#b9c6d3'}" stroke="${k === 'fate' ? '#8e8a99' : '#fff8'}" stroke-width="1.400"/><g transform="translate(-7.500 -7.500) scale(.47)">${k === 'fate' ? I.skull('#e3deef') : I.wolf('#1b2430')}</g>${act ? '' : ''}</g>`; });
-  return s + '</svg>';
+/* the space of score n on the frame (the track runs up the left side, along the bottom, down the right side) */
+function framePos(n, W, H) { const S = 30; if (n <= 20) return [15, 20 + n * (H - S - 20 - 8) / 20]; if (n <= 60) return [S + 4 + (n - 21) * ((W - 2 * S - 8) / 39), H - 15]; return [W - 15, (H - S - 8) - (n - 61) * ((H - S - 28) / 19)]; }
+/* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset */
+function frameMarks(marks, W = 966, H = 644) {
+  const seen = {}; let s = '';
+  for (const [id, v] of marks) { const [x, y] = framePos(v, W, H); const k = seen[v] = (seen[v] || 0) + 1; const off = (k - 1) * 5; s += `<g transform="translate(${x + off} ${y - off})">${vpDisc(id, v, 12.8)}</g>`; }
+  return s;
 }
-function deckBox(kind, n, label) {
-  const fate = kind === 'ff';
-  return `<div class="dkw"><div class="dkb ${kind}"><div class="dkf"><svg width="46" height="46" viewBox="-30 -30 60 60">${mdefs()}<g>${medallion(21, `<g transform="translate(-14 -14) scale(.88)">${fate ? I.skull('#e8e3f3') : I.crown('#f0c860')}</g>`)}</g></svg></div><span class="dkn">${n}</span></div><div class="dkl">${label}</div></div>`;
-}
-const SUPPORT = [['Combat', '#e0455a', 'r', 'geralt'], ['Magic', '#3f9bf0', 'b', 'triss'], ['Diplomacy', '#9a63e6', 'p', 'dandelion'], ['Gold', '#e0b246', null, null]];
-function supportRibbons() { return SUPPORT.map(([n, c, k, h]) => `<div class="rb" style="--c:${c}"><span class="rbd"><svg width="26" height="26" viewBox="-15 -15 30 30">${mdefs()}${k ? `<g transform="translate(0 0)">${medallion(10, leadDisc(k, 9))}</g>` : `<g>${medallion(10, `<g transform="translate(-9 -9) scale(.56)">${I.coin()}</g>`)}</g>`}</svg></span><span class="rbh">${h ? `<svg width="22" height="22" viewBox="-24 -24 48 48">${pawn2(h, 17)}</svg>` : ''}</span></div>`).join(''); }
-function zonesHTML() {
-  const Z = [['gray', [['bronze', 0]], 0], ['purple', [['bronze', 0], ['silver', 0]], 0], ['red', [['bronze', 0]], 1], ['blue', [], 1], ['yellow', [['silver', 1]], 0], ['green', [['gold', 0]], 0]];
-  const tok = (k, up) => `<div class="mt ${k}${up ? ' up' : ''}"><svg width="${up ? 22 : 24}" height="${up ? 22 : 24}" viewBox="0 0 32 32">${up ? I.monster('#1d2630') : I.wolf('#2b1d10')}</svg></div>`;
-  return Z.map(([r, ms, f]) => `<div class="zone" style="--zc:${REG[r]}"><div class="zmed"><svg width="34" height="34" viewBox="-20 -20 40 40">${mdefs()}${medallion(11, `<g transform="translate(-9 -9) scale(.56)">${I.skull('#efe9f8')}</g>`)}</svg></div><div class="zbody">${ms.length ? `<div class="mstack">${ms.map(([k, u]) => tok(k, u)).join('')}</div>` : ''}${f ? `<div class="fate"><svg width="20" height="20" viewBox="0 0 32 32">${I.skull('#e3deef')}</svg></div>` : ''}</div></div>`).join('');
-}
-
+/* only the score discs, as a layer over a frame drawn with no marks */
+function boardMarks(marks, W = 966, H = 644) { return `<svg class="frame" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${frameMarks(marks, W, H)}</svg>`; }
 function vpDisc(id, v, r = 11) {
   const h = HERO[id], k = 'vd' + id;
   return `<defs><radialGradient id="${k}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".18" stop-color="${h.col}"/><stop offset="1" stop-color="${h.dark}"/></radialGradient></defs>
@@ -499,25 +279,6 @@ function vpDisc(id, v, r = 11) {
 
 /* ---- ui.js ---- */
 const sv = (name, s = 16, c) => ico(name, s, c);
-const regionTag = (reg) => ({ gray: '▲', purple: '⧖', red: '◆', blue: '⏶', yellow: '▼', green: '▽' }[reg]);
-function zoneHTML() {
-  const Z = [['gray', 'Gray', [['bronze', 0]], 0], ['purple', 'Purple', [['bronze', 0], ['silver', 0]], 0], ['red', 'Red', [['bronze', 0]], 1], ['blue', 'Blue', [], 1], ['yellow', 'Yellow', [['silver', 1]], 0], ['green', 'Green', [['gold', 0]], 0]];
-  return Z.map(([r, n, ms, f]) => `<div class="zone" style="--zc:${REG[r]}"><div class="rg">${n}</div><div class="tag" style="font-size:9px;color:#10141b">${regionTag(r)}</div><div style="display:flex;gap:6px;align-items:flex-end;justify-content:center;width:100%">${ms.length ? `<div class="mstack">${ms.map(([k, up]) => `<div class="mt ${k}${up ? ' up' : ''}">${up ? '<span class="cin" style="font-size:8px;color:#1b2430;text-align:center;line-height:1">Fleder</span>' : sv('wolf', 18, '#1b2430')}</div>`).join('')}</div>` : '<div class="empty">clear</div>'}${f ? `<div class="fate">${sv('skull', 16, '#d9d4e6')}</div>` : ''}</div></div>`).join('');
-}
-function pentagon(active = 1) {
-  const cx = 39, cy = 39, R = 30; const pts = [0, 1, 2, 3, 4].map((i) => [cx + R * Math.cos((-90 + i * 72) * Math.PI / 180), cy + R * Math.sin((-90 + i * 72) * Math.PI / 180)]);
-  const kinds = ['fate', 'bronze', 'fate', 'silver', 'fate'];
-  let s = `<svg class="pent" viewBox="0 0 78 78"><polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="#0a0f16" stroke="#6b5a34" stroke-width="2"/>`;
-  pts.forEach((p, i) => { const k = kinds[i]; const act = i === active; s += `<g transform="translate(${p[0]} ${p[1]})">${act ? '<circle r="11.500" fill="none" stroke="#ffe08a" stroke-width="2"/>' : ''}<circle r="9" fill="${k === 'fate' ? '#17161d' : k === 'bronze' ? '#a8683a' : '#a9b6c4'}" stroke="${k === 'fate' ? '#8e8a99' : '#fff5'}" stroke-width="1.500"/><g transform="translate(-6 -6) scale(.375)">${k === 'fate' ? I.skull('#d9d4e6') : I.wolf('#1b2430')}</g></g>`; });
-  return s + `<circle cx="${cx}" cy="${cy}" r="6" fill="#d6b25e" opacity=".9"/></svg>`;
-}
-function vpTrack(marks) {
-  let t = '<div class="rail"></div>'; for (let i = 0; i <= 80; i += 5) t += `<div class="tick" style="left:${i / 80 * 100}%"></div><div class="tl" style="left:${i / 80 * 100}%">${i}</div>`;
-  for (const [id, v, off] of marks) t += `<div class="mk" style="left:${v / 80 * 100}%;margin-left:${off || 0}px">${`<svg width="22" height="22" viewBox="-24 -24 48 48">${pawn(id, 19)}</svg>`}</div>`;
-  return t;
-}
-const supportChart = () => [['Combat', C.red, 'geralt'], ['Magic', C.blue, 'triss'], ['Diplomacy', C.purple, 'dandelion'], ['Gold', '#b98d33', null]].map(([n, c, h]) => `<div class="sup" style="background:linear-gradient(90deg,${c},${c}bb)"><span>${n}</span><span style="flex:1"></span>${h ? `<svg width="16" height="16" viewBox="-24 -24 48 48">${pawn(h, 19)}</svg>` : ''}</div>`).join('');
-
 /* ---- ui2.js ---- */
 /* cards, dice, tokens for the extra screens */
 const glyph = (k, c = '#1b140c', s = 30) => {
@@ -528,27 +289,6 @@ const glyph = (k, c = '#1b140c', s = 30) => {
   if (k === 'dodgeshield') return `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><g transform="translate(-2 -2) scale(.9)">${I.dodge(c)}</g><g transform="translate(15.5 14.5) scale(.55)"><path d="M6 4.5H26V14C26 21.5 21.5 26.5 16 29.5 10.5 26.5 6 21.5 6 14Z" fill="#00000099" stroke="#00000099" stroke-width="5"/>${I.shield(c)}</g></svg>`;
   return '';
 };
-function die__uib(face, hero, s = 66, rolled = true) {
-  const pal = hero ? { triss: ['#2b6fb2', '#0e2c4d', '#9fd0ff'], geralt: ['#b8323f', '#4a0f17', '#ffb3ba'], dandelion: ['#7a4bc0', '#26123f', '#d3b8ff'], yarpen: ['#d9a93a', '#4a3208', '#ffe4a1'] }[hero] : ['#e9e0c8', '#a79c80', '#1b140c'];
-  const col = hero ? pal[2] : pal[2];
-  return `<div class="die" style="width:${s}px;height:${s}px;--a:${pal[0]};--b:${pal[1]}"><div class="dif" style="${hero ? `background:linear-gradient(145deg,${pal[0]},${pal[1]});box-shadow:inset 0 0 0 2px #0008,inset 0 3px 0 #fff4,0 10px 18px #000a,0 0 22px ${pal[0]}66` : `background:linear-gradient(145deg,#f4ecd6,#bdb08e);box-shadow:inset 0 0 0 2px #0006,inset 0 3px 0 #fff9,0 10px 18px #000a`}">${face === 'blank' ? '' : glyph(face, col, s * 0.6)}${hero ? '' : ''}</div></div>`;
-}
-const stat = (k, n, c) => `<span class="stat" style="--c:${c || '#d8c9a4'}">${glyph(k, '#2a1d0e', 22)}<b>${n}</b></span>`;
-function creature(shape) {
-  if (shape === 'wolf') return `<svg class="crt" viewBox="0 0 200 112"><path d="M30 92c4-18 14-30 30-34l16-18 6 12c14-6 34-6 48 2l12-10 4 14 18 6-14 8c4 8 2 18-4 26l-14 0 2-14c-12 4-34 4-46 0l2 14H70l-4-10c-10 4-20 6-30 4z" fill="#06080d" opacity=".94"/><path d="M158 56l22-10-8 18z" fill="#06080d"/><circle cx="150" cy="52" r="2.600" fill="#ffb347"/></svg>`;
-  if (shape === 'antler') return `<svg class="crt" viewBox="0 0 200 112"><path d="M86 112l6-52-14-16 10-6 8 10 8-26 8 26 8-10 10 6-14 16 6 52z" fill="#06080d" opacity=".94"/><path d="M92 40C78 34 70 22 62 8M62 8l-10 6M62 8l4 12M108 40c14-6 22-18 30-32M138 8l10 6M138 8l-4 12M92 36c-8-6-12-14-14-24M108 36c8-6 12-14 14-24" stroke="#06080d" stroke-width="3.500" fill="none" stroke-linecap="round" opacity=".94"/><circle cx="96" cy="46" r="2.600" fill="#9dff8a"/><circle cx="104" cy="46" r="2.600" fill="#9dff8a"/></svg>`;
-  return `<svg class="crt" viewBox="0 0 200 112"><path d="M100 30c-8 0-12 8-12 14-18-8-44-8-76 8 16 0 28 6 36 14-12 0-22 6-28 14 20-6 40-2 56 6 4 10 8 20 24 20s20-10 24-20c16-8 36-12 56-6-6-8-16-14-28-14 8-8 20-14 36-14-32-16-58-16-76-8 0-6-4-14-12-14z" fill="#06080d" opacity=".92"/><circle cx="92" cy="46" r="2.600" fill="#ff6a4a"/><circle cx="108" cy="46" r="2.600" fill="#ff6a4a"/></svg>`;
-}
-function monsterBig__uib(name, kind, sword, shield, art, text, shape = 'bat') {
-  const g = { bronze: ['#f0bd86', '#a8683a', '#5a3216'], silver: ['#f6fafd', '#aab7c4', '#566474'], gold: ['#fff3b0', '#e0b13a', '#7a5410'] }[kind];
-  return `<div class="mtok" style="--g1:${g[0]};--g2:${g[1]};--g3:${g[2]}"><div class="mtn">${name}</div><div class="mta" style="position:relative">${mapArt(art, -1, 0.7, 'filter:brightness(.55) saturate(.8)')}${creature(shape)}</div><div class="msw">${glyph('sword', '#2a1d0e', 34)}<b>${sword}</b></div><div class="msh">${glyph('shield', '#2a1d0e', 34)}<b>${shield}</b></div><div class="mtx">${text}</div></div>`;
-}
-function cardQuest__uib(o) { return `<div class="card q" style="--rc:${o.rc}"><div class="crb"><span>${o.type}</span></div><div class="cvp">${o.vp}</div><div class="cti">${o.title}</div><div class="cfl">${o.flav}</div><div class="cmq"><h5>Main quest</h5><div class="cloc">${I.flag ? `<svg width="14" height="14" viewBox="0 0 32 32">${I.flag('#3a2a14')}</svg>` : ''}${o.loc} <span class="cres">${o.res}</span></div><p>${o.main}</p></div><div class="csq"><h5>Side quests</h5>${o.sides.map((s, i) => `<p><b>${i + 1}.</b> ${s}</p>`).join('')}</div><div class="csp"><h5>Support quest</h5><p>${o.sup}</p></div><div class="ccn"><h5>Consequences</h5><p>${o.cons}</p></div><div class="cft"><div>${o.v[0]}</div><div>${o.v[1]}</div><div>${o.v[2]}</div></div></div>`; }
-function cardInv__uib(o) { return `<div class="card i ${o.setback ? 'sb' : ''}" style="--rc:${o.rc}"><div class="crb"><span>${o.setback ? 'Setback' : 'Investigation'}</span></div><div class="cti">${o.title}</div><div class="cart" style="position:relative">${mapArt(o.seed, -1, 0.55)}</div><div class="cfl">${o.flav}</div><div class="cbd">${o.body}</div>${o.trait ? `<div class="ctrait">${o.trait}</div>` : ''}</div>`; }
-function cardFoul__uib(o) { return `<div class="card f"><div class="crb"><span>Foul fate</span></div><div class="cmed"><svg width="34" height="34" viewBox="-20 -20 40 40">${medallion(11, `<g transform="translate(-9 -9) scale(.56)">${I.skull('#efe9f8')}</g>`)}</svg></div><div class="cti">${o.title}</div><div class="cart" style="position:relative">${mapArt(o.seed, -1, 0.55)}</div><div class="cfl">${o.flav}</div><div class="cbd">${o.body}</div></div>`; }
-function cardGood__uib(o) { return `<div class="card g"><div class="crb"><span>Good fortune</span></div><div class="cmed"><svg width="34" height="34" viewBox="-20 -20 40 40">${medallion(11, `<g transform="translate(-9 -9) scale(.56)">${I.crown('#f0c860')}</g>`)}</svg></div><div class="cti">${o.title}</div><div class="cart" style="position:relative">${mapArt(o.seed, -1, 0.55)}</div><div class="cfl">${o.flav}</div><div class="cbd">${o.body}</div></div>`; }
-function cardDev__uib(o) { return `<div class="card d" style="--rc:${o.rc}"><div class="crb"><span>${o.hero}</span></div><div class="cti" style="font-size:16px">${o.title}</div><div class="cty">${o.type}</div><div class="cbd" style="margin-top:8px">${o.body}</div><div class="cmk">${Array.from({ length: 3 }, (_, i) => `<span class="mrk${i < (o.m || 0) ? '' : ' e'}"></span>`).join('')}</div></div>`; }
-
 /* ---- icons3.js ---- */
 /* Icon set v3: original drawings in the visual language of the printed game (ink glyphs, glossy tokens). 32x32 viewBox. */
 (() => {
@@ -703,16 +443,17 @@ function monsterArt(shape) {
   <path d="M86 70C92 78 108 78 114 70M84 86C92 92 108 92 116 86M88 100C94 104 106 104 112 100" stroke="#6a5e52" stroke-width="1" fill="none" opacity=".55"/></g>
   ${eyes([[94.5, 52], [105.5, 52]], '#ff9a40')}<path d="M95 58l1.4 3.6 1.2-3M105 58l-1.4 3.6-1.2-3" stroke="#e8dcc6" stroke-width="1" fill="none"/></svg>`;
 }
-function monsterBig(name, kind, sword, shield, art, text, shape = 'bat') {
+function monsterBig(name, kind, sword, shield, art, text, shape = 'bat', left = I.sword()) {
+  const bid = 'bn' + name.replace(/\W/g, '');
   const disc = (inner) => `<div class="m3disc"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
   return `<div class="m3 m3${kind}"><div class="m3in"><div class="m3pic">${monsterArt(shape)}</div>
-  <svg class="m3ban" viewBox="0 0 220 60"><defs><linearGradient id="bn${name}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9d9b6"/><stop offset=".6" stop-color="#c9b28a"/><stop offset="1" stop-color="#9a8058"/></linearGradient></defs>
+  <svg class="m3ban" viewBox="0 0 220 60"><defs><linearGradient id="${bid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9d9b6"/><stop offset=".6" stop-color="#c9b28a"/><stop offset="1" stop-color="#9a8058"/></linearGradient></defs>
   <path d="M8 22 30 14 30 44 8 52 18 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/><path d="M212 22 190 14 190 44 212 52 202 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/>
   <path d="M30 14 40 20V48L30 44ZM190 14 180 20V48L190 44Z" fill="#5a4630"/>
-  <path d="M36 6C80 0 140 0 184 6V40C140 34 80 34 36 40Z" fill="url(#bn${name})" stroke="#3a2a18" stroke-width="1.4"/>
+  <path d="M36 6C80 0 140 0 184 6V40C140 34 80 34 36 40Z" fill="url(#${bid})" stroke="#3a2a18" stroke-width="1.4"/>
   <path d="M40 10C82 5 138 5 180 10" stroke="#fff" stroke-opacity=".35" fill="none"/>
   <text x="110" y="28" text-anchor="middle" class="m3nm">${name}</text></svg>
-  <div class="m3l">${disc(I.sword())}<div class="m3n">${sword}</div></div><div class="m3r">${disc(I.shield('#1d150e', '#f6efdc'))}<div class="m3n">${shield}</div></div>
+  <div class="m3l">${disc(left)}<div class="m3n">${sword}</div></div><div class="m3r">${disc(I.shield('#1d150e', '#f6efdc'))}<div class="m3n">${shield}</div></div>
   <div class="m3tx">${text}</div></div></div>`;
 }
 
@@ -984,15 +725,6 @@ const B4 = (() => {
 
   return { defs, skull, crown, wolf, sunShield, coin, cardBack, warTrack, zone, token, standee, SYM };
 })();
-/* obstacle zones column (HTML): arched zone art + monster tokens stacked inside */
-function zonesHTML4() {
-  const Z = [['gray', [['bronze', 0]], 0], ['purple', [['bronze', 0], ['silver', 0]], 0], ['red', [['bronze', 0]], 1], ['blue', [], 1], ['yellow', [['silver', { shape: 'wolf', sw: 3, sh: 2 }]], 0], ['green', [['gold', 0]], 0]];
-  return Z.map(([r, ms, f]) => `<div class="zone4">${B4.zone(r, REG[r], f, ms)}</div>`).join('');
-}
-function decksHTML4(ff = 31, gf = 17, ffd = 4, gfd = 2) {
-  const pile = (kind, n, disc) => `<div class="pile4">${B4.cardBack(kind, 58, 82, disc)}<span class="dkn4">${n}</span></div>`;
-  return `<div class="dk4">${pile('ff', ff)}${pile('ff', ffd, true)}</div><div class="wt4">${B4.warTrack(1, 128)}</div><div class="dk4">${pile('gf', gf)}${pile('gf', gfd, true)}</div>`;
-}
 /* ---- small tokens (svg strings, s = pixel size) ---- */
 const HEART_P = 'M50 86C22 66 10 50 10 34C10 22 19 13 30 13C39 13 46 18 50 25C54 18 61 13 70 13C81 13 90 22 90 34C90 50 78 66 50 86Z';
 function tokDisc(c0, c1, ring, inner, s) {
@@ -1063,5 +795,4 @@ const F5 = (() => {
 /* the dice everywhere use the new faces */
 function die(face, hero, s = 66) { return `<div class="die5" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
 
-pawn = pawn2;
-export { ART_SPOTS, B4, BR, BUST, C, COINS, F5, HEART_P, HERO, I, ISLES, J, LAND, LOC, QT, REG, RIVERS, ROUTES, RT, SUPPORT, TRISS_CURLS, TRISS_HAIR, WALLS, _mid, _pid, banner, bezel, boardFrame, cardDev, cardFoul, cardGood, cardInv, cardQuest, creature, deckBox, decksHTML4, die, dome, fateTok, field, glyph, ico, initMap, iso, landmark, leadDisc, lootSlots, mapArt, mapHTML, mapOverlay, mapSVG, mdefs, medal3, medallion, monsterArt, monsterBig, oak, pawn, pawn2, pentagon, pine, pois, pt, regionTag, ribbon, ribbon3, rng, rngTown, routePath, scene, shade, ship, slots, smooth, smoothPath, stat, supportChart, supportRibbons, sv, tent, terrain, tokDisc, tower, town, vpDisc, vpTrack, wallseg, warPlaque, woundTok, zoneHTML, zonesHTML, zonesHTML4 };
+export { B4, C, F5, HERO, I, LOC, REG, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, sv, vpDisc, woundTok };

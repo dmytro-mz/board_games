@@ -171,9 +171,9 @@ def iff(flag: str, *ops: Op) -> Op:
     return ("iff", flag, tuple(ops))
 
 
-def each_hero(*ops: Op) -> Op:
-    """Every hero, in turn order starting with you, resolves the ops (the ops' `who` is that hero)."""
-    return ("each_hero", tuple(ops))
+def each_hero(*ops: Op, region: bool = False) -> Op:
+    """Every hero (or: every hero in your region), in turn order starting with you, resolves the ops."""
+    return ("each_hero", tuple(ops), region)
 
 
 def others(*ops: Op) -> Op:

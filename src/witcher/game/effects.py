@@ -141,6 +141,8 @@ class Effects:
         if first[0] == "spend":
             cost = first[1]
             return self.can_pay(seat, cost)
+        if any(o[0] == "custom" and o[1] == "swap3" for o in ops):
+            return sum(self.P[seat]["lead"].values()) >= 3
         if first[0] == "dvi":
             return len([h for h in self.P[seat]["held"] if self.is_vi(h)]) >= first[1]
         if first[0] == "fate":
@@ -166,8 +168,11 @@ class Effects:
         if self.count(counter, ctx) >= n:
             self.push(ops, ctx)
 
-    def op_each_hero(self, ctx: Ctx, ops: tuple[Any, ...]) -> None:
-        for s in reversed(self.order_from(ctx["who"])):
+    def op_each_hero(self, ctx: Ctx, ops: tuple[Any, ...], region: bool = False) -> None:
+        seats = self.order_from(ctx["who"])
+        if region:
+            seats = [s for s in seats if self.region(s) == self.region(ctx["who"])]
+        for s in reversed(seats):
             self.push(ops, {**ctx, "who": s})
 
     def op_others(self, ctx: Ctx, ops: tuple[Any, ...]) -> None:
@@ -546,7 +551,7 @@ class Effects:
         targets = [i for i, d in enumerate(p["dev"]) if C.DEV[d["id"]]["chargeable"] and d["ch"] < 3]
         if not targets:
             return
-        if cards >= 99 or (len(targets) <= cards and cards >= len(targets) and False):
+        if cards >= 99:
             for i in targets:
                 self.add_charge(seat, i, n)
             return
@@ -628,7 +633,7 @@ class Effects:
 
     def lose_dev(self, seat: int, i: int) -> None:
         d = self.P[seat]["dev"].pop(i)
-        self.P[seat]["ddisc"].append(d["id"])
+        self.P[seat]["deck"].insert(0, d["id"])  # a discarded development card goes under its deck
         self.ev("dev_out", s=seat, card=d["id"])
 
     def op_discard_gf(self, ctx: Ctx, n: int) -> None:
@@ -894,40 +899,32 @@ class Effects:
         self.push(reward, ctx)
 
     def task_trigger(self, seat: int, kind: str, arg: Any, ctx: Ctx | None = None) -> None:
-        """Something happened (an action was performed, a monster defeated): finish matching tasks."""
-        for h in list(self.P[seat]["held"]):
-            if h["kind"] != "task":
-                continue
-            k, a, reward = h["task"]
-            if k != kind:
-                continue
+        """Something happened (an action was performed, a monster defeated): finish every matching task."""
+        for h in reversed([h for h in self.P[seat]["held"] if h["kind"] == "task" and h["task"][0] == kind]):
+            _k, a, reward = h["task"]
             if kind == "defeat" and a not in ("any", arg):
                 continue
             if kind == "act":
                 row, cost = a
-                if row != arg:
-                    continue
-                if cost and not self.can_pay(seat, cost):
+                if row != arg or (cost and not self.can_pay(seat, cost)):
                     continue
                 if cost:
-                    self.ctx(seat, card=h["id"])
-                    self.ask(
-                        "choose",
-                        seat,
-                        ("task_act", seat, h["id"], cost, tuple(reward)),
-                        opts=[
-                            {
-                                "ok": True,
-                                "label": f'Do "{C.INV[h["id"]]["title"]}": spend {self.label([("spend", cost)])[6:]}',
-                            },
-                            {"ok": True, "label": "Not now"},
-                        ],
-                        src=h["id"],
-                    )
-                    return
+                    self.push([("task_offer", h["id"], cost, tuple(reward))], self.ctx(seat))
+                    continue
             self.say(f'{self.name(seat)} completes the task "{C.INV[h["id"]]["title"]}"', seat)
             self.discard_held(seat, h)
             self.push(reward, self.ctx(seat, card=h["id"]))
+
+    def op_task_offer(self, ctx: Ctx, cid: str, cost: dict[str, int], reward: tuple[Any, ...]) -> None:
+        seat = ctx["who"]
+        if not self.can_pay(seat, cost) or not any(x["id"] == cid for x in self.P[seat]["held"]):
+            return
+        title = C.INV[cid]["title"]
+        opts = [
+            {"ok": True, "label": f'Do "{title}": spend {self.label([("spend", cost)])[6:]}'},
+            {"ok": True, "label": "Not now"},
+        ]
+        self.ask("choose", seat, ("task_act", seat, cid, cost, reward), opts=opts, src=cid)
 
     def c_task_act(self, a: dict[str, Any], seat: int, cid: str, cost: dict[str, int], reward: tuple[Any, ...]) -> None:
         if a["i"] == 1:
@@ -972,7 +969,29 @@ class Effects:
             self.push([("hook", "complete")], ctx)
 
     def on_gf_discard(self, seat: int, cid: str) -> None:
-        pass
+        """Another hero discarded a good fortune card: a Friend with a marker (Carmen) may take it."""
+        for o in self.order_from(seat)[1:]:
+            if any(d["id"] == "XPDC_7" and d["ch"] > 0 for d in self.P[o]["dev"]):
+                self.push([("carmen_offer", cid)], {"who": o})
+
+    def op_carmen_offer(self, ctx: Ctx, cid: str) -> None:
+        o = ctx["who"]
+        if cid in self.gfdisc and any(d["id"] == "XPDC_7" and d["ch"] > 0 for d in self.P[o]["dev"]):
+            opts = [
+                {"ok": True, "label": f'Take "{C.GOOD[cid]["title"]}": spend a {{ch}} from Carmen'},
+                {"ok": True, "label": "Leave it"},
+            ]
+            self.ask("choose", o, ("carmen", o, cid), opts=opts, why="ability", src="XPDC_7")
+
+    def c_carmen(self, a: dict[str, Any], o: int, cid: str) -> None:
+        d = next((x for x in self.P[o]["dev"] if x["id"] == "XPDC_7"), None)
+        if a["i"] or d is None or d["ch"] <= 0 or cid not in self.gfdisc:
+            return
+        d["ch"] -= 1
+        self.gfdisc.remove(cid)
+        self.P[o]["gf"].append({"id": cid, "ch": None})
+        self.ev("charge", s=o, card="XPDC_7", n=-1)
+        self.ev("gfdraw", s=o, card=cid)
 
     # ======================================================================================= the quests
     def op_main_vp(self, ctx: Ctx) -> None:
@@ -1348,12 +1367,12 @@ class Effects:
         ctx["routes"] = a["n"]
         self.ev("move", s=seat, a=origin, b=a["to"], n=a["n"])
         self.say(f"{self.name(seat)} travels to {a['to']}", seat)
-        self.arrive(seat, ctx)
-        if action and a["n"] >= 2:
+        if action and a["n"] >= 2:  # the card comes after the leads of the destination
             self.say(f"{self.name(seat)} drew attention on the road", seat)
             self.push([("ffcard", 1)], ctx)
+        self.arrive(seat, ctx, leads=action)
 
-    def arrive(self, seat: int, ctx: Ctx) -> None:
+    def arrive(self, seat: int, ctx: Ctx, leads: bool = True) -> None:
         _reg, slots, heal = D.LOCS[self.P[seat]["loc"]]
         if heal:
             cells = self.wound_cells(seat)
@@ -1367,7 +1386,7 @@ class Effects:
                 )
             else:
                 self.heart(seat, 0 if any(v == 1 for _, v in cells) else 1)
-        if slots:
+        if slots and leads:  # leads are for moving in a travel action only
             self.push([("lead", tuple(slots))], self.ctx(seat))
 
     def c_heart(self, a: dict[str, Any], seat: int) -> None:
@@ -1453,15 +1472,24 @@ class Effects:
         for d in self.P[ctx["who"]]["dev"]:
             d["ch"] = 0
 
-    def cu_drain_charges(self, ctx: Ctx, n: int) -> None:
+    def cu_drain_charges(self, ctx: Ctx, n: int, per: bool = False) -> None:
         seat = ctx["who"]
-        k = n * ctx.get("short", 1)
+        k = n * (ctx.get("short", 1) if per else 1)
+        charged = [i for i, d in enumerate(self.P[seat]["dev"]) if d["ch"] > 0]
+        if n == 1 and not per and len(charged) > 1:  # one marker: the hero chooses which card loses it
+            cards = [self.P[seat]["dev"][i]["id"] for i in charged]
+            return self.ask(
+                "cards", seat, ("drain_one", seat), cards=cards, idx=charged, why="drain", src=ctx.get("card")
+            )
         for d in self.P[seat]["dev"]:
             take = min(k, d["ch"])
             d["ch"] -= take
             k -= take
             if not k:
                 break
+
+    def c_drain_one(self, a: dict[str, Any], seat: int) -> None:
+        self.P[seat]["dev"][self._pd["idx"][a["i"]]]["ch"] -= 1
 
     def cu_rat_king(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1488,23 +1516,42 @@ class Effects:
     def c_lead_n(self, a: dict[str, Any], seat: int, n: int) -> None:
         self.add_lead(seat, a["c"], n)
 
+    def leaders(self) -> list[int]:
+        top = max(p["vp"] for p in self.P)
+        return [i for i, p in enumerate(self.P) if p["vp"] == top]
+
+    def with_leader(self, chooser: int, then: tuple[Any, ...]) -> None:
+        """Run `ld_<then[0]>(leader, *rest)` for the hero with the most VP; with a tie the chooser picks."""
+        tied = self.leaders()
+        if len(tied) == 1:
+            return getattr(self, "ld_" + then[0])(tied[0], *then[1:])
+        opts = [{"ok": True, "label": self.name(s)} for s in tied]
+        self.ask("choose", chooser, ("leader", then, tied), opts=opts, why="who")
+
+    def c_leader(self, a: dict[str, Any], then: tuple[Any, ...], tied: list[int]) -> None:
+        getattr(self, "ld_" + then[0])(tied[a["i"]], *then[1:])
+
     def cu_ally(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        top = max(range(self.n), key=lambda i: self.P[i]["vp"])
-        if top != seat or self.n == 1:
+        self.with_leader(ctx["who"], ("ally", ctx["who"]))
+
+    def ld_ally(self, top: int, seat: int) -> None:
+        if top != seat:
             self.add_vp(top, -2)
             self.add_vp(seat, 2)
 
     def cu_apparition(self, ctx: Ctx) -> None:
+        shown = []
         for col in D.COLS:
             deck = self.idecks[col]
             cid = self.draw_from(deck, self.idisc[col])
             if cid is None:
                 continue
+            shown.append(cid)
             if C.INV[cid]["setback"]:
                 deck.append(cid)
             else:
                 self.idisc[col].append(cid)
+        self.ev("invdraw", s=ctx["who"], cards=shown, reveal=1)
 
     def cu_betrayal(self, ctx: Ctx) -> None:
         if self.P[ctx["who"]]["gf"]:
@@ -1514,6 +1561,7 @@ class Effects:
 
     def cu_disturbing_news(self, ctx: Ctx) -> None:
         if self.mstack["silver"]:
+            self.ev("peek", s=ctx["who"], cards=[self.mstack["silver"][-1]])
             self.ask("region", ctx["who"], ("hide_silver",), regions=list(D.REGIONS), why="monster", tier="silver")
 
     def c_hide_silver(self, a: dict[str, Any]) -> None:
@@ -1551,10 +1599,10 @@ class Effects:
             self.push([("hurt", 1, 0, False)], {"who": s})
 
     def cu_blackmail(self, ctx: Ctx) -> None:
-        top = max(range(self.n), key=lambda i: self.P[i]["vp"])
-        spaces = self.fate_spaces(top)
-        if spaces:
-            self.put_fate(top, spaces[0])
+        self.with_leader(ctx["who"], ("blackmail",))
+
+    def ld_blackmail(self, top: int) -> None:
+        self.push([("fate", 1, False)], {"who": top})  # their own choice of space; none free: 2 VP
 
     def cu_full_moon(self, ctx: Ctx) -> None:
         for reg in D.REGIONS:
@@ -1585,7 +1633,9 @@ class Effects:
                     self.ev("mon_in", reg=reg, tier="silver", up=0, card=None)
 
     def cu_lose_most_vp(self, ctx: Ctx, n: int) -> None:
-        top = max(range(self.n), key=lambda i: self.P[i]["vp"])
+        self.with_leader(ctx["who"], ("lose", n))
+
+    def ld_lose(self, top: int, n: int) -> None:
         self.add_vp(top, -n)
 
     def cu_yannic(self, ctx: Ctx) -> None:
@@ -1724,9 +1774,9 @@ class Effects:
         seat = ctx["who"]
         regs = [r for r in D.REGIONS if self.Z[r]["ff"] or self.Z[r]["mon"]]
         if regs:
-            self.ask("region", seat, ("zoltan_in",), regions=regs, why="remove")
+            self.ask("region", seat, ("zoltan_in", seat), regions=regs, why="remove")
 
-    def c_zoltan_in(self, a: dict[str, Any]) -> None:
+    def c_zoltan_in(self, a: dict[str, Any], seat: int) -> None:
         z = self.Z[a["r"]]
         if z["ff"] and z["mon"]:
             return self.ask(

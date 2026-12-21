@@ -101,7 +101,7 @@ class Abil:
             if n == "carole":
                 return any(sum(self.P[s]["lead"].values()) for s in self.order_from(seat)[1:])
             if n == "ignore_sheet_fate":
-                return bool(ctx and ctx.get("row") and p["rows"][ctx["row"]]["ff"] == 1) or True
+                return True
         if o[0] == "gfcard":
             return True
         return True
@@ -118,8 +118,6 @@ class Abil:
                     alts = len(ab["give"]) if isinstance(ab["give"], list) else 1
                     for plus in (0, 1):
                         if self.ab_ok(seat, src, i, j, plus, when, ctx):
-                            if plus and ab["plus"] and ab["plus"][2] is False and False:
-                                continue
                             for alt in range(alts):
                                 out.append({"src": src, "i": i, "a": j, "p": plus, "alt": alt})
         return out
@@ -159,6 +157,7 @@ class Abil:
         self.say(f'{self.name(seat)} uses "{card["title"]}"', seat)
         self.ev("ability", s=seat, card=inst["id"], src=x["src"])
         bt = self.bt
+        paid: list[tuple[Any, ...]] = []  # costs that need a decision run before the effect
         for k, v in cost.items():
             if k == "ch":
                 if x["src"] == "gf":
@@ -173,9 +172,9 @@ class Abil:
             elif k in RESULT_COSTS and bt:
                 bt["adj"][k] = bt["adj"].get(k, 0) - v
             elif k == "ff":
-                self.put_fate(seat, self.fate_spaces(seat)[-1])
+                paid.append(("fate", 1, False))  # the hero picks the space, as for any foul fate
             elif k == "w":
-                self.put_wound(seat, self.spaces_open(seat)[-1], False)
+                paid.append(("wound_n", 1, 0))
         if ab["once"] == "turn":
             self.turn["once"].append(key)
         elif ab["once"] == "battle" and bt:
@@ -194,7 +193,6 @@ class Abil:
         ops = list(ab["ops"])
         if plus and ab["plus"]:
             ops = list(ab["plus"][1]) if ab["plus"][2] else ops + list(ab["plus"][1])
-        ctx = {**ctx} if x["src"] == "dev" and False else ctx
         if ab["give"] and bt:
             give = ab["give"][x.get("alt", 0)] if isinstance(ab["give"], list) else ab["give"]
             for k, v in give.items():
@@ -203,3 +201,5 @@ class Abil:
             self.apply_mod(seat, ab["mod"])
         if ops:
             self.push(ops, ctx)
+        if paid:
+            self.push(paid, self.ctx(seat))

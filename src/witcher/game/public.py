@@ -6,7 +6,7 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
-from witcher.game.text import ability_text, battle_text, cost_text, describe, inline
+from witcher.game.text import ability_text, battle_text, clause_text, cost_text, describe
 
 
 def _enemy_lines(card: dict[str, Any]) -> list[str]:
@@ -21,7 +21,7 @@ def _enemy_lines(card: dict[str, Any]) -> list[str]:
         ("spbad", "Failed {sp}"),
     ):
         if card["clauses"].get(key):
-            out.append(f"{label}: {inline(card['clauses'][key])}")
+            out.append(f"{label}: {clause_text(key, card['clauses'][key])}")
     return out
 
 
