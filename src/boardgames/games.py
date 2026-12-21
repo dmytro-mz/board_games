@@ -36,6 +36,7 @@ GAME_KEYS = (
     "crew",
     "carcassonne",
     "wondersduel",
+    "witcher",
 )
 
 

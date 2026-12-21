@@ -27,6 +27,7 @@ STAGES = {
     "cascadia": ["lobby", "select", "place", "over"],
     "lotrduel": ["lobby", "play", "over"],
     "wondersduel": ["lobby", "draft", "play", "over"],
+    "witcher": ["lobby", "start", "play", "over"],
     "blokus": ["lobby", "play", "puzzle", "over"],
     "wizard": ["lobby", "bid", "play", "scores", "over"],
     "crew": ["lobby", "assign", "prep", "play", "over"],

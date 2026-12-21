@@ -37,6 +37,7 @@ GAME_TOOLS = {
     "splendor": "Splendor: bot matches",
     "ttr": "Ticket to Ride: Europe: bot matches",
     "wondersduel": "7 Wonders Duel: bot matches",
+    "witcher": "The Witcher Adventure Game: bot matches",
 }
 for _key, _help in GAME_TOOLS.items():
     app.add_typer(importlib.import_module(f"{_key}.cli").app, name=_key, help=_help)

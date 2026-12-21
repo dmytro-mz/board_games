@@ -48,6 +48,7 @@ module-name = [
     "ttr",
     "wizard",
     "wondersduel",
+    "witcher",
 ]
 
 [dependency-groups]
@@ -80,6 +81,9 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["E501"] # browser checks embed JavaScript snippets
+"src/witcher/game/cards.py" = ["E501"] # the card tables are data: one card, one line
+"src/witcher/game/text.py" = ["E501"]
+"src/witcher/game/public.py" = ["E501"]
 "tests/skyjo/test_rl.py" = ["E402"] # skipped without the train group, before torch is imported
 # Sky Team was written with a smaller rule set; keep it as it was.
 "src/skyteam/**" = ["E501", "B905", "UP", "SIM", "RUF"]
@@ -91,4 +95,4 @@ testpaths = ["tests"]
 # importlib: every game has its own tests/<game>/test_engine.py, so module names must not collide.
 addopts = "-q --import-mode=importlib"
 # Shared helper modules of these suites (`from pandemic_helpers import ...`).
-pythonpath = ["tests/pandemic", "tests/phase10", "tests/lotrduel", "tests/crew", "tests/wondersduel"]
+pythonpath = ["tests/pandemic", "tests/phase10", "tests/lotrduel", "tests/crew", "tests/wondersduel", "tests/witcher"]

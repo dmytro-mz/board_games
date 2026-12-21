@@ -1,0 +1,67 @@
+// The client's one state object and the few actions every view needs.
+import { NAME_KEY, TOKEN_KEY } from "/static/shared/platform.js";
+import { toast } from "/static/shared/dom.js";
+import { sfx } from "./sound.js";
+
+const URL_TOKEN = (() => {
+  const t = new URLSearchParams(location.search).get("me");
+  if (!t || !/^[0-9a-f]{16,64}$/.test(t)) return null;
+  history.replaceState({}, "", location.pathname);
+  return t;
+})();
+
+function newToken() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export const S = {
+  cfg: null,
+  token: URL_TOKEN || localStorage.getItem(TOKEN_KEY) || newToken(),
+  urlToken: URL_TOKEN,
+  name: localStorage.getItem(NAME_KEY) || "",
+  code: null,
+  ws: null,
+  retry: 0,
+  reconnectTimer: null,
+  connected: false,
+  fatal: null,
+  me: null,
+  bots: [],
+  log: [],
+  state: null,
+  reacts: {},
+  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, pend: false, sel: null, picks: [], trade: null, qdetail: null },
+  hooks: { render() {}, renderLog() {}, appendLog() {} },
+};
+localStorage.setItem(TOKEN_KEY, S.token);
+
+export const hero = (id) => S.cfg.heroes[id];
+export const card = (id) => S.cfg.cards[id];
+export const game = () => S.state?.game ?? null;
+export const mySeat = () => S.state?.you.seat ?? null;
+export const isHost = () => S.state?.host === S.state?.you.member;
+export const myTurn = () => {
+  const g = game();
+  return !!g && !g.over && g.pending && g.pending.who === mySeat();
+};
+
+export function send(msg) {
+  if (S.ws && S.ws.readyState === WebSocket.OPEN) S.ws.send(JSON.stringify(msg));
+  else toast("Not connected. Reconnecting…", true);
+}
+
+/** Send a game action the server listed as legal (or a trade offer). */
+export function act(action) {
+  if (S.ui.pend) return;
+  S.ui.pend = true;
+  S.ui.sel = null;
+  send({ type: "action", action });
+}
+
+export function fail(message) {
+  S.ui.pend = false;
+  toast(message, true);
+  sfx.error();
+}

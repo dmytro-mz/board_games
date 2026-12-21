@@ -68,6 +68,7 @@ RECIPES: dict[str, Recipe] = {
     "harmonies": Recipe("gardener", 4),
     "lotrduel": Recipe("strider", 2, max_humans=1),
     "wondersduel": Recipe("vizier", 2, max_humans=1),
+    "witcher": Recipe("wolf", 4, settings={"random_heroes": True}),
     "blokus": Recipe("tactician", 4),
     "azul": Recipe("mosaicist", 4),
     "wizard": Recipe("archmage", 4),
