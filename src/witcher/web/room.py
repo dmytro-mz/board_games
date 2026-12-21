@@ -208,7 +208,8 @@ class Room(Table):
                 raise RoomError("Unknown hero")
             if hero in self._taken():
                 raise RoomError(f"{D.HEROES[str(hero)]['name']} is already taken")
-        self.seats.append(Seat(name=bot.label, bot=key, hero=str(hero) if hero else None))
+        name = D.HEROES[str(hero)]["name"] if hero else bot.label
+        self.seats.append(Seat(name=name, bot=key, hero=str(hero) if hero else None))
         self._emit({"kind": "lobby"})
 
     def _remove_seat(self, seat: object) -> None:
@@ -246,6 +247,8 @@ class Room(Table):
             self.rng.shuffle(everyone)
             for seat, hero in zip(self.seats, everyone, strict=False):
                 seat.hero = hero
+                if seat.is_bot:
+                    seat.name = D.HEROES[hero]["name"]
         else:
             del free
         if s.random_seats:
@@ -347,7 +350,7 @@ class Room(Table):
         seat = self._actor(game)
         if self._is_auto(seat):
             kind = game.pending["kind"] if game.pending else "turn"
-            base = 1.1 if kind == "turn" else 0.7 if kind in ("battle", "btstart") else 0.6
+            base = 0.9 if kind == "turn" else 0.6 if kind in ("battle", "btstart") else 0.35
             delay = self._wait(("move", self.game_no, self._step), self._bot_delay(base))
             return delay, lambda s=seat: self._auto_move(s)
         if self._deadline is not None:

@@ -81,3 +81,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .ti,.k3tx .ic,.k3body .ic,.k3big .ic,.opt .ic,.floater .ic,.menu .ic,.pop .ic,.msg .ic,.m3tx .ic{display:inline-block;vertical-align:-3px}.k3tx .ti,.k3body .ti{vertical-align:-4px}
 .autob{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid #6a5b34;background:#1d1910;font:600 10.5px Inter;color:#e8c56a;cursor:pointer}.autob.on{background:#3a2c10}
 .chip#timer{margin-left:10px}.chip#timer.low{border-color:#c8404f;color:#ffb0b8}
+.fightln{display:block;font:600 12.5px/1.25 "Crimson Pro",serif;margin:0 0 3px;color:#3a2410}
+.tk5{animation:dropin .45s cubic-bezier(.3,1.5,.5,1)}@keyframes dropin{from{transform:translateY(-14px) scale(1.5);opacity:0}}
+.mrk{animation:dropin .4s}.tok.act{animation:dropin .35s}
+#pnl #revealw,#pnl #revealw *{pointer-events:none!important}

@@ -6,7 +6,7 @@ import { frameLoop } from "/static/shared/platform.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, renderTable, tableClick } from "./table.js";
 import { playEvents, showReaction } from "./fx.js";
-import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog } from "./panels.js";
+import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
 const stage = document.getElementById("app");
@@ -25,6 +25,7 @@ function fit() {
 }
 addEventListener("resize", fit);
 fit();
+if (innerWidth < 700 && innerHeight > innerWidth * 1.1) setTimeout(() => toast("Turn your phone sideways for a bigger table"), 1500);
 
 // ------------------------------------------------------------------ routing and the socket
 const code = () => location.pathname.match(/\/r\/([A-Za-z0-9]{4,8})\/?$/)?.[1].toUpperCase() ?? null;
@@ -170,7 +171,15 @@ document.addEventListener("click", (e) => {
   const arg = rest.join("|");
   if (name === "act") {
     sfx.click();
-    return act(JSON.parse(arg));
+    const action = JSON.parse(arg);
+    if (action.t === "end") {
+      const w = waitingFree(game());
+      if (w) {
+        S.ui.ask = w;
+        return render();
+      }
+    }
+    return act(action);
   }
   if (name === "menu") {
     S.ui.menu = !S.ui.menu;
@@ -191,6 +200,21 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (!panelClick(name, arg, e) && !tableClick(name, arg, e)) lobbyClick(name, arg);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const u = S.ui;
+  if (u.zoom) u.zoom = null;
+  else if (u.view) u.view = null;
+  else if (u.sheet != null) u.sheet = null;
+  else if (u.trade) u.trade = null;
+  else if (u.ask) u.ask = null;
+  else if (u.usemenu) u.usemenu = null;
+  else if (u.sel) u.sel = null;
+  else if (u.chat) u.chat = false;
+  else if (u.menu) u.menu = false;
+  else return;
+  render();
 });
 document.addEventListener("input", (e) => {
   if (e.target.matches("[data-vol]")) {
