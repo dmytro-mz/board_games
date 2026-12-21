@@ -340,7 +340,7 @@ function trayHtml(st, g, vs) {
     const can = mine && lg("sq").some((a) => a.i === i);
     const what = s.kind === "go" ? `${A.sv("flag", 14, can ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${s.arg}</span>` : s.kind === "defeat" ? `${A.sv("monster", 15, "#9fb0c8")}<span class="pl">Defeat</span>` : s.kind === "gold" ? `<b>${s.arg}</b>${A.sv("coin", 16)}` : costIcons(s.arg, 18);
     const body = done ? `<span class="pl" style="color:#7fe0a6">${A.sv("check", 14, "#7fe0a6")} done</span>` : `${what}<i>→</i><b>+${s.vp}</b>${A.sv("vp", 14, "#f0d58a")}`;
-    return opTile(`Side quest ${i + 1}`, body, can, { t: "sq", i }, true);
+    return opTile(`Side quest ${i + 1}`, body, can, { t: "sq", i }, true).replace('class="op5 ', `class="op5${S.ui.ask?.i === i ? " wait" : ""} `);
   });
   const canMain = mine && lg("main").length > 0;
   const mainBody = q ? `${A.sv("flag", 14, canMain ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${q.loc}</span>${canMain ? `<i>→</i><b>+${q.vp}</b>${A.sv("vp", 14, "#f0d58a")}` : ""}` : "";

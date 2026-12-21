@@ -64,6 +64,11 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
             await go.first.click()
             return "battle: go"
         return None
+    ask = page.locator("[data-a=asksq], [data-a=askend]")
+    if await ask.count():
+        await shot(page, "ask", seen, shots)
+        await ask.nth(rng.randrange(await ask.count())).click()
+        return "side quest question"
     dock = page.locator(".dock:not(.wait)")
     if await dock.count():
         await shot(page, "dock", seen, shots)
@@ -137,7 +142,9 @@ async def play(args: argparse.Namespace) -> int:
     seen: set[str] = set()
     async with serving(app, room, 8791) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
-        page = await browser.new_page(viewport={"width": w, "height": h}, reduced_motion="reduce")
+        page = await browser.new_page(
+            viewport={"width": w, "height": h}, reduced_motion="no-preference" if args.motion else "reduce"
+        )
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on(
             "console",
@@ -182,6 +189,15 @@ async def play(args: argparse.Namespace) -> int:
                 break
             if what is None:
                 idle += 1
+                if idle == 80:
+                    print(
+                        "idle; pending:",
+                        room.game.pending if room.game else None,
+                        "turn:",
+                        room.game.turn if room.game else None,
+                    )
+                    print((await page.evaluate("document.getElementById('pnl')?.innerText.slice(0,300)")) or "")
+                    await page.screenshot(path="shots/witcher/idle.png")
                 if idle > 400:
                     errors.append("the table stopped moving")
                     await page.screenshot(path="shots/witcher/stuck.png")
@@ -207,4 +223,7 @@ if __name__ == "__main__":
     ap.add_argument("--size", default="1440x900")
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--epic", action="store_true")
+    ap.add_argument(
+        "--motion", action="store_true", help="keep animations on (by default the page runs with reduced motion)"
+    )
     sys.exit(asyncio.run(play(ap.parse_args())))

@@ -32,7 +32,7 @@ export const S = {
   log: [],
   state: null,
   reacts: {},
-  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, pend: false, sel: null, picks: [], trade: null, qdetail: null },
+  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, pend: false, sel: null, picks: [], trade: null, qdetail: null, ask: null, asked: new Set() },
   hooks: { render() {}, renderLog() {}, appendLog() {} },
 };
 localStorage.setItem(TOKEN_KEY, S.token);

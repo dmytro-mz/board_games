@@ -335,7 +335,7 @@ class Game(Effects, Fight, Abil):
     def support_targets(self, seat: int) -> list[int]:
         p = self.P[seat]
         out = []
-        region_ok = any(d["id"] == "XPDC_6" and d["ch"] > 0 for d in p["dev"]) and "bernie" in self.turn["flags"]
+        region_ok = "bernie" in self.turn["flags"]  # Bernie Hofmeier was used this turn
         for q in self.order_from(seat)[1:]:
             o = self.P[q]
             if not o["quest"] or o["quest"]["sup"]:

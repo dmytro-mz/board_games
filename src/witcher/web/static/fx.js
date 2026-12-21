@@ -19,7 +19,8 @@ function at(el, dx = 0, dy = 0) {
 
 function float(el, html, cls = "") {
   if (!el || reducedMotion()) return;
-  const [x, y] = at(el);
+  const [x0, y] = at(el);
+  const x = Math.min(x0, 1440 - 70);
   const f = document.createElement("div");
   f.className = `floater ${cls}`;
   f.style.left = `${x}px`;
@@ -61,12 +62,13 @@ function nextReveal() {
       nextReveal();
     }, 260);
   };
-  later(close, reducedMotion() ? 1200 : 2300);
+  later(close, reducedMotion() ? 1000 : queue.length ? 1100 : 1900);
 }
 
 function banner(text, cls = "") {
   const w = $("revealw");
   if (!w || reducedMotion()) return;
+  w.querySelectorAll(".banner").forEach((x) => x.remove());
   const b = document.createElement("div");
   b.className = `banner ${cls}`;
   b.textContent = text;

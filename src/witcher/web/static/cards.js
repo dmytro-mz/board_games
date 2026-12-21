@@ -31,10 +31,10 @@ export function questFace(id, mine) {
   const side = (s) => (s.kind === "go" ? `Go to <b>${s.arg}</b>.` : s.kind === "defeat" ? "Defeat a monster." : `Spend ${fmt(s.text, true).replace(/(<\/svg>)(?=<svg)/g, "$1")}.`);
   const costOf = (s) => (s.kind === "go" || s.kind === "defeat" ? "go" : s.kind === "gold" ? [s.arg, "gold"] : [Object.values(s.arg)[0], Object.keys(s.arg)[0]]);
   const supCost = q.sup.g ? [q.sup.g, "gold"] : [Object.values(q.sup)[0], Object.keys(q.sup)[0]];
-  const main = `Bring the proof to <b>${q.loc}</b>.` + (q.fight ? ` ${fmt(q.fight, true)}` : "");
+  const main = `Bring the proof to <b>${q.loc}</b>.` + (q.fight ? " A battle comes first." : "");
   return A.cardQuest({
     type, vp: q.vp, title: q.title, flav: "", loc: q.loc, proofs: q.req.g ? null : proofs, res, main, sides: q.sides.map(side),
-    sup: `Help here: spend ${costIcons(q.sup, 16)}`, story: "", cons: fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
+    sup: `Help here: spend ${costIcons(q.sup, 16)}`, story: "", cons: (q.fight ? `<span class="fightln">${fmt(q.fight, true)}</span>` : "") + fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
     v: [q.sides[0].vp, q.sides[1].vp, "3 (6)"], done, qt: { c: "combat", m: "magic", d: "diplomacy" }[q.deck],
   }); // fmt: skip
 }

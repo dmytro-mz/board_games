@@ -9,7 +9,7 @@ from typing import Any
 
 from witcher.game import data as D
 
-ROW = {"travel": "travel", "investigate": "investigate", "develop": "develop", "special": "hero action", "rest": "rest"}
+ROW = {"travel": "travel", "investigate": "investigate", "develop": "develop", "special": "hero", "rest": "rest"}
 COLNAME = {"r": "red", "b": "blue", "p": "purple"}
 TIERNAME = {"bronze": "bronze", "silver": "silver", "gold": "gold", "any": "any"}
 TRAITS = {
@@ -75,6 +75,22 @@ CUSTOM: dict[str, str] = {
     "signet": "Look at the top 2 foul fate or good fortune cards",
     "chronicles": "Receive 1 VP for each completed side and support quest",
 }
+
+
+def lc1(t: str) -> str:
+    """Lower-case the first letter only (icon tokens like {L} keep their case)."""
+    return t[:1].lower() + t[1:] if t and not t.startswith("{") else t
+
+
+def inline(ops: Any) -> str:
+    """A list of ops as one phrase: "receive {r}, draw 1 card and become delayed"."""
+    if not ops:
+        return ""
+    if isinstance(ops, tuple) and ops and isinstance(ops[0], str):
+        ops = [ops]
+    parts = [one(o) for o in ops]
+    parts = [parts[0]] + [lc1(p) for p in parts[1:]]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def lead_slot(s: str) -> str:
@@ -181,8 +197,8 @@ def one(op: tuple[Any, ...]) -> str:
             "each": "in each region",
             "other": "each in a different region",
         }[op[2]]
-        tier = TIERNAME[op[1]]
-        return f"Place {op[3] if op[3] > 1 else 1} {tier} {{en}} {where}" + (" face up" if op[4] else "")
+        tier = "a monster of any kind" if op[1] == "any" else f"{op[3]} {TIERNAME[op[1]]} {{en}}"
+        return f"Place {tier} {where}" + (" face up" if op[4] else "")
     if k == "charge":
         return (
             "Place {ch} on each of your development cards"
@@ -200,33 +216,30 @@ def one(op: tuple[Any, ...]) -> str:
     if k == "roll":
         return roll_text(op)
     if k == "choose":
-        if len(op[1]) == 2 and not op[1][1]:
-            first = list(op[1][0])
+        opts = op[1]
+        if len(opts) == 2 and not opts[1]:
+            first = list(opts[0])
             if first and first[0][0] == "spend":
-                return f"You may spend {cost_text(first[0][1])}" + (
-                    f" to {describe(first[1:]).rstrip('.')[:1].lower()}{describe(first[1:]).rstrip('.')[1:]}"
-                    if len(first) > 1
-                    else ""
-                )
+                rest = inline(first[1:])
+                return f"You may spend {cost_text(first[0][1])}" + (f" to {lc1(rest)}" if rest else "")
             if first and first[0][0] == "delay":
-                return "You may become delayed to " + (lambda t: t[:1].lower() + t[1:])(describe(first[1:]).rstrip("."))
-            return "You may: " + describe(first).rstrip(".")
-        return " or ".join(
-            (lambda t: t[:1].lower() + t[1:] if i else t)(describe(o).rstrip(".")) or "nothing"
-            for i, o in enumerate(op[1])
-        )
+                return "You may become delayed to " + lc1(inline(first[1:]))
+            return "You may " + lc1(inline(first))
+        if len(opts) == 2 and opts[0] and opts[0][0][0] == "spend" and len(opts[0]) > 1:
+            return f"Spend {cost_text(opts[0][0][1])} to {lc1(inline(opts[0][1:]))}, or {lc1(inline(opts[1]))}"
+        return " or ".join((lc1(inline(o)) if i else inline(o)) or "nothing" for i, o in enumerate(opts))
     if k == "times":
         return f"{describe(op[2]).rstrip('.')} for each {TRAITS.get(op[1], op[1])} card you have".replace(
             "for each monster in your region card you have", "for each {en} in your region"
         ).replace("for each discarded card you have", "for each valuable information card discarded")
     if k == "ifhero":
-        return f"If you are {D.HEROES[op[1]]['name']}, {describe(op[2]).rstrip('.').lower()}"
+        return f"If you are {D.HEROES[op[1]]['name']}, {lc1(inline(op[2]))}"
     if k == "iff":
         return describe(op[2])
     if k == "each_hero":
-        return "Each hero: " + describe(op[1]).rstrip(".").lower()
+        return "Each hero: " + lc1(inline(op[1]))
     if k == "others":
-        return "Each other hero: " + describe(op[1]).rstrip(".").lower()
+        return "Each other hero: " + lc1(inline(op[1]))
     if k == "custom":
         t = CUSTOM.get(op[1], op[1])
         return t.replace("{n}", str(op[2][0]) if op[2] else "")
@@ -244,7 +257,7 @@ def one(op: tuple[Any, ...]) -> str:
             what = "Defeat " + ("a" if arg == "any" else "a " + arg) + " {en}"
         else:
             what = "Discard a valuable information card" if arg == "one" else "Discard valuable information cards"
-        return f"Task: {what}. Reward: {describe(op[3]).rstrip('.')}"
+        return f"Task: {what}. Reward: {lc1(inline(op[3]))}"
     if k == "keep_trait":
         return "Keep this card for its trait"
     if k == "discard_inv":
@@ -262,7 +275,7 @@ def one(op: tuple[Any, ...]) -> str:
             else "for each, roll your hero dice and on a success " + describe(op[3]).rstrip(".").lower()
         )
     if k == "ifn":
-        return f"If you have {op[2]} or more {TRAITS.get(op[1], op[1])} cards: {describe(op[3]).rstrip('.').lower()}"
+        return f"If you have {op[2]} or more {TRAITS.get(op[1], op[1])} cards, {lc1(inline(op[3]))}"
     if k == "dvi":
         return "Discard a valuable information card"
     return k
@@ -286,11 +299,11 @@ def roll_text(op: tuple[Any, ...]) -> str:
     t = "Roll your hero dice" + (f" {times} times" if isinstance(times, int) and times > 1 else "")
     parts = []
     if ok:
-        parts.append(("Each success: " if times != 1 else "On a success: ") + describe(ok).rstrip(".").lower())
+        parts.append(("Each success: " if times != 1 else "On a success: ") + lc1(inline(ok)))
     if bad:
-        parts.append(("Each failure: " if times != 1 else "On a failure: ") + describe(bad).rstrip(".").lower())
+        parts.append(("Each failure: " if times != 1 else "On a failure: ") + lc1(inline(bad)))
     if none:
-        parts.append("With no success: " + describe(none).rstrip(".").lower())
+        parts.append("With no success: " + lc1(inline(none)))
     return t + ". " + ". ".join(parts)
 
 
@@ -310,7 +323,7 @@ def battle_text(e: dict[str, int], cl: dict[str, Any]) -> str:
         ("spbad", "Failed {sp}"),
     ):
         if cl.get(key):
-            out.append(f"{label}: {describe(cl[key]).rstrip('.')}")
+            out.append(f"{label}: {inline(cl[key])}")
     return ". ".join(out)
 
 
@@ -333,8 +346,7 @@ def ability_text(a: dict[str, Any]) -> str:
     elif a["mod"]:
         effect = MODS.get(a["mod"], a["mod"])
     else:
-        effect = describe(a["ops"]).rstrip(".")
-        effect = effect[:1].lower() + effect[1:] if effect else ""
+        effect = lc1(inline(a["ops"]))
     pre = {
         "battle": "In battle: ",
         "start": "At the start of battle: ",
@@ -352,7 +364,7 @@ def ability_text(a: dict[str, Any]) -> str:
     }.get(a["when"], "")
     text = (pre + (f"spend {cost}: " if cost else "") + effect).strip()
     if a["plus"]:
-        text += f". Also spend {cost_text(a['plus'][0])}: {describe(a['plus'][1]).rstrip('.').lower()}"
+        text += f". Also spend {cost_text(a['plus'][0])}: {lc1(inline(a['plus'][1]))}"
     if a["once"]:
         text += f" ({'once per battle' if a['once'] == 'battle' else 'once per turn'})"
     return text[:1].upper() + text[1:] + "."

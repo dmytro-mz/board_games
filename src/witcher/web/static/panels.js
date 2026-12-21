@@ -75,8 +75,29 @@ function useMenu(g) {
   return `<div class="dock"><div class="srcc">${esc(c.title)}</div><h3>How do you use it?</h3><div class="opts">${uses.map((a) => `<div class="opt go" data-a="act|${aj(a)}"><span class="ol">${label(a)}</span></div>`).join("")}<div class="opt go" data-a="usex"><span class="ol">Cancel</span></div></div></div>`;
 }
 
+/** Ending the turn with a free "go to" side quest still waiting asks once. */
+export function waitingFree(g) {
+  const p = g.players[mySeat()];
+  if (!p?.quest) return null;
+  const c = card(p.quest.id);
+  for (const a of legalOf("sq")) {
+    const key = `${p.quest.id}:${a.i}`;
+    if (c.sides[a.i].kind === "go" && !S.ui.asked.has(key)) return { i: a.i, key, vp: c.sides[a.i].vp, loc: c.sides[a.i].arg };
+  }
+  return null;
+}
+
+function askHtml() {
+  const a = S.ui.ask;
+  if (!a) return "";
+  return `<div class="ask" style="right:24px;bottom:204px;--ax:${a.i ? 78 : 240}px"><div class="ah">${A.sv("flag", 18, "#f3dc9c")}<h3>Side quest ${a.i + 1} is waiting</h3></div>
+<p>You are in <b>${esc(a.loc)}</b>: complete it now for <b class="nw">+${a.vp} ${A.sv("vp", 13, "#f0d58a")}</b> at no cost. Once you leave, the chance is gone.</p>
+<div class="ab"><div class="btn pri" data-a="asksq">Complete it · +${a.vp} ${A.sv("vp", 13, "#3a2a08")}</div><div class="btn" data-a="askend">End turn anyway</div></div></div>`;
+}
+
 function dockHtml(st, g) {
   const pd = g.pending;
+  if (S.ui.ask && pd?.kind === "turn" && pd.who === mySeat()) return askHtml();
   if (S.ui.usemenu && pd?.kind === "turn" && pd.who === mySeat()) return useMenu(g);
   if (!pd || g.over || pd.kind === "turn" || pd.kind === "btstart" || pd.kind === "battle" || pd.kind === "dice" || pd.kind === "cards") return "";
   if (pd.who !== mySeat()) return `<div class="dock wait"><span class="dots"></span> ${heroName(pd.who)} is ${WAIT[pd.kind] || "deciding"}…</div>`;
@@ -335,6 +356,19 @@ export function panelClick(name, arg) {
       if (uses.length === 1) act(uses[0]);
       else if (uses.length) S.ui.usemenu = { src, i: Number(i) };
       r();
+      return true;
+    }
+    case "asksq": {
+      const a = S.ui.ask;
+      S.ui.ask = null;
+      act({ t: "sq", i: a.i });
+      return true;
+    }
+    case "askend": {
+      const a = S.ui.ask;
+      S.ui.asked.add(a.key);
+      S.ui.ask = null;
+      act({ t: "end" });
       return true;
     }
     case "usex":
