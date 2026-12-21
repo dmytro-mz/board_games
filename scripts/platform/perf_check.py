@@ -49,6 +49,7 @@ SERVER_GAMES = (
     "harmonies",
     "lotrduel",
     "wondersduel",
+    "witcher",
     "blokus",
     "azul",
     "wizard",

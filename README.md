@@ -26,6 +26,7 @@ everyone else opens one link, votes for a game, and plays.
 | Flip 7 | 3–18 | yes | competitive |
 | The Lord of the Rings: Duel for Middle-earth | 2 | yes | competitive |
 | 7 Wonders Duel | 2 | yes | competitive |
+| The Witcher Adventure Game | 2–4 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 | The Crew: Mission Deep Sea | 3–5 | yes | co-op |
 | Nonograms | 1+ | no | solo, side by side |

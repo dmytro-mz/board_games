@@ -1,0 +1,210 @@
+"""Play a Witcher game through the page in Chrome: a human clicks the table against bots.
+
+uv run python scripts/witcher/ui_check.py [--steps 400] [--shots] [--size 1440x900] [--seed 3] [--epic]
+
+Fails on any JavaScript error or a table that stops moving. `--shots` saves a screenshot of every kind of screen it meets
+in shots/witcher/ui/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import random
+import sys
+from pathlib import Path
+
+from playwright.async_api import Page, async_playwright
+
+sys.path.insert(0, str(Path(__file__).parent))
+from demo import prepare, serving
+
+from boardgames.testing import game_app
+
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+async def shot(page: Page, name: str, seen: set[str], shots: Path | None) -> None:
+    if shots and name not in seen:
+        seen.add(name)
+        shots.mkdir(parents=True, exist_ok=True)
+        await page.wait_for_timeout(450)
+        await page.screenshot(path=str(shots / f"{name}.png"))
+
+
+async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path | None) -> str | None:
+    """One click for whatever the page asks; returns what it did, or None when nothing is asked of us."""
+    if await page.locator(".v-over").count():
+        await shot(page, "over", seen, shots)
+        return "over"
+    for sel, name in ((".reveal", "reveal"), (".v-zoom", "zoom")):
+        if await page.locator(sel).count():
+            await shot(page, name, seen, shots)
+            await page.locator(sel).first.click(force=True)
+    cards = page.locator(".v-pick .pickc")
+    if await cards.count():
+        await shot(page, "pick-cards", seen, shots)
+        await cards.nth(rng.randrange(await cards.count())).click()
+        return "pick card"
+    if await page.locator(".v-battle").count() and not await page.locator(".dock:not(.wait)").count():
+        await shot(page, "battle", seen, shots)
+        dice = page.locator(".v-battle .dcell.pickable")
+        if await dice.count():
+            await dice.first.click()
+            go = page.locator("[data-a=rrgo]:not(.off)")
+            if await go.count():
+                await go.click()
+            return "reroll"
+        use = page.locator(".v-battle .opt.go .btn")
+        if await use.count() and rng.random() < 0.5:
+            await use.first.click()
+            return "battle: use"
+        go = page.locator(".v-battle .btn.pri[data-a]")
+        if await go.count():
+            await go.first.click()
+            return "battle: go"
+        return None
+    dock = page.locator(".dock:not(.wait)")
+    if await dock.count():
+        await shot(page, "dock", seen, shots)
+        opts = page.locator(".dock .opt.go, .dock .colb")
+        if await opts.count():
+            await opts.nth(rng.randrange(await opts.count())).click()
+            return "dock choice"
+        if await page.locator("[data-a=cntok]").count():
+            await page.locator("[data-a=cnt\\|1]").click()
+            await page.locator("[data-a=cntok]").click()
+            return "count"
+        if await page.locator(".pop [data-a^='act|']").count():
+            await page.locator(".pop [data-a^='act|']").first.click()
+            return "go"
+        reach = page.locator("g.reach")
+        if await reach.count():
+            one = reach.nth(rng.randrange(await reach.count()))
+            box = await one.bounding_box()
+            await page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            try:
+                await page.wait_for_selector(".pop", timeout=3000)
+            except Exception:
+                print(
+                    "hit:",
+                    await page.evaluate(
+                        f"(() => {{ const e = document.elementFromPoint({box['x'] + box['width'] / 2}, {box['y'] + box['height'] / 2}); return e.outerHTML.slice(0, 200) + ' | ' + e.parentElement.outerHTML.slice(0, 120); }})()"
+                    ),
+                )
+                raise
+            await shot(page, "travel", seen, shots)
+            return "select place"
+        for sel in (".zone4.go", ".arow5.pickrow", ".armor .go"):
+            if await page.locator(sel).count():
+                await page.locator(sel).first.click()
+                return "pick space"
+        acc = page.locator("[data-a^='act|'][data-a*='accept']")
+        if await acc.count():
+            await acc.click()
+            return "trade accept"
+    # the turn menu
+    ops = page.locator(".op5.go, .xb.go, .supq.go, .hchip.go")
+    if await ops.count() and rng.random() < 0.75:
+        await shot(page, "ops", seen, shots)
+        await ops.nth(rng.randrange(await ops.count())).click()
+        return "operation"
+    uses = page.locator(".dev.go, .gf6.go")
+    if await uses.count() and rng.random() < 0.3:
+        await uses.nth(rng.randrange(await uses.count())).click()
+        return "card use"
+    end = page.locator(".btn.big.pri[data-a]")
+    acts = page.locator(".arow5.go")
+    if await acts.count():
+        await shot(page, "turn", seen, shots)
+        await acts.nth(rng.randrange(await acts.count())).click()
+        return "action"
+    if await end.count():
+        await end.click()
+        return "end turn"
+    return None
+
+
+async def play(args: argparse.Namespace) -> int:
+    rng = random.Random(args.seed)
+    errors: list[str] = []
+    room = prepare("start", seed=args.seed)
+    if args.epic:
+        room.settings.goal = 5
+    app = game_app("witcher", delay_scale=0.02)
+    w, h = (int(x) for x in args.size.split("x"))
+    shots = Path("shots/witcher/ui") if args.shots else None
+    seen: set[str] = set()
+    async with serving(app, room, 8791) as url, async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=CHROME)
+        page = await browser.new_page(viewport={"width": w, "height": h}, reduced_motion="reduce")
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on(
+            "console",
+            lambda m: (
+                errors.append(f"console: {m.text}")
+                if m.type == "error" and "Failed to load resource" not in m.text
+                else None
+            ),
+        )
+        await page.goto(url)
+        await page.wait_for_selector("#tbl")
+        idle = 0
+        done = 0
+        trail: list[str | None] = []
+        fails = 0
+        import time
+
+        t0 = time.time()
+        while done < args.steps and time.time() - t0 < args.seconds:
+            if errors:
+                break
+            try:
+                what = await act_once(page, rng, seen, shots)
+            except Exception as e:
+                fails += 1
+                if fails > 25:
+                    print(
+                        "click failed:",
+                        str(e).splitlines()[0],
+                        "| pending:",
+                        room.game.pending if room.game else None,
+                        "| last:",
+                        trail[-8:],
+                    )
+                    await page.screenshot(path="shots/witcher/failed.png")
+                    errors.append("click failed")
+                    break
+                await page.wait_for_timeout(100)
+                continue
+            trail.append(what)
+            if what == "over":
+                break
+            if what is None:
+                idle += 1
+                if idle > 400:
+                    errors.append("the table stopped moving")
+                    await page.screenshot(path="shots/witcher/stuck.png")
+                    print(await page.evaluate("document.getElementById('dockw')?.innerHTML.slice(0,600)"))
+                    print(room.game.pending if room.game else None)
+                    break
+                await page.wait_for_timeout(60)
+            else:
+                idle = 0
+                done += 1
+                await page.wait_for_timeout(30)
+        print(f"{done} clicks")
+        await browser.close()
+    print("errors:", errors or "none")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--steps", type=int, default=400)
+    ap.add_argument("--seconds", type=int, default=100)
+    ap.add_argument("--seed", type=int, default=3)
+    ap.add_argument("--size", default="1440x900")
+    ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--epic", action="store_true")
+    sys.exit(asyncio.run(play(ap.parse_args())))

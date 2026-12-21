@@ -1,0 +1,241 @@
+import { gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
+import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
+import { S, act, fail, game, isHost, mySeat, send } from "./state.js";
+import { sfx, unlockAudio, isMuted, getVolume, setMuted, setVolume } from "./sound.js";
+import { frameLoop } from "/static/shared/platform.js";
+import { renderLobby } from "./lobby.js";
+import { buildTable, renderTable, tableClick } from "./table.js";
+import { playEvents, showReaction } from "./fx.js";
+import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog } from "./panels.js";
+
+const BASE = gameBase(import.meta.url);
+const stage = document.getElementById("app");
+const vp = document.getElementById("vp");
+let mode = null; // "lobby" | "table"
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+export const reducedMotion = () => calm.matches;
+
+// ------------------------------------------------------------------ the 1440x900 stage, scaled to the window
+function fit() {
+  const k = Math.min(innerWidth / 1440, innerHeight / 900);
+  stage.style.transform = `scale(${k})`;
+  vp.style.setProperty("--k", k);
+  stage.style.left = `${Math.max(0, (innerWidth - 1440 * k) / 2)}px`;
+  stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
+}
+addEventListener("resize", fit);
+fit();
+
+// ------------------------------------------------------------------ routing and the socket
+const code = () => location.pathname.match(/\/r\/([A-Za-z0-9]{4,8})\/?$/)?.[1].toUpperCase() ?? null;
+
+async function boot() {
+  const c = code();
+  if (!c) return leaveRoom();
+  S.code = c;
+  document.title = `The Witcher Adventure Game · ${c}`;
+  S.cfg = await fetch(`${BASE}api/config`).then((r) => r.json());
+  if (!S.name && !S.urlToken) await askName(`Join table ${c}`);
+  stage.replaceChildren(h("div", { class: "center-msg" }, h("p", {}, "Gathering the heroes…")));
+  connect();
+}
+
+function connect() {
+  const ws = new WebSocket(socketUrl(BASE, S.code));
+  S.ws = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: S.token, name: S.name }));
+  ws.onmessage = (e) => onMessage(JSON.parse(e.data));
+  ws.onclose = () => {
+    if (S.ws !== ws) return;
+    S.connected = false;
+    banner();
+    if (S.fatal) return;
+    S.reconnectTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** S.retry++));
+  };
+}
+
+function banner() {
+  let el = document.getElementById("conn");
+  if (!el) {
+    el = h("div", { id: "conn", class: "conn-banner" }, "Reconnecting…");
+    document.body.append(el);
+  }
+  el.hidden = S.connected || !!S.fatal;
+}
+
+function onMessage(msg) {
+  switch (msg.type) {
+    case "welcome":
+      S.me = msg.you;
+      S.bots = msg.bots;
+      S.log = msg.log;
+      S.connected = true;
+      S.retry = 0;
+      banner();
+      renderLogFeed();
+      break;
+    case "state":
+      applyState(msg);
+      break;
+    case "log":
+      S.log.push(msg.entry);
+      appendLogEntry(msg.entry);
+      if (msg.entry.kind === "chat" && msg.entry.member !== S.me) {
+        sfx.chat();
+        if (!S.ui.chat) {
+          S.ui.unread++;
+          render();
+        }
+      }
+      break;
+    case "react":
+      showReaction(msg);
+      break;
+    case "error":
+      fail(msg.message);
+      render();
+      break;
+    case "fatal":
+      S.fatal = msg.message;
+      if (S.ws) S.ws.close();
+      stage.replaceChildren(h("div", { class: "center-msg" }, h("div", {}, h("h2", {}, msg.message), h("p", {}, "Tables close a while after everyone has left."), h("button", { class: "btn pri", onclick: () => leaveRoom() }, "Start a new table"))));
+      break;
+  }
+}
+
+function applyState(next) {
+  const prev = S.state;
+  S.state = next;
+  S.ui.pend = false;
+  timerEnd = next.game?.time_left != null ? performance.now() + next.game.time_left * 1000 : 0;
+  const events = next.event?.events || [];
+  if (next.event?.kind === "game_start") closeAllPanels();
+  render();
+  if (prev?.game && next.game && !document.hidden) playEvents(events, prev, next);
+  if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
+  const g = next.game;
+  const wasMine = prev?.game?.pending?.who === prev?.you.seat && prev?.game?.pending;
+  const mine = g?.pending && g.pending.who === next.you.seat;
+  if (mine && g.pending.kind === "turn" && !(wasMine && prev.game.pending.kind === "turn") && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
+  if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && S.code) document.title = `The Witcher Adventure Game · ${S.code}`;
+});
+
+// ------------------------------------------------------------------ the turn timer counts down once a second without a loop of its own
+let timerEnd = 0;
+const tickTimer = frameLoop(
+  () => {
+    const el = document.getElementById("timer");
+    if (!el) return;
+    const left = Math.max(0, (timerEnd - performance.now()) / 1000);
+    const text = `⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle("low", left < 15);
+  },
+  () => timerEnd > performance.now() && !document.hidden,
+);
+
+// ------------------------------------------------------------------ rendering
+export function render() {
+  const st = S.state;
+  if (!st) return;
+  const want = st.status === "lobby" || !st.game ? "lobby" : "table";
+  if (want !== mode) {
+    mode = want;
+    stage.replaceChildren();
+    stage.className = want === "lobby" ? "v-lobby" : "v-table";
+    if (want === "table") buildTable(stage);
+  }
+  if (mode === "lobby") renderLobby(stage, st);
+  else {
+    renderTable(stage, st);
+    renderPanels(stage, st);
+  }
+  tickTimer();
+}
+S.hooks.render = render;
+
+// ------------------------------------------------------------------ one click handler for everything with data-a
+document.addEventListener("click", (e) => {
+  unlockAudio();
+  const el = e.target.closest("[data-a]");
+  if (S.ui.menu && !e.target.closest(".menu") && !e.target.closest("#b2")) {
+    S.ui.menu = false;
+    render();
+  }
+  if (!el) return;
+  const [name, ...rest] = el.dataset.a.split("|");
+  const arg = rest.join("|");
+  if (name === "act") {
+    sfx.click();
+    return act(JSON.parse(arg));
+  }
+  if (name === "menu") {
+    S.ui.menu = !S.ui.menu;
+    return render();
+  }
+  if (name === "leave") return leaveTable();
+  if (name === "copy") return copyInvite();
+  if (name === "rules") return rulesDialog(S.cfg);
+  if (name === "mute") {
+    unlockAudio();
+    setMuted(!isMuted());
+    return render();
+  }
+  if (name === "send") return send(JSON.parse(arg));
+  if (name === "rename") return renamePrompt();
+  if (name === "end_game") {
+    if (confirm("End the current game for everyone?")) send({ type: "to_lobby" });
+    return;
+  }
+  if (!panelClick(name, arg, e) && !tableClick(name, arg, e)) lobbyClick(name, arg);
+});
+document.addEventListener("input", (e) => {
+  if (e.target.matches("[data-vol]")) {
+    setVolume(Number(e.target.value) / 100);
+    setMuted(Number(e.target.value) === 0);
+  }
+});
+import { lobbyClick } from "./lobby.js";
+
+export function leaveTable() {
+  S.ws?.close();
+  leaveRoom();
+}
+
+function inviteUrl() {
+  const base = S.cfg.public_url || location.origin;
+  return `${base}/r/${S.code}`;
+}
+async function copyInvite() {
+  await copyText(inviteUrl());
+  toast("Invite link copied");
+}
+
+export function askName(title, dismissable = false) {
+  return new Promise((resolve) => {
+    const suggestion = S.name || ["Geralt's friend", "Wandering bard", "Lone traveller", "Dwarven smith", "Lodge sorceress"][Math.floor(Math.random() * 5)];
+    const input = h("input", { class: "text", value: S.name, placeholder: suggestion, maxlength: 20, style: { width: "100%" } });
+    let close = null;
+    const done = (e) => {
+      e?.preventDefault();
+      const name = (input.value || suggestion).trim().slice(0, 20);
+      S.name = name;
+      localStorage.setItem("bg.name", name);
+      close();
+      resolve(name);
+    };
+    close = openDialog(h("div", { class: "modal2" }, h("h2", {}, title), h("p", { class: "sub" }, "Pick a name the others will see."), h("form", { onsubmit: done }, input, h("div", { class: "actions" }, h("button", { class: "btn pri", type: "submit" }, "Join the table")))), { dismissable, onClose: () => resolve(null) });
+    input.focus();
+  });
+}
+
+async function renamePrompt() {
+  S.ui.menu = false;
+  const name = await askName("Change your name", true);
+  if (name) send({ type: "rename", name });
+}
+
+boot();

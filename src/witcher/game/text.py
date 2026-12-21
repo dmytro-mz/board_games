@@ -1,0 +1,376 @@
+"""Words for the cards: every card text shown to players is written here from the card's effect program, so the text
+and the rules cannot drift apart. Icons are tokens in braces ({r} red lead, {gold}, {vp}, {sw} sword, {sh} shield,
+{sp} ritual, {sign} witcher sign, {dg} dodge, {w} wound, {ws} severe wound, {ff} foul fate, {ch} marker, {en} monster,
+{L} a lead of any colour); the client draws them as small pictures."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from witcher.game import data as D
+
+ROW = {"travel": "travel", "investigate": "investigate", "develop": "develop", "special": "hero action", "rest": "rest"}
+COLNAME = {"r": "red", "b": "blue", "p": "purple"}
+TIERNAME = {"bronze": "bronze", "silver": "silver", "gold": "gold", "any": "any"}
+TRAITS = {
+    "lodge": "Lodge of Sorceresses",
+    "nilf": "Nilfgaard",
+    "aen": "Aen Seidhe",
+    "lodge+nilf": "Lodge or Nilfgaard",
+    "enemy_region": "monster in your region",
+}
+CUSTOM: dict[str, str] = {
+    "place_short": "Place a {n} monster in your region for each {sw} you are short",
+    "rat_king": "Flip all your {w} to {ws}; with no {w}, suffer {w}",
+    "pull_fate": "Move a {ff} from another region to yours",
+    "remove_enemy": "Remove a {en} from any region",
+    "protector": "Draw a good fortune card for each {sw} above 2; keep 1",
+    "clear_charges": "Remove all {ch} from your development cards",
+    "archery": "Roll the battle dice: {r} for each {sw}",
+    "fate_to_region": "Move a {ff} from your sheet to any region",
+    "drain_charges": "Remove {ch} from your development cards",
+    "swap3": "Swap 3 leads for 3 of another colour",
+    "lead_same": "Receive leads of one colour",
+    "ally": "The hero with most VP loses 2, you receive 2 VP",
+    "poisoned": "Flip all {w} to {ws}; with no {w}, suffer {w}",
+    "apparition": "Look at the top of each investigation deck: keep setbacks, discard the rest",
+    "betrayal": "Discard a good fortune card, or suffer {ff}",
+    "disturbing_news": "Hide the top silver monster in any region",
+    "dark_times": "Spend up to 3 {ch} from a development card; suffer {ff} for each not spent",
+    "plague": "Each hero suffers {w}; you flip one {w} to {ws}",
+    "blackmail": "Place {ff} on the sheet of the hero with most VP",
+    "full_moon": "Place a bronze {en} in each region without one; every hero fights one in their region",
+    "multiply": "Swap each bronze {en} for a silver one",
+    "lose_most_vp": "The hero with most VP loses 2 VP",
+    "monster_move": "Move this monster to an adjacent region",
+    "yannic": "Spend a lead to receive a lead of another colour",
+    "paulie": "Move a {en} or {ff} from your region to an adjacent one",
+    "stop_delay": "Prevent becoming delayed",
+    "force_delay": "Another hero becomes delayed",
+    "nenneke": "Remove a {ws} or up to 2 {w}",
+    "nenneke_plus": "Remove one more {ws} or {w}",
+    "quest_extra": "Draw more quest cards",
+    "heal_one": "Remove a {w} or {ws}",
+    "ignore_all": "Ignore all obstacles in your region",
+    "zoltan": "Remove a {ff} or {en} from any region",
+    "carole": "Every other hero gives you a lead",
+    "carole_pick": "Take a lead of your choice from every other hero",
+    "broker": "Spend up to 3 leads or gold: receive as many",
+    "iorveth": "Draw 2 more investigation cards, resolve 1",
+    "iorveth_all": "Draw 2 more investigation cards, resolve all",
+    "shani": "Discard all drawn setbacks",
+    "shani_plus": "Draw a card for each setback discarded",
+    "dryads": "Move to any location instead",
+    "teleport": "Move 1 or 2 more routes, advance the war track",
+    "divination": "Look at the top 2 investigation cards: one stays on top, one goes under",
+    "lodge_ring": "Place {ch} on a Spell",
+    "codringher": "Draw 1 more investigation card, resolve 1",
+    "ignore_monsters": "Ignore all {en} in your region",
+    "bernie": "Complete support quests in your region this turn",
+    "carmen": "Take a good fortune card from the discard pile",
+    "myhrman": "Another hero in your region suffers {ff}",
+    "ignore_sheet_fate": "Ignore the {ff} on your sheet",
+    "ignore_ff": "Ignore the {ff} in your region",
+    "banner": "Use one more companion",
+    "signet": "Look at the top 2 foul fate or good fortune cards",
+    "chronicles": "Receive 1 VP for each completed side and support quest",
+}
+
+
+def lead_slot(s: str) -> str:
+    return "{L}" if len(s) == 3 else "/".join("{" + c + "}" for c in s)
+
+
+def n_icon(n: int, icon: str) -> str:
+    return ("{" + icon + "}") * n if n <= 3 else f"{n}{{{icon}}}"
+
+
+def cost_text(c: dict[str, int]) -> str:
+    out = []
+    for k in ("r", "b", "p"):
+        if c.get(k):
+            out.append(n_icon(c[k], k))
+    if c.get("any"):
+        out.append(n_icon(c["any"], "L"))
+    if c.get("g"):
+        out.append(f"{c['g']}{{gold}}")
+    for k in ("ch", "sp", "sign", "dg", "ff", "w", "sw", "sh"):
+        if c.get(k):
+            out.append(n_icon(c[k], k))
+    return " ".join(out)
+
+
+def one(op: tuple[Any, ...]) -> str:
+    k = op[0]
+    if k == "lead":
+        return "Receive " + " ".join(lead_slot(s) for s in op[1])
+    if k == "gold":
+        return f"Receive {op[1]}{{gold}}"
+    if k == "vp":
+        return f"Receive {op[1]} VP"
+    if k == "losevp":
+        return f"Lose {op[1]} VP"
+    if k == "proof":
+        return "Receive {" + op[1] + "p}"
+    if k == "spend":
+        return "Spend " + cost_text(op[1])
+    if k == "hurt":
+        w, s, per = op[1], op[2], op[3]
+        parts = ([n_icon(w, "w")] if w else []) + ([n_icon(s, "ws")] if s else [])
+        return "Suffer " + " and ".join(parts) + (" for each {sh} short" if per else "")
+    if k == "flip":
+        return "Flip all your {w} to {ws}" if op[1] == "all" else f"Flip {op[1]} {{w}} to {{ws}}"
+    if k == "heal":
+        parts = (
+            [("all " if op[1] == "all" else "") + n_icon(op[1] if isinstance(op[1], int) else 1, "w")] if op[1] else []
+        )
+        if op[2]:
+            parts.append(("all " if op[2] == "all" else "") + n_icon(op[2] if isinstance(op[2], int) else 1, "ws"))
+        return "Remove " + " and ".join(parts)
+    if k == "fate":
+        return f"Suffer {n_icon(op[1], 'ff')}" + (" for each {sw} short" if op[2] else "")
+    if k == "fate_row":
+        return f"Place {{ff}} on your {ROW[op[1]]} action, if able"
+    if k == "wound_row":
+        return f"Place {{{'ws' if op[2] else 'w'}}} on your {ROW[op[1]]} action, if able"
+    if k == "fate_each":
+        return {
+            "others": "Each other hero suffers {ff}",
+            "all": "Each hero suffers {ff}",
+            "region": "Each hero in your region suffers {ff}",
+        }[op[1]]
+    if k == "unfate":
+        a = "all " if op[1] == "all" else ""
+        return (
+            f"Remove {a}{{ff}} from "
+            + {"sheet": "your sheet", "region": "your region", "each_region": "every region", "any_region": "a region"}[
+                op[2]
+            ]
+        )
+    if k == "rfate":
+        return (
+            "Place {ff} "
+            + {
+                "mine": "in your region",
+                "adj": "in an adjacent region",
+                "any": "in any region",
+                "each": "in each region",
+                "each_free": "in each region without one",
+            }[op[1]]
+        )
+    if k == "ffcard":
+        return f"Draw {op[1]} foul fate card" + ("s" if op[1] > 1 else "")
+    if k == "gfcard":
+        return f"Draw {op[1]} good fortune card" + ("s" if op[1] > 1 else "")
+    if k == "devcard":
+        return "Draw 1 development card" if op[1] == 1 else f"Draw {op[1]} development cards, keep {op[2]}"
+    if k == "inv":
+        deck = "an investigation deck" if op[1] is None else "the {" + op[1] + "} investigation deck"
+        return f"Draw {op[2]} card{'s' if op[2] > 1 else ''} from {deck}" + (", resolve 1" if op[3] else "")
+    if k == "reveal":
+        return f"Reveal {op[2]} investigation cards, resolve 1" + (", also the setbacks" if op[3] == "all" else "")
+    if k == "war":
+        return "Advance the war track" + (" twice" if op[1] == 2 else "")
+    if k == "delay":
+        return "Become delayed"
+    if k == "place":
+        where = {
+            "mine": "in your region",
+            "adj": "in an adjacent region",
+            "any": "in any region",
+            "each": "in each region",
+            "other": "each in a different region",
+        }[op[2]]
+        tier = TIERNAME[op[1]]
+        return f"Place {op[3] if op[3] > 1 else 1} {tier} {{en}} {where}" + (" face up" if op[4] else "")
+    if k == "charge":
+        return (
+            "Place {ch} on each of your development cards"
+            if op[2] == 99
+            else f"Place {n_icon(op[1], 'ch')} on {'up to ' + str(op[2]) if op[2] > 1 else 'one of'} your development cards".replace(
+                "on one of your development cards", "on a development card"
+            )
+        )
+    if k == "goto":
+        return f"Move to {op[1]}"
+    if k == "travel":
+        return "Move along 1 or 2 routes"
+    if k == "battle":
+        return battle_text(op[1], op[2])
+    if k == "roll":
+        return roll_text(op)
+    if k == "choose":
+        if len(op[1]) == 2 and not op[1][1]:
+            first = list(op[1][0])
+            if first and first[0][0] == "spend":
+                return f"You may spend {cost_text(first[0][1])}" + (
+                    f" to {describe(first[1:]).rstrip('.')[:1].lower()}{describe(first[1:]).rstrip('.')[1:]}"
+                    if len(first) > 1
+                    else ""
+                )
+            if first and first[0][0] == "delay":
+                return "You may become delayed to " + (lambda t: t[:1].lower() + t[1:])(describe(first[1:]).rstrip("."))
+            return "You may: " + describe(first).rstrip(".")
+        return " or ".join(
+            (lambda t: t[:1].lower() + t[1:] if i else t)(describe(o).rstrip(".")) or "nothing"
+            for i, o in enumerate(op[1])
+        )
+    if k == "times":
+        return f"{describe(op[2]).rstrip('.')} for each {TRAITS.get(op[1], op[1])} card you have".replace(
+            "for each monster in your region card you have", "for each {en} in your region"
+        ).replace("for each discarded card you have", "for each valuable information card discarded")
+    if k == "ifhero":
+        return f"If you are {D.HEROES[op[1]]['name']}, {describe(op[2]).rstrip('.').lower()}"
+    if k == "iff":
+        return describe(op[2])
+    if k == "each_hero":
+        return "Each hero: " + describe(op[1]).rstrip(".").lower()
+    if k == "others":
+        return "Each other hero: " + describe(op[1]).rstrip(".").lower()
+    if k == "custom":
+        t = CUSTOM.get(op[1], op[1])
+        return t.replace("{n}", str(op[2][0]) if op[2] else "")
+    if k == "task":
+        kind, arg = op[1], op[2]
+        if kind == "go":
+            what = f"Go to {arg}"
+        elif kind == "act":
+            what = (
+                "Perform "
+                + ("a travel action along 2 routes" if arg[0] == "travel2" else f"a {ROW[arg[0]]} action")
+                + (" and spend " + cost_text(arg[1]) if arg[1] else "")
+            )
+        elif kind == "defeat":
+            what = "Defeat " + ("a" if arg == "any" else "a " + arg) + " {en}"
+        else:
+            what = "Discard a valuable information card" if arg == "one" else "Discard valuable information cards"
+        return f"Task: {what}. Reward: {describe(op[3]).rstrip('.')}"
+    if k == "keep_trait":
+        return "Keep this card for its trait"
+    if k == "discard_inv":
+        return "Discard one of your investigation cards"
+    if k == "discard_dev":
+        return "Discard one of your development cards"
+    if k == "discard_gf":
+        return "Discard a good fortune card"
+    if k == "hold":
+        return HOLD_TEXT[op[1]]
+    if k == "goldfor":
+        return f"Spend up to {op[1]}{{gold}}: " + (
+            "for each, " + describe(op[3]).rstrip(".").lower()
+            if op[2] == "each"
+            else "for each, roll your hero dice and on a success " + describe(op[3]).rstrip(".").lower()
+        )
+    if k == "ifn":
+        return f"If you have {op[2]} or more {TRAITS.get(op[1], op[1])} cards: {describe(op[3]).rstrip('.').lower()}"
+    if k == "dvi":
+        return "Discard a valuable information card"
+    return k
+
+
+HOLD_TEXT = {
+    "sore_joints": "Roll 1 fewer hero die in battle. Discard when you complete a quest",
+    "dangerous_travel": "Next travel action: fight a battle first",
+    "breakthrough": "When you develop, roll: on a success place {ch}; at 2 receive 2{b}, discard",
+    "urgent_pursuit": "When you travel, roll: on a success place {ch}; at 3 receive 3{b}, discard",
+    "hide_seek": "When you travel, roll: on a success receive 2{p}, discard",
+    "bad_luck": "Next battle: do not roll 1 hero die",
+    "time_running": "Completing the main quest: lose VP for your side quests",
+    "unexpected_enemy": "Next good fortune card drawn is discarded instead",
+    "restless": "Next rest action is lost",
+}
+
+
+def roll_text(op: tuple[Any, ...]) -> str:
+    times, ok, bad, none = op[1], op[2], op[3], op[4]
+    t = "Roll your hero dice" + (f" {times} times" if isinstance(times, int) and times > 1 else "")
+    parts = []
+    if ok:
+        parts.append(("Each success: " if times != 1 else "On a success: ") + describe(ok).rstrip(".").lower())
+    if bad:
+        parts.append(("Each failure: " if times != 1 else "On a failure: ") + describe(bad).rstrip(".").lower())
+    if none:
+        parts.append("With no success: " + describe(none).rstrip(".").lower())
+    return t + ". " + ". ".join(parts)
+
+
+def battle_text(e: dict[str, int], cl: dict[str, Any]) -> str:
+    stats = ""
+    for k, icon in (("att", "sw"), ("def", "sh"), ("sp", "sp")):
+        if e[k]:
+            stats += f"{e[k]}{{{icon}}} "
+    out = [f"Fight: {stats.strip()}"]
+    for key, label in (
+        ("before", "Before rolling"),
+        ("swok", "Successful {sw}"),
+        ("swbad", "Failed {sw}"),
+        ("shok", "Successful {sh}"),
+        ("shbad", "Failed {sh}"),
+        ("spok", "Successful {sp}"),
+        ("spbad", "Failed {sp}"),
+    ):
+        if cl.get(key):
+            out.append(f"{label}: {describe(cl[key]).rstrip('.')}")
+    return ". ".join(out)
+
+
+def describe(ops: Any) -> str:
+    """One text for a list of ops."""
+    if not ops:
+        return ""
+    if isinstance(ops, tuple) and ops and isinstance(ops[0], str):
+        ops = [ops]
+    parts = [one(o) for o in ops]
+    return ". ".join(p for p in parts if p) + "."
+
+
+def ability_text(a: dict[str, Any]) -> str:
+    cost = cost_text(a["cost"])
+    if a["give"]:
+        alts = a["give"] if isinstance(a["give"], list) else [a["give"]]
+        res = " or ".join(" ".join(n_icon(n, k) for k, n in alt.items()) for alt in alts)
+        effect = f"produce {res}"
+    elif a["mod"]:
+        effect = MODS.get(a["mod"], a["mod"])
+    else:
+        effect = describe(a["ops"]).rstrip(".")
+        effect = effect[:1].lower() + effect[1:] if effect else ""
+    pre = {
+        "battle": "In battle: ",
+        "start": "At the start of battle: ",
+        "encounter": "When you encounter obstacles: ",
+        "travel": "When you travel: ",
+        "investigate": "When you investigate: ",
+        "invdraw": "When you draw investigation cards: ",
+        "rest": "When you rest: ",
+        "quests": "When you draw quest cards: ",
+        "delay": "When you would become delayed: ",
+        "complete": "When you complete a main quest: ",
+        "action": "When you perform an action: ",
+        "command": "When you command: ",
+        "gf_discard": "When another hero discards a good fortune card: ",
+    }.get(a["when"], "")
+    text = (pre + (f"spend {cost}: " if cost else "") + effect).strip()
+    if a["plus"]:
+        text += f". Also spend {cost_text(a['plus'][0])}: {describe(a['plus'][1]).rstrip('.').lower()}"
+    if a["once"]:
+        text += f" ({'once per battle' if a['once'] == 'battle' else 'once per turn'})"
+    return text[:1].upper() + text[1:] + "."
+
+
+MODS = {
+    "dbl_sh": "each {sh} produces 1 more {sh}",
+    "dbl_sw": "each {sw} produces 1 more {sw}",
+    "sh_sw": "each {sh} produces a {sw}",
+    "no_before": "ignore all before-rolling effects",
+    "reroll_any": "reroll any number of battle dice once",
+    "no_wound": "prevent all {w} from enemy effects",
+    "reroll1": "reroll a battle die",
+    "reroll_blank": "reroll all blank battle dice",
+    "prevent": "prevent a {w} or {ws}",
+    "tome": "Prepare places an extra {ch}",
+    "voice": "Sing: receive {b} instead of 2{gold}",
+    "ballad": "Heroes in your region defeating a {en}: gold 2 VP, silver 1 VP",
+    "poetry": "Heroes in your region completing quests: receive 1 VP",
+    "smile": "When you complete a quest receive {gold}",
+}
