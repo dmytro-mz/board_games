@@ -20,7 +20,6 @@ from witcher.game.abil import Abil
 from witcher.game.effects import Effects
 from witcher.game.fight import Fight
 
-NEXT_SEAT_DELAY = 0
 GOAL = {False: 3, True: 5}  # completed main quests that end the game (Epic Adventuring: 5)
 
 
@@ -463,7 +462,6 @@ class Game(Effects, Fight, Abil):
     def _menu_do(self, seat: int, a: Action) -> None:
         p = self.P[seat]
         t = a["t"]
-        self.ctx(seat)
         if t == "act":
             return self.do_action(seat, a["r"])
         if t == "stand":
@@ -541,7 +539,6 @@ class Game(Effects, Fight, Abil):
                 self.add_vp(o, 1)
 
     def complete_main(self, seat: int) -> None:
-        self.P[seat]
         q = self.quest_card(seat)
         assert q is not None
         for c, n in q["req"].items():

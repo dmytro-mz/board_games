@@ -64,14 +64,27 @@ export function cardFace(id, o = {}) {
   return "";
 }
 
+// a monster's drawing gets fresh element ids on every call: the same face is kept, so a re-render can skip it
+const FACES = new Map();
 export function monsterFace(id, text) {
+  const key = `${id}|${text ?? ""}`;
+  let face = FACES.get(key);
+  if (!face) {
+    if (FACES.size > 40) FACES.clear();
+    face = drawMonster(id, text);
+    FACES.set(key, face);
+  }
+  return face;
+}
+
+function drawMonster(id, text) {
   const c = card(id);
   const lines = (c.lines || []).map((l) => {
     const [head, ...rest] = l.split(": ");
-    return `<span class="ln"><b>${fmt(head, true)}:</b> ${fmt(rest.join(": "), true)}</span>`;
+    return `<span class="ln"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
   });
   const sw = c.sp && !c.att ? A.I.ritual : A.I.sword;
-  return A.monsterBig(c.title, c.tier, c.att || c.sp, c.def, 0, text ?? lines.join(""), shapeOf(id));
+  return A.monsterBig(c.title, c.tier, c.att || c.sp, c.def, 0, text ?? lines.join(""), shapeOf(id), sw("#1d150e"));
 }
 
 export function faceBack(kind) {

@@ -17,6 +17,8 @@ from demo import prepare, serving
 
 from boardgames.testing import game_app
 
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
@@ -32,11 +34,7 @@ async def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
     async with serving(app, room) as url, async_playwright() as pw:
-        browser = await pw.chromium.launch(
-            executable_path="/Applications/Google Chrome.app/Contents/MacOS/Chrome"
-            if False
-            else "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        )
+        browser = await pw.chromium.launch(executable_path=CHROME)
         page = await browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on(
@@ -64,7 +62,7 @@ async def main() -> None:
             await dev.click()
             await snap("zoom")
             await page.keyboard.press("Escape")
-            await page.click(".v-zoom", force=True)
+            await page.wait_for_selector(".v-zoom", state="detached")
         await page.click("#b3")
         await snap("chat")
         await page.click("#b3")

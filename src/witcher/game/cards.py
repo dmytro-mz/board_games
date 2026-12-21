@@ -253,7 +253,7 @@ _q(
     [gfcard(), fate()],
     [_pay(3, p=2), _go(3, "Mahakam")],
     G3,
-    battle(5, 2, swbad=[war(), each_hero(hurt(2))], shbad=[hurt(2)]),
+    battle(5, 2, swbad=[war(), each_hero(hurt(2), region=True)], shbad=[hurt(2)]),
 )
 _q(
     "QCC_14",
@@ -706,7 +706,7 @@ _i("TMD_35", "A Dead End", [discard_inv(1), fate()], sb=True)
 _i(
     "TMD_36",
     "The Wild Hunt",
-    [battle(0, 2, 2, shok=[lead("b")], shbad=[fate()], spbad=[custom("drain_charges", 2)])],
+    [battle(0, 2, 2, shok=[lead("b")], shbad=[fate()], spbad=[custom("drain_charges", 2, True)])],
     sb=True,
 )
 _i(
@@ -855,7 +855,7 @@ _m("ESC_10", "Nekker", 2, 2, swok=[gold(1)], swbad=[place("silver")], shbad=[hur
 _m("ESC_11", "Band of Thieves", 3, 0, before=[spend(g=1)], swok=[gold(1)], swbad=[fate()])
 _m("EMC_1", "Arachas", 3, 3, before=[rfate("mine")], swok=[gold(1)], shbad=[hurt(s=1)])
 _m("EMC_2", "Kikimore", 4, 2, swok=[vp(1)], shbad=[hurt(1, per=True)])
-_m("EMC_3", "Band of Thieves", 3, 2, before=[each_hero(spend(g=1))], swok=[gold(2)], shbad=[hurt(1)])
+_m("EMC_3", "Band of Thieves", 3, 2, before=[each_hero(spend(g=1), region=True)], swok=[gold(2)], shbad=[hurt(1)])
 _m("EMC_4", "Wraith", 0, 3, 1, before=[delay()], spok=[unfate(1)], shbad=[fate()])
 _m("EMC_5", "Barghest", 3, 3, swok=[vp(1)], shbad=[hurt(s=1)])
 _m("EMC_6", "Troll", 4, 3, swok=[vp(2)], shbad=[hurt(2)])
@@ -867,7 +867,7 @@ _m("EMC_11", "Gravier", 3, 2, before=[fate()], swok=[vp(1)], shbad=[hurt(s=1)])
 _m("EBC_1", "Griffin", 4, 4, swok=[vp(2), gold(1)], shbad=[hurt(1, 1)])
 _m("EBC_2", "Nidhogg", 5, 4, before=[hurt(s=1)], swok=[vp(3)], shbad=[hurt(1, per=True)])
 _m("EBC_3", "Striga", 5, 5, swok=[vp(3), gold(2)], shbad=[hurt(1, per=True)])
-_m("EBC_4", "Elemental", 3, 4, before=[each_hero(hurt(s=1))], swok=[vp(2)], shbad=[hurt(s=1)])
+_m("EBC_4", "Elemental", 3, 4, before=[each_hero(hurt(s=1), region=True)], swok=[vp(2)], shbad=[hurt(s=1)])
 _m("EBC_5", "Leshen", 5, 0, swok=[vp(2)], swbad=[fate(1, per=True)])
 _m("EBC_6", "Draug", 4, 3, before=[rfate("adj")], swok=[vp(2)], shbad=[fate_each("all")])
 _m("EBC_7", "Dagon", 4, 4, before=[custom("drain_charges", 1)], swok=[vp(2)], shbad=[hurt(s=2)])

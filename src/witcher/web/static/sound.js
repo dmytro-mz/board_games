@@ -3,20 +3,35 @@ const VOL_KEY = "bg.witcher.volume";
 const MUTE_KEY = "bg.witcher.muted";
 let ctx = null;
 let master = null;
-let muted = localStorage.getItem(MUTE_KEY) === "1";
-let volume = Number(localStorage.getItem(VOL_KEY) ?? 0.6);
+const load = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // storage blocked: defaults
+  }
+};
+const save = (key, value) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage blocked: the setting lasts for this page only */
+  }
+};
+let muted = load(MUTE_KEY) === "1";
+let volume = Number(load(VOL_KEY) ?? 0.6);
+if (!Number.isFinite(volume)) volume = 0.6;
 let noiseBuf = null;
 
 export const isMuted = () => muted;
 export const getVolume = () => volume;
 export function setMuted(m) {
   muted = m;
-  localStorage.setItem(MUTE_KEY, m ? "1" : "0");
+  save(MUTE_KEY, m ? "1" : "0");
   if (master) master.gain.value = m ? 0 : volume;
 }
 export function setVolume(v) {
   volume = v;
-  localStorage.setItem(VOL_KEY, String(v));
+  save(VOL_KEY, String(v));
   if (master && !muted) master.gain.value = v;
 }
 export function unlockAudio() {
@@ -30,6 +45,14 @@ export function unlockAudio() {
   }
   if (ctx.state === "suspended") ctx.resume();
 }
+// closing the page frees the audio device (tech rule 5.6)
+addEventListener("pagehide", (e) => {
+  if (e.persisted || !ctx) return;
+  ctx.close();
+  ctx = null;
+  master = null;
+  noiseBuf = null;
+});
 const ready = () => ctx && !muted && ctx.state === "running";
 
 function tone(freq, dur, { type = "sine", gain = 0.2, at = 0, slide = 0, attack = 0.005 } = {}) {

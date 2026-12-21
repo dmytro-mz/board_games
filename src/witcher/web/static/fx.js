@@ -32,37 +32,66 @@ function float(el, html, cls = "") {
 
 const playerEl = (seat) => document.querySelector(`.hero[data-seat="${seat}"]`);
 
-// ------------------------------------------------------------------ reveals: a card that turns over in the middle of the board
-let revealing = false;
+// ------------------------------------------------------------------ reveals: a card that turns over beside the board
+// A reveal sits over the player column, under every dock and dialog, lasts at most 1.4 s (less while others wait), at
+// most three wait (the oldest goes first), and they are dropped when a decision of yours opens or the turn passes.
+// A click or Escape dismisses the one showing.
 const queue = [];
-export function reveal(id, label, extra = "") {
-  queue.push({ id, label, extra });
-  if (!revealing) nextReveal();
+let cur = null;
+let gen = 0;
+export function reveal(id, label) {
+  queue.push({ id, label });
+  while (queue.length > 3) queue.shift();
+  if (!cur) nextReveal();
 }
 function nextReveal() {
   const item = queue.shift();
   const w = $("revealw");
   if (!item || !w) {
-    revealing = false;
+    cur = null;
     return;
   }
-  revealing = true;
   const el = document.createElement("div");
   el.className = "reveal";
+  el.title = "Click to dismiss";
   el.innerHTML = `<div class="rcap">${item.label}</div><div class="rcard"><div class="rface">${cardFace(item.id)}</div></div>`;
-  el.addEventListener("click", () => close());
-  w.append(el);
-  let done = false;
-  const close = () => {
-    if (done) return;
-    done = true;
+  const entry = { el, done: false, timer: 0 };
+  entry.close = () => {
+    if (entry.done) return;
+    entry.done = true;
+    clearTimeout(entry.timer);
     el.classList.add("out");
     later(() => {
       el.remove();
-      nextReveal();
+      if (cur === entry) nextReveal();
     }, 260);
   };
-  later(close, reducedMotion() ? 1000 : queue.length ? 1100 : 1900);
+  el.addEventListener("click", entry.close);
+  w.append(el);
+  cur = entry;
+  entry.timer = later(entry.close, reducedMotion() ? 1000 : queue.length ? 900 : 1400);
+}
+/** Dismiss the reveal on show (Escape); false when there is none. */
+export function dismissReveal() {
+  if (!cur || cur.done) return false;
+  cur.close();
+  return true;
+}
+/** Drop every reveal, shown, waiting or scheduled. */
+export function clearReveals() {
+  gen++;
+  queue.length = 0;
+  if (cur) {
+    cur.done = true;
+    clearTimeout(cur.timer);
+    cur.el.remove();
+    cur = null;
+  }
+}
+/** A reveal a little later, unless the reveals were cleared in between. */
+function revealLater(ms, fn) {
+  const g = gen;
+  later(() => g === gen && fn(), ms);
 }
 
 function banner(text, cls = "") {
@@ -165,17 +194,17 @@ export function playEvents(events, prev, next) {
         later(() => sfx.flip(), 80);
         break;
       case "ffcard":
-        later(() => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} draws a foul fate card`)), step("rev", 2500) + 150);
+        revealLater(step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} draws a foul fate card`)));
         break;
       case "invcard":
-        later(() => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} resolves an investigation card`)), step("rev", 2500) + 150);
+        revealLater(step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} resolves an investigation card`)));
         break;
       case "gfdraw":
-        later(() => {
+        revealLater(step("rev", 400) + 150, () => {
           sfx.draw();
           if (e.s === me && e.card) reveal(e.card, "You draw a good fortune card");
           else float(playerEl(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up");
-        }, step("rev", 2500) + 150);
+        });
         break;
       case "dev":
         later(() => (sfx.draw(), float(playerEl(e.s), `+1 ${A.sv("book", 16, "#9fb0c8")}`, "up")), step("dev", 300));
@@ -184,7 +213,7 @@ export function playEvents(events, prev, next) {
         later(() => e.n > 0 && sfx.charge(), step("ch", 150));
         break;
       case "peek":
-        if (e.s === me && e.cards) later(() => e.cards.forEach((c) => reveal(c, "You look at the top of the deck")), 100);
+        if (e.s === me && e.cards) revealLater(100, () => e.cards.forEach((c) => reveal(c, "You look at the top of the deck")));
         break;
       case "side":
       case "support":

@@ -5,7 +5,7 @@ import { sfx, unlockAudio, isMuted, getVolume, setMuted, setVolume } from "./sou
 import { frameLoop } from "/static/shared/platform.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, renderTable, tableClick } from "./table.js";
-import { playEvents, showReaction } from "./fx.js";
+import { clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
 import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
@@ -20,12 +20,33 @@ function fit() {
   const k = Math.min(innerWidth / 1440, innerHeight / 900);
   stage.style.transform = `scale(${k})`;
   vp.style.setProperty("--k", k);
+  // a small window makes the place names tiny: their ribbons grow back by up to a third
+  vp.classList.toggle("lk", k < 0.9);
+  vp.style.setProperty("--lk", Math.min(1.35, 1 / k).toFixed(3));
   stage.style.left = `${Math.max(0, (innerWidth - 1440 * k) / 2)}px`;
   stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
 }
 addEventListener("resize", fit);
 fit();
-if (innerWidth < 700 && innerHeight > innerWidth * 1.1) setTimeout(() => toast("Turn your phone sideways for a bigger table"), 1500);
+
+// ------------------------------------------------------------------ a phone held upright shows the landscape table tiny: ask to turn it
+let uprightOk = false; // "keep it upright" was chosen
+function rotateHint() {
+  const upright = innerWidth < 700 && innerHeight > innerWidth * 1.1;
+  const el = document.getElementById("rotate");
+  if (!upright || uprightOk) return el?.remove();
+  if (el) return;
+  const close = () => {
+    uprightOk = true;
+    rotateHint();
+  };
+  const phone = `<svg width="96" height="96" viewBox="0 0 96 96" fill="none" stroke="#f0d58a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><g class="rot-ph"><rect x="30" y="14" width="36" height="64" rx="7"/><path d="M44 70h8"/></g><path d="M78 30a34 34 0 0 1 4 26M82 56l-8-3M82 56l3-8" stroke="#9fb0c8" stroke-width="3"/></svg>`;
+  const box = h("div", { class: "rot-box" }, h("div", { class: "rot-ic" }), h("h2", {}, "Turn your phone sideways"), h("p", {}, "The table is wide: held sideways it is twice as big."), h("button", { class: "btn", onclick: close }, "Keep it upright"));
+  box.firstChild.innerHTML = phone;
+  document.body.append(h("div", { id: "rotate", class: "rotate", role: "dialog", "aria-label": "Turn your phone sideways" }, box));
+}
+addEventListener("resize", rotateHint);
+rotateHint();
 
 // ------------------------------------------------------------------ routing and the socket
 const code = () => location.pathname.match(/\/r\/([A-Za-z0-9]{4,8})\/?$/)?.[1].toUpperCase() ?? null;
@@ -112,7 +133,12 @@ function applyState(next) {
   const events = next.event?.events || [];
   if (next.event?.kind === "game_start") closeAllPanels();
   render();
-  if (prev?.game && next.game && !document.hidden) playEvents(events, prev, next);
+  // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
+  const pg = prev?.game;
+  const ng = next.game;
+  const promptKey = (st) => (st?.game?.pending && st.game.pending.who === st.you.seat ? st.game.pending.kind : "");
+  if (pg && ng && (pg.turn.seat !== ng.turn.seat || (promptKey(next) && promptKey(next) !== promptKey(prev)))) clearReveals();
+  if (pg && ng && !document.hidden) playEvents(events, prev, next);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
   const wasMine = prev?.game?.pending?.who === prev?.you.seat && prev?.game?.pending;
@@ -208,6 +234,7 @@ document.addEventListener("keydown", (e) => {
   else if (u.view) u.view = null;
   else if (u.sheet != null) u.sheet = null;
   else if (u.trade) u.trade = null;
+  else if (dismissReveal()) return;
   else if (u.ask) u.ask = null;
   else if (u.usemenu) u.usemenu = null;
   else if (u.sel) u.sel = null;

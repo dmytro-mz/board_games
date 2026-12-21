@@ -11,11 +11,62 @@ export const html = (s) => {
   t.innerHTML = s.trim();
   return [...t.content.childNodes];
 };
+/** Patch `el` to the html string `s`; when the string is the one it was patched to last time, nothing is done. */
+export function patch(el, s) {
+  if (el._html === s) return;
+  el._html = s;
+  el._parts = null;
+  morph(el, html(s));
+}
+
+/** Patch a container whose html is a list of parts with one root element each: only the parts that changed are touched. */
+export function patchParts(el, parts) {
+  const old = el._parts;
+  el._parts = parts;
+  el._html = null;
+  if (!old || old.length !== parts.length || el.children.length !== parts.length) {
+    morph(el, html(parts.join("")));
+    return;
+  }
+  parts.forEach((s, i) => {
+    if (old[i] === s) return;
+    const [next] = html(s);
+    const cur = el.children[i];
+    if (cur.nodeName !== next.nodeName) return cur.replaceWith(next);
+    for (const { name } of [...cur.attributes]) if (!next.hasAttribute(name)) cur.removeAttribute(name);
+    for (const { name, value } of next.attributes) if (cur.getAttribute(name) !== value) cur.setAttribute(name, value);
+    morph(cur, [...next.childNodes]);
+  });
+}
 export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 export const aj = (o) => esc(JSON.stringify(o));
 const $ = (id) => document.getElementById(id);
-const ds = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="-14 -14 28 28">${A.leadDisc(k, 13)}</svg>`;
-const sh = (c, s = 17) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`;
+
+// ------------------------------------------------------------------ drawings shown many times: drawn once in the table's <defs>, shown with <use>
+// (a fate token alone is 160 elements; inline, the table had ~11k nodes and every patch walked them)
+const SPR = { el: null, map: new Map() };
+export function once(key, make) {
+  const el = document.getElementById("sprites");
+  if (SPR.el !== el) {
+    SPR.el = el;
+    SPR.map.clear();
+  }
+  let out = SPR.map.get(key);
+  if (out) return out;
+  const svg = make();
+  const m = el && /^<svg([^>]*)>([\s\S]*)<\/svg>$/.exec(svg.trim());
+  if (!m) return svg;
+  const id = `spr-${SPR.map.size}`;
+  el.insertAdjacentHTML("beforeend", `<g id="${id}">${m[2]}</g>`);
+  out = `<svg${m[1]}><use href="#${id}"/></svg>`;
+  SPR.map.set(key, out);
+  return out;
+}
+export const ds = (k, s = 18) => once(`ds${k}${s}`, () => `<svg width="${s}" height="${s}" viewBox="-14 -14 28 28">${A.leadDisc(k, 13)}</svg>`);
+export const sh = (c, s = 17) => once(`sh${c}${s}`, () => `<svg width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`);
+const wTok = (severe, s = 22) => once(`wt${+!!severe}${s}`, () => A.woundTok(severe, s));
+const fTok = (s = 22) => once(`ft${s}`, () => A.fateTok(s));
+export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60">${A.pawn2(id, r, active)}</svg>`);
 const ROWNAME = { travel: "Travel", investigate: "Investigate", develop: "Develop", rest: "Rest" };
 const ROWICON = { travel: "boot", investigate: "ritual", develop: "book", rest: "heart" };
 const SPECIAL = { brew: ["Brew", "flask"], prepare: ["Prepare", "flame"], sing: ["Sing", "lute"], command: ["Command", "axe"] };
@@ -34,25 +85,26 @@ const viewSeat = (g) => mySeat() ?? g.turn.seat;
 // ------------------------------------------------------------------ the skeleton, built once
 export function buildTable(root) {
   const base = new URL("map.avif", import.meta.url).href;
-  root.innerHTML = `<div id="tbl"><header class="top" id="hdr"></header>
+  root.innerHTML = `<div id="tbl"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="sprites"></defs></svg><header class="top" id="hdr"></header>
 <section class="board"><div class="mapwin"><div id="map"><div class="mapstack"><img class="terr" src="${base}" alt="" decoding="async">
 ${A.mapOverlay({ heroes: [], reach: [], lines: true })}
 <svg class="ovl dyn" id="dyn" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${A.mdefs().replace(/^<defs>|<\/defs>$/g, "")}</defs><g id="reach"></g><g id="heroes"></g></svg></div></div></div>
-<div id="frame"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div><div id="popwrap"></div></section>
+<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div><div id="popwrap"></div></section>
 <aside class="side" id="side"></aside><footer class="tray" id="tray"></footer></div>`;
 }
 
 export function renderTable(root, st) {
   const g = st.game;
   const vs = viewSeat(g);
-  morph($("hdr"), html(headerHtml(st, g, vs)));
-  morph($("frame"), html(A.boardFrame(g.players.map((p, i) => [p.hero, Math.min(p.vp, 80)]))));
-  morph($("zones"), html(zonesHtml(g)));
-  morph($("top3"), html(topHtml(g)));
-  morph($("side"), html(sideHtml(st, g, vs)));
-  morph($("tray"), html(trayHtml(st, g, vs)));
+  // every section is patched only when its html changed; lists are patched part by part
+  patch($("hdr"), headerHtml(st, g, vs));
+  patch($("marks"), A.boardMarks(g.players.map((p) => [p.hero, Math.min(p.vp, 80)])));
+  patchParts($("zones"), zonesHtml(g));
+  patchParts($("top3"), topHtml(g));
+  patchParts($("side"), sideHtml(st, g, vs));
+  patchParts($("tray"), trayHtml(st, g, vs));
   mapDynamic(st, g);
-  morph($("popwrap"), html(travelPop(g)));
+  patch($("popwrap"), travelPop(g));
   document.getElementById("tbl").classList.toggle("watching", mySeat() == null);
 }
 
@@ -69,7 +121,7 @@ function headerHtml(st, g, vs) {
   const title = g.over ? "Game over" : mine ? "Your turn" : `${name}'s turn`;
   const sub = g.final != null && !g.over ? `Final round · round ${g.round}` : `round ${g.round}`;
   const timer = g.time_left != null ? `<div class="chip" id="timer" data-total="${g.time_total}" data-left="${g.time_left}">⏱ ${Math.floor(g.time_left / 60)}:${String(Math.floor(g.time_left % 60)).padStart(2, "0")}</div>` : "";
-  return `<div class="who"><svg width="44" height="44" viewBox="-30 -30 60 60">${A.pawn2(ap.hero, 25, true)}</svg><div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
+  return `<div class="who">${avatar(ap.hero, 44, 25, true)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
 <div style="width:1px;height:30px;background:var(--line)"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
 <div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div>${timer}
 <div class="spacer"></div><div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
@@ -77,21 +129,33 @@ function headerHtml(st, g, vs) {
 }
 
 // ------------------------------------------------------------------ zones, decks, war track
+// a zone's drawing gets fresh element ids on every call: keep the drawing while its contents stay the same, so the patch skips it
+const ZONES = new Map();
+function zoneSvg(reg, ff, stack) {
+  const key = JSON.stringify([reg, ff, stack]);
+  let svg = ZONES.get(key);
+  if (!svg) {
+    if (ZONES.size > 60) ZONES.clear();
+    svg = A.B4.zone(reg, A.REG[reg], ff, stack);
+    ZONES.set(key, svg);
+  }
+  return svg;
+}
+
 function zonesHtml(g) {
   return S.cfg.regions
     .map((reg) => {
       const z = g.zones[reg];
       const stack = z.mon.map((m) => [m.t, m.up ? { shape: shapeOf(m.id), sw: card(m.id).att || card(m.id).sp, sh: card(m.id).def } : 0]);
       const pick = g.pending?.kind === "region" && g.pending.who === mySeat() && g.pending.regions.includes(reg);
-      return `<div class="zone4${pick ? " go" : ""}" data-key="z-${reg}" ${pick ? `data-a="act|${aj({ t: "reg", r: reg })}"` : ""}>${A.B4.zone(reg, A.REG[reg], z.ff, stack)}</div>`;
-    })
-    .join("");
+      return `<div class="zone4${pick ? " go" : ""}" data-key="z-${reg}" ${pick ? `data-a="act|${aj({ t: "reg", r: reg })}"` : ""}>${zoneSvg(reg, z.ff, stack)}</div>`;
+    });
 }
 
 function topHtml(g) {
   const p = g.piles;
-  const pile = (kind, n, disc, view) => `<div class="pile4"${disc && n ? ` data-a="view|${view}" style="cursor:pointer"` : ""}>${A.B4.cardBack(kind, 58, 82, disc)}<span class="dkn4">${n}</span></div>`;
-  return `<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div><div class="wt4">${A.B4.warTrack(g.war, 128)}</div><div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`;
+  const pile = (kind, n, disc, view) => `<div class="pile4"${disc && n ? ` data-a="view|${view}" style="cursor:pointer"` : ""}>${once(`cb${kind}${disc}`, () => A.B4.cardBack(kind, 58, 82, disc))}<span class="dkn4">${n}</span></div>`;
+  return [`<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div>`, `<div class="wt4">${once(`war${g.war}`, () => A.B4.warTrack(g.war, 128))}</div>`, `<div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`];
 }
 
 // ------------------------------------------------------------------ the map: heroes and the places you can walk to
@@ -176,7 +240,7 @@ ${pd.skip ? "" : ""}<div style="display:flex;gap:8px;margin-top:10px"><div class
 
 // ------------------------------------------------------------------ the player column
 const SQ = (cost, go, a) => `<span class="supq${go ? " go" : ""}" ${go ? `data-a="act|${aj(a)}"` : ""} title="Support quest: at the same place, return this to the supply; you get 6 VP, the owner 3 VP"><svg width="15" height="15" viewBox="0 0 32 32">${A.I.trade("#c9b48a")}</svg>${cost}</span>`;
-const toks = (w, s, f) => Array(w).fill(A.woundTok(0, 22)).join("") + Array(s).fill(A.woundTok(1, 22)).join("") + (f && (w || s) ? '<span class="tsep"></span>' : "") + Array(f).fill(A.fateTok(22)).join("");
+const toks = (w, s, f) => Array(w).fill(wTok(0)).join("") + Array(s).fill(wTok(1)).join("") + (f && (w || s) ? '<span class="tsep"></span>' : "") + Array(f).fill(fTok()).join("");
 const lead = (c, n, p) => `<span class="res">${ds(c, 16)}${n}${p ? `<i>·</i>${sh(c, 14)}${p}` : ""}</span>`;
 
 export function wounds(p) {
@@ -228,9 +292,9 @@ function playerCard(st, g, seat) {
   const res = ["r", "b", "p"].map((c) => lead(c, p.lead[c], p.proof[c])).join("");
   const react = S.reacts[seat] ? `<span class="react">${S.reacts[seat]}</span>` : "";
   const playing = seat === g.turn.seat && !g.over;
-  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer"><svg width="50" height="50" viewBox="-30 -30 60 60">${A.pawn2(p.hero, 26)}</svg>${react}</div>
+  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
 <div><div class="nm">${hd.name}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
-<div class="vp" data-seat-vp="${seat}"><svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>${p.vp}</div>
+<div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
 <div class="hrow"><span class="pipsq">${flags}</span>${sup}${heldChips(p, seat)}${autoBtn(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div></div>`;
 }
 
@@ -238,7 +302,7 @@ function sideHtml(st, g, vs) {
   const order = g.players.map((_, i) => i);
   const start = mySeat() ?? g.turn.seat;
   const rot = order.map((i) => (start + i) % g.players.length);
-  return rot.map((i) => playerCard(st, g, i)).join("");
+  return rot.map((i) => playerCard(st, g, i));
 }
 
 
@@ -249,8 +313,8 @@ export function sheetBlock(g, p, mine, extra = "") {
   const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine)).join("");
   const rates = Object.entries(hd.rates).sort((a, b) => a[1] - b[1]);
   const foot = rates.map(([c, n]) => `<span class="ex">${ds(c, 17)}<b>${n}</b>→${sh(c)}</span>`).join("");
-  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? A.woundTok(w === 2, 22) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
-  return `<div class="sheet"><div class="sport"><svg width="62" height="62" viewBox="-30 -30 60 60">${A.pawn2(p.hero, 27)}</svg><div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${A.sv("coin", 16)}${p.gold}</div>${armor}</div>
+  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? wTok(w === 2) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
+  return `<div class="sheet"><div class="sport">${avatar(p.hero, 62, 27)}<div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${A.sv("coin", 16)}${p.gold}</div>${armor}</div>
 <div class="rows"><div class="sh5"><span>${A.sv("skull", 12, "#6a5535")}</span><span>${A.sv("heart", 12, "#6a5535")}</span></div>${rows}</div>
 <div class="sheetfoot">${foot}${extra}</div></div>`;
 }
@@ -261,9 +325,9 @@ function arow(g, p, key, vsMine) {
   const [name, ic] = key === "special" ? SPECIAL[hero(p.hero).special] : [ROWNAME[key], ROWICON[key]];
   const go = vsMine && legalOf("act").some((a) => a.r === key);
   const pickRow = g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes(key);
-  const used = cell.tok ? `<div class="tok act">${A.sv(ic, 13, "#3a2a08")}</div>` : cell.wd ? A.woundTok(cell.wd === 2, 22) : "";
+  const used = cell.tok ? `<div class="tok act">${A.sv(ic, 13, "#3a2a08")}</div>` : cell.wd ? wTok(cell.wd === 2) : "";
   const a = go ? `data-a="act|${aj({ t: "act", r: key })}"` : pickRow ? `data-a="act|${aj({ t: "row", r: key })}"` : "";
-  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}><div class="sp ff">${cell.ff ? A.fateTok(22) : ""}</div><div class="sp ac${key === "rest" ? " rest" : ""}">${used}</div><div class="an">${name}</div></div>`;
+  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}><div class="sp ff">${cell.ff ? fTok() : ""}</div><div class="sp ac${key === "rest" ? " rest" : ""}">${used}</div><div class="an">${name}</div></div>`;
 }
 
 function devHtml(g, p, vsMine) {
@@ -320,7 +384,7 @@ function trayHtml(st, g, vs) {
   const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine)).join("");
   const rates = Object.entries(hd.rates).sort((a, b) => a[1] - b[1]);
   const foot = rates.map(([c, n]) => `<span class="ex">${ds(c, 17)}<b>${n}</b>→${sh(c)}</span>`).join("");
-  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? A.woundTok(w === 2, 22) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
+  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? wTok(w === 2) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
   const eye = `<span class="ex eye" data-a="sheet|${vs}" style="cursor:pointer;margin-left:auto" title="The whole hero sheet"><span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:5px;background:linear-gradient(145deg,#2b6fb2,#0e2c4d)">${A.sv("ritual", 16, "#bfe0ff")}</span></span>`;
   const sheet = sheetBlock(g, p, mine, eye);
   // ledger
@@ -350,7 +414,7 @@ function trayHtml(st, g, vs) {
 <div class="op5 ${trades.length ? "go" : "dis"}" ${trades.length ? `data-a="trade"` : ""}><div class="oc">Trade</div><div class="of">${tradeBody}</div></div>
 ${mine && lg("end").length ? `<div class="btn pri big" data-a="act|${aj({ t: "end" })}">End turn</div>` : mine && lg("stand").length ? `<div class="btn pri big" data-a="act|${aj({ t: "stand" })}">Get up (lose this action)</div>` : `<div class="btn big off">${mine && g.turn.seat === vs && g.pending?.kind === "turn" ? "Take your actions" : "End turn"}</div>`}</div>`;
   const devs = `<div class="devs" id="devs">${devHtml(g, p, mine)}</div>`;
-  return `${sheet}${questMini(g, p)}${devs}<div class="ledger5"><div class="lg5"><div class="lcols">${lcols}</div><div class="gfs">${gfs}</div></div>${ops}</div>`;
+  return [sheet, questMini(g, p), devs, `<div class="ledger5"><div class="lg5"><div class="lcols">${lcols}</div><div class="gfs">${gfs}</div></div>${ops}</div>`];
 }
 
 // ------------------------------------------------------------------ clicks that belong to the table

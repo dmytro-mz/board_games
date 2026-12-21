@@ -37,14 +37,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .ti{vertical-align:-3px;display:inline-block;margin:0 1px}.opt .ti,.dock .ti{vertical-align:-4px}
 /* what you can click glows */
 .arow5{cursor:default;border-radius:8px}.arow5.go,.arow5.pickrow{cursor:pointer;background:linear-gradient(90deg,#f0d58a55,#f0d58a00);box-shadow:inset 3px 0 0 #b98d33}.arow5.go:hover,.arow5.pickrow:hover{background:linear-gradient(90deg,#f0d58a99,#f0d58a11)}
-.arow5.go .an{color:#6a4300}.xb.go{animation:glowb 1.6s ease-in-out infinite}
-@keyframes glowb{50%{filter:brightness(1.18)}}
+.arow5.go .an{color:#6a4300}
+/* a waiting pulse: only the opacity of a glow layer animates (runs on the compositor) */
+.xb.go,.hchip.go{position:relative}.xb.go:after,.hchip.go:after{content:"";position:absolute;inset:-2px;border-radius:inherit;box-shadow:0 0 10px 2px #ffe08acc;pointer-events:none;opacity:0;animation:glowo 1.6s ease-in-out infinite}
+@keyframes glowo{50%{opacity:1}}
 .op5.go{cursor:pointer}.op5.go:hover{filter:brightness(1.15)}.dev.go,.gf6.go{cursor:pointer;outline:2px solid #f0d58a;outline-offset:-2px;box-shadow:0 0 16px #f0d58a88}.dev,.gf6,.qcard{cursor:pointer}
 .dev .tx{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}.gf6{position:relative}.gf6 .gch{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:#3a2410;color:#ffe9a8;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;font:700 11px Inter}
 .devs{display:flex;padding-left:2px;min-width:0;flex:1 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.devs .dev{flex:none}
 .zone4{position:relative}.zone4.go{cursor:pointer;filter:drop-shadow(0 0 10px #f0d58a)}.zone4.go:hover{filter:drop-shadow(0 0 16px #fff1b0)}
 .supq{cursor:default}.supq.go{cursor:pointer;border-color:#f0d58a;background:#3a2c10;box-shadow:0 0 12px #f0d58a77}.supq.done{padding:2px 6px}
-.hchip{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#1d1910;border:1px solid #6a5b34;cursor:pointer;margin-left:2px}.hchip.go{background:linear-gradient(#f2cf74,#b8892f);border-color:#f3d48a;animation:glowb 1.4s infinite}
+.hchip{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#1d1910;border:1px solid #6a5b34;cursor:pointer;margin-left:2px}.hchip.go{background:linear-gradient(#f2cf74,#b8892f);border-color:#f3d48a}
 .hero.act{box-shadow:0 0 0 1.5px #7fe0a666}.hero.hit{animation:hit .55s}@keyframes hit{20%,60%{transform:translateX(-5px);box-shadow:0 0 22px #c8404f}40%,80%{transform:translateX(5px)}}
 .reach rect{transition:opacity .2s}.reach:hover rect:first-child{opacity:.28}
 svg.dyn{pointer-events:none}svg.dyn .reach{pointer-events:all}svg.dyn text{pointer-events:none}
@@ -56,12 +58,14 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .floater{position:absolute;z-index:70;pointer-events:none;transform:translate(-50%,-50%);font:700 20px Cinzel;color:#f6dc92;text-shadow:0 2px 6px #000,0 0 12px #000;display:flex;gap:5px;align-items:center;animation:floatup 1.4s ease-out forwards;white-space:nowrap}
 .floater.down{color:#ff9aa6}.floater.up.vp{font-size:26px;color:#ffe9a8}.floater.emoji{animation-duration:1.8s}
 @keyframes floatup{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}15%{opacity:1;transform:translate(-50%,-70%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
-#revealw{position:absolute;inset:0;pointer-events:none;z-index:80}#revealw>*{pointer-events:none}
-.reveal{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;animation:revin .35s ease-out}
-.reveal.out{animation:revout .26s ease-in forwards}.reveal .rcap{padding:7px 18px;border-radius:99px;background:#0b0907e6;border:1px solid #c79a52;font:600 13px Inter;color:#f3e3b4;box-shadow:0 8px 24px #000b}
-.rcard{perspective:900px}.rface{transform-origin:center;animation:flip .7s cubic-bezier(.3,.7,.3,1);zoom:1}
+/* reveals: over the player column, under the docks and dialogs (z 50+), dismissed by a click */
+#revealw{position:absolute;inset:0;pointer-events:none;z-index:45}#pnl #revealw>*{pointer-events:none}
+#pnl #revealw>.reveal{pointer-events:auto}
+.reveal{position:absolute;left:1203px;top:66px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;animation:revin .3s ease-out}
+.reveal .rface{zoom:.76}.reveal.out{animation:revout .26s ease-in forwards}.reveal .rcap{padding:7px 18px;border-radius:99px;background:#0b0907e6;border:1px solid #c79a52;font:600 13px Inter;color:#f3e3b4;box-shadow:0 8px 24px #000b}
+.rcard{perspective:900px}.rface{transform-origin:center;animation:flip .6s cubic-bezier(.3,.7,.3,1)}
 @keyframes flip{0%{transform:rotateY(180deg) scale(.7);opacity:0}50%{opacity:1}100%{transform:rotateY(0) scale(1)}}
-@keyframes revin{from{opacity:0;top:50%}}@keyframes revout{to{opacity:0;transform:translate(-50%,-60%) scale(.9)}}
+@keyframes revin{from{opacity:0;transform:translate(-50%,18px)}}@keyframes revout{to{opacity:0;transform:translate(-50%,-10px) scale(.95)}}
 .banner{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);padding:14px 46px;border-radius:14px;background:linear-gradient(90deg,#0b090700,#0b0907ee 20%,#0b0907ee 80%,#0b090700);font:700 32px Cinzel;color:#f3e3b4;letter-spacing:.08em;text-shadow:0 3px 12px #000;animation:ban 1.7s ease-in-out forwards;pointer-events:none}
 .banner.mine{color:#ffe08a}.banner.fin{color:#ff9a8a}@keyframes ban{0%{opacity:0;letter-spacing:.3em}18%,78%{opacity:1;letter-spacing:.08em}100%{opacity:0}}
 /* battle */
@@ -84,4 +88,33 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .fightln{display:block;font:600 12.5px/1.25 "Crimson Pro",serif;margin:0 0 3px;color:#3a2410}
 .tk5{animation:dropin .45s cubic-bezier(.3,1.5,.5,1)}@keyframes dropin{from{transform:translateY(-14px) scale(1.5);opacity:0}}
 .mrk{animation:dropin .4s}.tok.act{animation:dropin .35s}
-#pnl #revealw,#pnl #revealw *{pointer-events:none!important}
+
+/* card words: an icon keeps its full stop; markers and rituals drawn dark on parchment */
+.tp{white-space:nowrap}.tp>.ti,.tp>svg{margin-right:0}.tp>span.ti:not(.mrk){margin-right:-2px}
+.mrk.dk{background:radial-gradient(circle at 35% 30%,#9fd2f5,#1f5f96);border-color:#0e2a44;box-shadow:0 0 0 .5px #0e2a4480}
+/* quest cards carry no flavour text: no empty band under the title (zoom, pick, hero sheet) */
+.k3q .k3fl:empty{display:none}.k3q .k3hd{min-height:56px}.k3q .k3m{padding-left:38px}.k3q .k3vp{top:76px}
+/* the hero sheet: the sheet and your tokens on the left, the quest and the development cards on the right, every card readable */
+.v-hero .g.hs{grid-template-columns:520px 1fr;gap:22px;padding:18px 24px;height:calc(100% - 79px);box-sizing:border-box}
+.v-hero .hl,.v-hero .hr{min-height:0;overflow:auto;scrollbar-width:thin}
+.v-hero .hsheet{zoom:1.5;width:fit-content}
+.v-hero .hleads{display:flex;gap:18px;align-items:center;padding:10px 16px;margin-top:14px;background:linear-gradient(#141c29,#101620);border:1px solid #2a3547;border-radius:14px}
+.v-hero .hleads>div{display:flex;gap:8px}.v-hero .hleads>i{width:1px;height:42px;background:#2a3547}
+.v-hero .hleads .cnt{font-size:19px;padding:5px 12px 5px 7px}
+.v-hero .hsmall{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px}
+.v-hero .hsmall .hc{zoom:.56}.v-hero .hsmall .k3art{height:110px}.v-hero .hsmall .k3body{font-size:23px}
+.v-hero .hdone{width:60px;height:86px;border-radius:7px;background:linear-gradient(160deg,#d4c9a8,#9e9068);border:2px solid #2f78b8;display:grid;place-items:center;box-shadow:0 8px 16px #000a;cursor:pointer}
+.v-hero .hgfn{color:#9fb0c8;align-self:center}
+.v-hero .hr{display:flex;gap:16px;align-items:flex-start}
+.v-hero .hq{flex:none;cursor:pointer}.v-hero .hq.none{zoom:1;width:280px;color:#8a95a8;padding:40px 0;text-align:center;cursor:default}
+.v-hero .hdev{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.v-hero .hdev .hc{zoom:.75}.v-hero .hdev .k3body{font-size:17.5px}.v-hero .hc{cursor:pointer}
+/* the travel prompt keeps the whole map free: a slim bar in the empty middle of the header */
+.dock.slim{left:470px;top:7px;bottom:auto;width:auto;max-width:700px;padding:7px 20px;border-radius:99px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 22px #000b,0 0 24px #d6b25e22}
+.dock.slim h3{margin:0;font-size:15px;white-space:nowrap}.dock.slim .sub2{margin:0;white-space:nowrap}.dock.slim .srcc{margin:0;white-space:nowrap}
+/* a phone held upright: a full-screen request to turn it (dismissable) */
+.rotate{position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:24px;background:radial-gradient(600px 500px at 50% 40%,#151b25,#07090d);color:#e4e9f1;text-align:center;font:500 15px Inter}
+.rot-box{max-width:320px;display:flex;flex-direction:column;align-items:center;gap:12px}.rot-box h2{margin:6px 0 0;font:700 24px Cinzel;color:#f3e3b4}.rot-box p{margin:0;color:#9fb0c8;line-height:1.45}.rot-box .btn{margin-top:10px}
+.rot-ph{transform-origin:48px 46px;animation:turnph 1.4s ease-in-out .4s 2 both}@keyframes turnph{0%,15%{transform:none}60%,100%{transform:rotate(90deg)}}
+/* small windows: the place-name ribbons on the map grow (set by fit() in app.js) */
+#vp.lk .lrib{transform-box:fill-box;transform-origin:50% 35%;transform:scale(var(--lk))}

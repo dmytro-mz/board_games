@@ -294,11 +294,13 @@ class Wolf(Bot):
             return (
                 self.lead_weight(g, seat)[col]
                 + (0.4 if g.P[seat]["hero"] == "geralt" and col == "r" else 0)
-                + g.rng.random() * 0.1
+                + self.rng.random() * 0.1
             )
         if why == "qdeck":
             return 1.0 if D.HEROES[g.P[seat]["hero"]]["quest"][i] == "r" else 0.9
         if why == "ability":  # hook prompts: the last option is "skip"
+            if cont[0] == "carmen":
+                return 2.0 if i == 0 else 0.0
             ab = cont[2] if cont[0] == "hook" else cont[1]
             if i >= len(ab):
                 return 0.0 if cont[0] == "hook" else 5.0  # not delayed beats everything
@@ -399,7 +401,9 @@ class Wolf(Bot):
         if why in ("fate", "monster", "paulie"):
             best = max(
                 regs,
-                key=lambda r: foes(r) * 2 - (3 if r == mine else 0) - len(g.Z[r]["mon"]) * 0.2 + g.rng.random() * 0.1,
+                key=lambda r: (
+                    foes(r) * 2 - (3 if r == mine else 0) - len(g.Z[r]["mon"]) * 0.2 + self.rng.random() * 0.1
+                ),
             )
         elif why in ("remove", "flee"):
             best = max(regs, key=lambda r: (3 if r == mine else 0) + len(g.Z[r]["mon"]) + (1 if g.Z[r]["ff"] else 0))
@@ -438,8 +442,6 @@ class Wolf(Bot):
             i = 0
         else:
             i = 0
-        if pd.get("skip") and False:
-            return {"t": "skip"}
         return {"t": "card", "i": i}
 
     def held_score(self, cid: str) -> float:
@@ -484,7 +486,7 @@ class Wolf(Bot):
             if a["t"] == "skip":
                 continue
             o = next(o for o in pd["opts"] if o["to"] == a["to"] and o["n"] == a["n"])
-            s = self.loc_score(g, seat, a["to"], a["n"], o["gold"]) + g.rng.random() * 0.05
+            s = self.loc_score(g, seat, a["to"], a["n"], o["gold"]) + self.rng.random() * 0.05
             if s > bs:
                 best, bs = a, s
         return best
@@ -593,10 +595,6 @@ class Wolf(Bot):
                 if kind == "go":
                     return a
                 cost = sum(arg.values()) if kind == "lead" else arg * GOLD
-                kind != "lead" or all(
-                    (p["lead"][c] - n >= 0 and need[c] <= p["lead"][c] - n + 0.01) or (sum(need.values()) > 3 and False)
-                    for c, n in arg.items()
-                )
                 spare = (
                     all(p["lead"][c] - n >= self.keep_for(g, seat, c) for c, n in arg.items())
                     if kind == "lead"
@@ -643,6 +641,10 @@ class Wolf(Bot):
                 best, bv = a, v
         return best
 
+    def brew_value(self, p: dict[str, Any]) -> float:
+        n = sum(1 for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Potion" and d["ch"] < 3)
+        return 0.6 + 0.7 * n if n else -3.0  # Brew with no potion to charge does nothing
+
     def pick_action(self, g: Game, seat: int, rows: list[str]) -> Action:
         p = g.P[seat]
         best, bs = rows[0], -1e9
@@ -678,7 +680,7 @@ class Wolf(Bot):
                 s = 3.3 - 0.45 * len(p["dev"])
             elif r == "special":
                 s = {
-                    "geralt": 0.6 + 0.7 * sum(1 for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Potion"),
+                    "geralt": self.brew_value(p),
                     "triss": 0.4 + 1.2 * sum(1 for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3),
                     "dandelion": 1.7 + (1.2 if need["g"] > 0 else 0),
                     "yarpen": 2.2,
@@ -689,7 +691,7 @@ class Wolf(Bot):
                 s -= 9
             if wounded >= 4 and r != "rest":
                 s -= 1.5
-            s += g.rng.random() * 0.12
+            s += self.rng.random() * 0.12
             if s > bs:
                 best, bs = r, s
         return {"t": "act", "r": best}
