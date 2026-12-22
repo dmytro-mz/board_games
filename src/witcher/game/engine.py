@@ -73,6 +73,7 @@ class Game(Effects, Fight, Abil):
         self.cont: tuple[Any, ...] | None = None
         self.events: list[dict[str, Any]] = []
         self.cause: str | None = None  # the card whose effect runs now: what heroes get names it (`by`)
+        self.source: str | None = None  # the same for questions (`ask`), a good fortune card included
         self.lines: list[tuple[str, int | None]] = []
         self.tally: list[tuple[int, bool, dict[str, int]]] = []  # leads, proof and gold not yet told in the log
         self.phase = "setup"
@@ -204,7 +205,9 @@ class Game(Effects, Fight, Abil):
         return {"who": seat, **kw}
 
     def ask(self, kind: str, who: int, cont: tuple[Any, ...], **data: Any) -> None:
+        """Open a question. `src` names the card it comes from: the one whose effect runs, unless told otherwise."""
         assert self.pending is None
+        data["src"] = data.get("src") or self.source
         self.pending = {"kind": kind, "who": who, **data}
         self.cont = cont
 
@@ -221,12 +224,12 @@ class Game(Effects, Fight, Abil):
                     continue
                 op = fr[0][fr[1]]
                 fr[1] += 1
-                self.cause = self.cause_of(fr[2])
+                self.cause, self.source = self.cause_of(fr[2]), src_of(fr[2])
                 getattr(self, "op_" + op[0])(fr[2], *op[1:])
             else:
-                self.cause = None
+                self.cause = self.source = None
                 self.flow()
-        self.cause = None
+        self.cause = self.source = None
         self.tell_tally()
 
     @staticmethod
@@ -489,6 +492,7 @@ class Game(Effects, Fight, Abil):
         pd, cont = self.pending, self.cont
         assert pd is not None and cont is not None
         self._pd = pd
+        self.source = pd.get("src")  # what follows from the answer comes from the card that asked
         self.pending = None
         self.cont = None
         if pd["kind"] == "turn":
@@ -766,6 +770,7 @@ class Game(Effects, Fight, Abil):
             "piles": self.pile_sizes(),
             "ffd": list(self.ffdisc),  # face up, open to all; the last one lies on top
             "gfd": list(self.gfdisc),
+            "invd": {c: list(v) for c, v in self.idisc.items()},
             "final": self.final_by,
             "pending": self.pending_public(viewer),
             "bt": self.battle_public(),

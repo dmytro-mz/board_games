@@ -49,7 +49,8 @@ export const S = {
   log: [],
   state: null,
   reacts: {},
-  ui: { menu: false, chat: false, unread: 0, mapzoom: false, tab: null, pend: false, ...atTable() },
+  // draft, newName: words typed but not sent yet; a question that closes their dialog does not lose them
+  ui: { menu: false, chat: false, draft: "", newName: null, unread: 0, mapzoom: false, tab: null, pend: false, ...atTable() },
   hooks: { render() {} },
   dialogs: new Set(), // how to close each dialog that lies over the whole page (rules, a new name, ending the game)
 };
@@ -82,7 +83,9 @@ const question = (st) => (st?.game?.over ? "over" : asked(st) ? st.step : "");
 function clearView() {
   Object.assign(S.ui, { zoom: null, sheet: null, view: null, mons: null, menu: false });
   if (document.getElementById("vp").classList.contains("cmp")) S.ui.chat = false; // on a phone the log covers the table
+  const name = document.getElementById("newname")?.value;
   for (const close of [...S.dialogs]) close();
+  if (name != null) S.ui.newName = name;
 }
 
 /** A new state came in: drop everything the player had open, picked or answered that no longer fits it. */

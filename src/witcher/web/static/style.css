@@ -213,7 +213,12 @@ img.terr{object-fit:cover}
 .drawer{position:absolute;right:0;top:56px;width:410px;height:644px;z-index:30;display:flex;flex-direction:column;background:linear-gradient(#141019f5,#0b0a0cf8);border-left:1.5px solid #c79a52;box-shadow:-24px 0 50px #000c;backdrop-filter:blur(6px)}
 .dhead{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #3b2d1b;font:600 16px Cinzel;color:#f3e3b4}
 .dhead .x{margin-left:auto;color:#9fb0c8;font-size:16px}
-.stream{flex:1;overflow:hidden;padding:8px 18px;display:flex;flex-direction:column;gap:2px;justify-content:flex-end}
+.stream{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:8px 18px;display:flex;flex-direction:column;gap:2px}
+.stream>:first-child{margin-top:auto}
+.stream>*{flex:none}
+.le[data-a],.le [data-a]{cursor:pointer}
+.le u{text-decoration:underline dotted #c79a52;text-underline-offset:3px;color:#f0d58a}
+.le[data-a]:hover u,.le [data-a]:hover{color:#ffe9a8}
 .stream .le{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:13px;color:#cfd8e6}
 .msg{align-self:flex-start;max-width:80%;margin:5px 0;padding:7px 11px;border-radius:12px 12px 12px 3px;background:#1d2330;border-left:3px solid var(--c);font-size:13.5px;color:#eef2f8}
 .msg b{display:block;font:600 11px Inter;color:var(--c);margin-bottom:2px}

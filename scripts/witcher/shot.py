@@ -34,6 +34,7 @@ from witcher.web.room import Room
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PHONES = {"phone-": (844, 390), "upright-": (390, 844)}
 SMALL = {"small-": (667, 375)}
+SMALLEST = {**SMALL, "small-upright-": (375, 667), "least-upright-": (360, 640)}
 
 
 def clean(room: Room) -> tuple[Game, int]:
@@ -177,6 +178,13 @@ def which_region(room: Room) -> None:
     if not g.mstack["silver"]:
         return
     resolve(room, [("custom", "disturbing_news", ())], s, card="BFC_22")
+
+
+def region_taken(room: Room) -> None:
+    """The war track brings a foul fate token to a region that has one: it goes to the sheet, and the question says why."""
+    g, s = clean(room)
+    g.Z[g.region(s)]["ff"], g.war = 1, 1
+    resolve(room, [("war", 1)], s)
 
 
 def free_move(room: Room) -> None:
@@ -333,6 +341,15 @@ async def flaws(page: Page) -> list[str]:
     return [*await unfit(page), *small]
 
 
+async def put_away(page: Page) -> None:
+    """The cards and results that still tell of the view before."""
+    for _ in range(8):
+        if not await page.locator(".bres, .reveal").count():
+            return
+        await page.evaluate("document.querySelector('.bres:not(.out), .reveal:not(.out)')?.click()")
+        await page.wait_for_timeout(300)
+
+
 async def on_screen(page: Page, sel: str) -> bool:
     """Is (the last of) this control inside the window and on top, scrolled to if need be: can a player press it?"""
     return await page.evaluate(
@@ -359,6 +376,7 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
             await page.click(f"[data-a='tab|{'map' if tag == 'upright-' and name == 'me' else name}']")
 
     async def view(name: str, make: Callable[[Room], None], wait: int = 700) -> None:
+        await put_away(page)
         make(room)
         await snap(name, wait)
 
@@ -381,6 +399,7 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     await view("pick-five", pick_of_five)
     await view("obstacles", obstacles)
     await view("region", which_region)
+    await view("region-taken", region_taken)
     await tab("map")
     await view("travel", where_to)
     await page.locator("g.reach").first.dispatch_event("click")
@@ -440,6 +459,22 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     clean(room)
     show(room)
     await page.wait_for_timeout(300)
+
+
+async def small_views(page: Page, room: Room, out: Path, errors: list[str]) -> None:
+    """What a small phone must leave in view: the zones, the sheet or the map while a question is about them."""
+    asks = {"region": which_region, "obstacles": obstacles, "region-taken": region_taken, "travel": where_to}
+    for tag, (w, h) in SMALLEST.items():
+        await page.set_viewport_size({"width": w, "height": h})
+        for name, make in asks.items():
+            await put_away(page)
+            clean(room)
+            show(room)
+            room._step += 1
+            make(room)
+            await page.wait_for_timeout(600)
+            await page.screenshot(path=str(out / f"{tag}{name}.png"))
+            errors.extend(f"{tag}{name}: {x}" for x in await flaws(page))
 
 
 async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Path, errors: list[str]) -> None:
@@ -608,6 +643,7 @@ async def main() -> int:
             await snap(f"{tag}sheet")
             await page.keyboard.press("Escape")
             await views(page, room, out, tag, errors)
+        await small_views(page, room, out, errors)
         await page.set_viewport_size({"width": w, "height": h})
         room._to_lobby()
         await page.wait_for_selector(".v-lobby .hc")

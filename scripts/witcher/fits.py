@@ -52,6 +52,19 @@ FITS = r"""() => {
       if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > T && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > T) out.push(`${name(a)} lies on ${name(b)}`);
     }));
   }
+  // the parts of the table lie beside each other, and a question leaves in view what it asks about
+  const hits = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > T && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > T; };
+  const areas = all("#hdr, .board, .side, .tray, .rail");
+  areas.forEach((a, i) => areas.slice(i + 1).forEach((b) => { if (hits(a, b)) out.push(`${name(a)} lies on ${name(b)}`); }));
+  const docks = all(".dock:not(.wait)");
+  if (docks.length > 1 && hits(docks[0], docks[1])) out.push(`${name(docks[0])} lies on ${name(docks[1])}`);
+  const ask = docks.find((d) => !d.matches(".pill"));
+  if (ask && !all(".modal").length) {
+    const about = ask.querySelector(".rdot, .foes .otx") ? ".zone4" : all(".arow5.pickrow").length ? ".arow5.pickrow, .armor .go" : ask.matches(".slim") ? "g.reach" : null;
+    if (about && !all(about).length) out.push(`${name(ask)}: what it is about (${about}) is out of sight`);
+    for (const e of about ? all(about) : []) if (hits(e, ask) || !inside(e.getBoundingClientRect(), { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) out.push(`${name(ask)} covers ${name(e)}`);
+  }
+  for (const b of all("#vp.cmp:not(:has(#dockw.wait)) .board")) if (!ask?.matches(".slim") && b.scrollTop === 0 && b.firstElementChild.getBoundingClientRect().top > b.getBoundingClientRect().top + 3) out.push("an empty strip above the board");
   // words that are cut: on the cards of the tray, the chips, the tokens of monsters
   for (const e of all(".dev .tx, .dev, .gf6, .qcard, .op5, .dchips, .plan, .k3ti, .mini")) {
     if (["auto", "scroll"].includes(style(e).overflowY)) continue;

@@ -53,11 +53,12 @@ class Fight:
             "card": token[2] if token else card,
             "flee": False,
             "tasks": self.tasks_of(seat),
+            "by": self.source if token else None,  # the card that sent the hero against this monster (Full Moon)
             "lock": [],
             "outer": self.bt,
         }
         at = token[:2] if token else None
-        self.ev("battle", s=seat, enemy=enemy, title=title, card=self.bt["card"], token=at)
+        self.ev("battle", s=seat, enemy=enemy, title=title, card=self.bt["card"], token=at, by=self.bt["by"])
         self.push([("bt_cut", cut), ("bt_start",), ("bt_before",), ("bt_roll",), ("bt_mod",)], {"who": seat})
 
     def op_bt_cut(self, ctx: dict[str, Any], n: int) -> None:
@@ -333,6 +334,7 @@ class Fight:
             "stage": bt["stage"],
             "res": self.bt_res(),
             "card": bt["card"],  # the monster or the card being fought, open to all: the client has its clauses
+            "by": bt["by"],
             "calm": bt["no_before"],  # "before rolling" does not happen
             "token": bt["token"][:2] if bt["token"] else None,
         }

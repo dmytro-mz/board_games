@@ -153,7 +153,8 @@ async def act_once(page: Page, room: Room, rng: random.Random, seen: set[str], s
         await shot(page, "over", seen, shots)
         return "over"
     if await page.locator("#modal.wait, #dockw.landing").count():
-        return None  # the dice are still rolling: the question that follows is not on the screen yet
+        await dismiss(page)  # a card or a roll is shown first: the question that follows is not on the screen yet
+        return None
     do = page.locator(".v-zoom .zact [data-a^='act|']")
     if await do.count():
         await shot(page, "zoom-actions", seen, shots)
