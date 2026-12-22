@@ -5,6 +5,7 @@ import { S, card, hero, mySeat } from "./state.js";
 import { sfx } from "./sound.js";
 import { ICONS } from "./text.js";
 import { reducedMotion, stageScale } from "./app.js";
+import { avatar, esc } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 const later = (fn, ms) => setTimeout(fn, ms);
@@ -76,8 +77,12 @@ function nextReveal() {
   cur = entry;
   entry.timer = later(entry.close, reducedMotion() ? 1000 : queue.length ? 900 : 1400);
 }
-/** Dismiss the reveal on show (Escape); false when there is none. */
+/** Dismiss the reveal or battle result on show (Escape); false when there is none. */
 export function dismissReveal() {
+  if (fight) {
+    fight.close();
+    return true;
+  }
   if (!cur || cur.done) return false;
   cur.close();
   return true;
@@ -92,6 +97,8 @@ export function clearReveals() {
     cur.el.remove();
     cur = null;
   }
+  fights.length = 0;
+  fight?.drop();
 }
 /** A reveal a little later, unless the reveals were cleared in between. */
 function revealLater(ms, fn) {
@@ -162,13 +169,104 @@ const SHAKE = [
 ];
 const land = (el, frames, ms) => el?.animate(frames, { duration: ms, easing: "ease-out" });
 
+// ------------------------------------------------------------------ a battle that was over in one step
+// With nothing to decide, a battle starts and ends inside one update and the battle dialog never opens. Then a card over
+// the board tells what happened, written from the events: the enemy, the dice, the totals, what it brought. It blocks
+// nothing, goes away by itself (or on a click or Escape), and several of them wait for each other.
+const fights = [];
+let fight = null;
+const LAND = 900; // a die's tumble (game.css)
+const STAT = [["att", "sw", "sword", "#f08b95"], ["def", "sh", "shield", "#8cc3f2"], ["sp", "sp", "ritual", "#c9a8ff"]];
+
+/** The battles that ended in these events and whose last roll or totals no dialog has shown. */
+function unseenBattles(events, prev) {
+  const open = [];
+  const out = [];
+  const bt = prev.game.bt;
+  if (bt) open.push({ s: bt.who, enemy: bt.enemy, title: bt.title, dice: bt.dice, token: bt.token, fresh: false, got: [] });
+  for (const e of events) {
+    const b = open.at(-1);
+    if (e.e === "battle") open.push({ s: e.s, enemy: e.enemy, title: e.title, dice: [], token: e.token, fresh: true, got: [] });
+    else if (!b) continue;
+    else if (e.e === "broll" || e.e === "brerolled") Object.assign(b, { dice: e.dice, fresh: true });
+    else if (e.e === "bmod" || e.e === "ability") b.fresh = true;
+    else if (e.e === "bresult") b.res = e.res;
+    else if (e.e === "bend") {
+      b.won = e.won;
+      open.pop();
+      if (b.fresh && b.res) out.push(b);
+    } else if (e.s === b.s) b.got.push(e);
+  }
+  return out;
+}
+
+const GOT = { wound: (e) => (e.sev ? ICONS.ws() : ICONS.w()), fate: () => ICONS.ff(), delay: () => "delayed", gfdraw: () => A.sv("crown", 16, "#f0c860"), dev: () => A.sv("book", 16, "#cfd8e6") };
+function gotHtml(got) {
+  const sum = {};
+  for (const e of got) if (e.e === "vp" || e.e === "gold" || e.e === "lead") sum[e.e === "lead" ? e.c : e.e] = (sum[e.e === "lead" ? e.c : e.e] || 0) + e.n;
+  const amounts = Object.entries(sum).filter(([, n]) => n).map(([k, n]) => `<span>${n > 0 ? "+" : "−"}${Math.abs(n)} ${k === "vp" ? "VP" : ICONS[k]()}</span>`);
+  return [...amounts, ...got.filter((e) => GOT[e.e] && !e.flip).map((e) => `<span>${GOT[e.e](e)}</span>`)].join("");
+}
+
+function nextFight() {
+  const b = fights.shift();
+  const root = $("pnl");
+  if (!b || !root) return;
+  const mine = b.s === mySeat();
+  const who = hero(S.state.game.players[b.s].hero);
+  const heroId = S.state.game.players[b.s].hero;
+  const dice = b.dice.map((d, i) => `<span class="dcell${reducedMotion() ? "" : " rolling"}" style="animation-delay:${i * 45}ms">${A.die(d.f, d.s === "h" ? heroId : null, 56)}</span>`).join("");
+  const stats = STAT.filter(([need]) => b.enemy[need]).map(([need, have, icon, col]) => `<span class="bst ${b.res[have] >= b.enemy[need] ? "ok" : "bad"}">${A.glyph(icon, col, 20)}<b>${b.res[have]}</b><small>/ ${b.enemy[need]}</small></span>`).join("");
+  const end = b.token ? (b.won ? "Defeated!" : "It stands its ground") : "The battle is over";
+  const el = document.createElement("div");
+  el.className = `bres${mine ? " mine" : ""}`;
+  el.title = "Click to dismiss";
+  el.setAttribute("role", "status");
+  el.innerHTML = `<div class="brh">${avatar(heroId, 40, 25)}<b>${who.name}</b><span>${b.token ? "fights" : "in the battle of"}</span><b>${esc(b.title)}</b></div><div class="brd">${dice}</div>
+<div class="brr"${reducedMotion() ? "" : ` style="animation-delay:${LAND + b.dice.length * 45}ms"`}><div class="brs">${stats}</div><div class="bre ${b.won ? "ok" : ""}">${end}</div><div class="brg">${gotHtml(b.got)}</div></div>`;
+  const me = { drop() {
+    clearTimeout(me.timer);
+    el.remove();
+    if (fight === me) fight = null;
+  }, close() {
+    if (el.classList.contains("out")) return;
+    el.classList.add("out");
+    clearTimeout(me.timer);
+    me.timer = later(() => {
+      me.drop();
+      nextFight();
+    }, 220);
+  } }; // fmt: skip
+  el.addEventListener("click", me.close);
+  root.append(el);
+  me.timer = later(me.close, fights.length ? 2600 : mine ? 4600 : 3200);
+  fight = me;
+}
+function showFights(list) {
+  fights.push(...list);
+  while (fights.length > 3) fights.shift();
+  if (!fight) nextFight();
+}
+
+/** The totals (and a prompt that follows from them) appear when the dice have landed, not while they tumble. */
+function landing(ms) {
+  if (reducedMotion()) return;
+  const els = [document.querySelector(".v-battle"), $("dockw")].filter(Boolean);
+  els.forEach((x) => x.classList.add("landing"));
+  later(() => els.forEach((x) => x.classList.remove("landing")), ms);
+}
+
 // ------------------------------------------------------------------ the events
 const LEADN = { r: "red", b: "blue", p: "purple" };
 export function playEvents(events, prev, next) {
   const g = next.game;
   const me = mySeat();
-  let t = 0;
+  let lag = 0; // what follows from a roll waits for the dice to land
+  let rolled = 0;
+  const later = (fn, ms) => setTimeout(fn, ms + lag);
   const seen = {};
+  const unseen = unseenBattles(events, prev);
+  if (unseen.length) showFights(unseen);
   const step = (kind, ms = 130) => {
     const d = seen[kind] ?? 0;
     seen[kind] = d + ms;
@@ -198,29 +296,35 @@ export function playEvents(events, prev, next) {
         later(() => (sfx.token(), land(slotTok(next, e.s, e.r, ".tok.act"), DROP, 480)), step("act", 120));
         break;
       case "broll":
+        rolled = LAND + e.dice.length * 45;
+        landing(rolled + 60);
         later(() => {
           sfx.dice();
           if (!reducedMotion()) {
-            document.querySelectorAll("#dice .dcell").forEach((d, i) => {
+            document.querySelectorAll(".v-battle #dice .dcell").forEach((d, i) => {
               d.classList.add("rolling");
               d.style.animationDelay = `${i * 45}ms`;
-              later(() => d.classList.remove("rolling"), 900 + i * 45);
+              setTimeout(() => d.classList.remove("rolling"), LAND + i * 45);
             });
           }
         }, 60);
         break;
       case "brerolled":
+        rolled = LAND;
+        landing(LAND + 60);
         later(() => {
           sfx.dice();
           e.idx.forEach((i) => {
             const d = document.getElementById(`die-${i}`);
             d?.classList.add("rolling");
-            later(() => d?.classList.remove("rolling"), 800);
+            setTimeout(() => d?.classList.remove("rolling"), LAND);
           });
         }, 60);
         break;
       case "bresult": {
         const r = e.res;
+        lag += rolled;
+        rolled = 0;
         later(() => (r.sw ? sfx.sword() : sfx.shield()), 40);
         break;
       }
@@ -241,7 +345,7 @@ export function playEvents(events, prev, next) {
         later(() => {
           sfx.war();
           document.querySelector(".wt4")?.classList.add("pulse");
-          later(() => document.querySelector(".wt4")?.classList.remove("pulse"), 1200);
+          setTimeout(() => document.querySelector(".wt4")?.classList.remove("pulse"), 1200);
         }, 200);
         break;
       case "mon_in":
@@ -251,13 +355,13 @@ export function playEvents(events, prev, next) {
         later(() => sfx.flip(), 80);
         break;
       case "ffcard":
-        revealLater(step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} draws a foul fate card`)));
+        revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} draws a foul fate card`)));
         break;
       case "invcard":
-        revealLater(step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} resolves an investigation card`)));
+        revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} resolves an investigation card`)));
         break;
       case "gfdraw":
-        revealLater(step("rev", 400) + 150, () => {
+        revealLater(lag + step("rev", 400) + 150, () => {
           sfx.draw();
           if (e.s === me && e.card) reveal(e.card, "You draw a good fortune card");
           else float(playerEl(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up");
@@ -270,7 +374,7 @@ export function playEvents(events, prev, next) {
         later(() => e.n > 0 && sfx.charge(), step("ch", 150));
         break;
       case "peek":
-        if (e.s === me && e.cards) revealLater(100, () => e.cards.forEach((c) => reveal(c, "You look at the top of the deck")));
+        if (e.s === me && e.cards) revealLater(lag + 100, () => e.cards.forEach((c) => reveal(c, "You look at the top of the deck")));
         break;
       case "side":
       case "support":

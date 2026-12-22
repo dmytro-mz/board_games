@@ -28,6 +28,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .dock .opts{display:flex;flex-direction:column;gap:8px}.dock .opts.row{flex-direction:row;flex-wrap:wrap}
 .dock .opt{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;border:1px solid #3a4a64;background:#141d2b;cursor:default;font:500 14px Inter;color:#e4e9f1}
 .dock .opt.go{cursor:pointer;border-color:#8a6c34;background:linear-gradient(#2e2614,#221c0e)}.dock .opt.go:hover{border-color:#f0d58a;box-shadow:0 0 18px #d6b25e44}.dock .opt.dis{opacity:.4}
+.dock .opts.two{display:grid;grid-template-columns:1fr 1fr}.dock .otx{display:block;margin-top:3px;font:500 12.5px/1.35 Inter;color:#b9c6d8}
 .dock .opt .ol{flex:1;font:500 14px/1.35 Inter;color:#f3e3b4}.dock .rdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .dock .cols{display:flex;gap:14px;justify-content:center}.dock .colb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 22px;border-radius:14px;border:1px solid #8a6c34;background:linear-gradient(#2e2614,#221c0e);cursor:pointer;font:600 13px Inter;color:#f3e3b4}.dock .colb:hover{box-shadow:0 0 20px #d6b25e55;border-color:#f0d58a}
 .dock .stepper{display:flex;align-items:center;justify-content:center;gap:24px}.dock .stepper b{font:700 34px Cinzel;color:#f6dc92;width:60px;text-align:center}
@@ -45,8 +46,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 @keyframes glowo{50%{opacity:1}}
 .op5.go{cursor:pointer}.op5.go:hover{filter:brightness(1.15)}.dev.go,.gf6.go{cursor:pointer;outline:2px solid #f0d58a;outline-offset:-2px;box-shadow:0 0 16px #f0d58a88}.dev,.gf6,.qcard{cursor:pointer}
 .dev .tx{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}.gf6{position:relative}.gf6 .gch{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:#3a2410;color:#ffe9a8;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;font:700 11px Inter}
-.devs{display:flex;padding-left:2px;min-width:0;flex:1 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.devs .dev{flex:none}
-.zone4{position:relative}.zone4.go{cursor:pointer;filter:drop-shadow(0 0 10px #f0d58a)}.zone4.go:hover{filter:drop-shadow(0 0 16px #fff1b0)}
+/* a full hand: only the development cards give way. They slide under each other (the title stays), then they scroll */
+.tray .sheet,.tray .qcard{flex:none}.devs{display:flex;padding-left:2px;min-width:0;flex:1 1 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.dvs{flex:0 1 87px;min-width:43px}.dvs:last-child{flex:none}.dvs .dev{flex:none;margin-left:0}.dvs:hover .dev{z-index:3}
+.zone4{position:relative}.zone4.look{cursor:pointer}.zone4.look:hover{filter:brightness(1.15)}.zone4.go{cursor:pointer;filter:drop-shadow(0 0 10px #f0d58a)}.zone4.go:hover{filter:drop-shadow(0 0 16px #fff1b0)}
 .supq{cursor:default}.supq.go{cursor:pointer;border-color:#f0d58a;background:#3a2c10;box-shadow:0 0 12px #f0d58a77}.supq.done{padding:2px 6px}
 .hchip{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#1d1910;border:1px solid #6a5b34;cursor:pointer;margin-left:2px}.hchip.go{background:linear-gradient(#f2cf74,#b8892f);border-color:#f3d48a}
 .hero.act{box-shadow:0 0 0 1.5px #7fe0a666}.hero.hit{animation:hit .55s}@keyframes hit{20%,60%{transform:translateX(-5px);box-shadow:0 0 22px #c8404f}40%,80%{transform:translateX(5px)}}
@@ -73,17 +76,29 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 /* battle */
 .dcell{display:inline-block}.dcell.rolling{animation:tumble .9s cubic-bezier(.3,.6,.4,1) both}.dcell.pickable{cursor:pointer;filter:brightness(.8)}.dcell.pick{filter:none;outline:3px solid #f0d58a;border-radius:12px;transform:translateY(-6px)}
 @keyframes tumble{0%{transform:translateY(-120px) rotate(-420deg) scale(.6);opacity:0}45%{opacity:1}70%{transform:translateY(8px) rotate(30deg) scale(1.05)}100%{transform:none}}
+/* totals, card choices and the prompt that follows wait for the dice to land (fx.js landing) */
+.v-battle .cmp,.v-battle #opts>*{transition:opacity .3s}.v-battle.landing .cmp,.v-battle.landing #opts>*{opacity:0;transition:none}#dockw.landing .dock:not(.wait){visibility:hidden}
+/* the result of a battle no dialog showed (fx.js nextFight) */
+#pnl>.bres{position:absolute;left:483px;top:74px;transform:translateX(-50%);z-index:75;min-width:430px;max-width:640px;padding:14px 22px 15px;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;cursor:pointer;pointer-events:auto;text-align:center;animation:bresin .25s ease-out}
+#pnl>.bres.mine{border-color:#f0d58a;box-shadow:0 20px 50px #000d,0 0 34px #d6b25e33}#pnl>.bres.out{animation:bresout .22s ease-in forwards}@keyframes bresin{from{opacity:0;transform:translate(-50%,-14px)}}@keyframes bresout{to{opacity:0;transform:translate(-50%,-10px)}}
+.brh{display:flex;align-items:center;justify-content:center;gap:9px;font:500 14px Inter;color:#9fb0c8}.brh b{font:700 17px Cinzel;color:#f3e3b4}.brd{display:flex;justify-content:center;gap:9px;margin:11px 0 10px}.brd .dcell svg{display:block}
+.brr{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;animation:bresfade .3s ease-out both}@keyframes bresfade{from{opacity:0}}
+.brs{display:flex;gap:14px}.bst{display:flex;align-items:center;gap:5px}.bst b{font:700 22px Cinzel}.bst small{font:600 13px Inter;color:#8e9bb0}.bst.ok b{color:#7fe0a6}.bst.bad b{color:#ff9aa6}
+.bre{font:700 15px Cinzel;color:#e8c56a}.bre.ok{color:#7fe0a6}.brg{display:flex;align-items:center;gap:9px;font:600 14px Inter;color:#e4e9f1}.brg span{display:inline-flex;align-items:center;gap:3px}.brg:empty{display:none}
 .v-battle .opt .mini2{flex:none}.v-battle .opt .btn.sm{white-space:nowrap}
 .v-pick{left:80px;top:50px;width:1280px;padding-bottom:10px}.v-pick .pickrow{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;max-height:690px;overflow:auto}.pickc{cursor:pointer;transition:transform .15s}.pickc:hover{transform:translateY(-8px) scale(1.02)}.zoomc{zoom:1}.v-pick .pickc .zoomc{zoom:1.2}
 .v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);background:none;border:0;box-shadow:none;cursor:zoom-out}.zoomc.big{zoom:1.5;filter:drop-shadow(0 30px 50px #000d)}
 .v-hero .cardrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .v-trade .trow{display:flex;align-items:center;gap:10px;padding:5px 0}.v-trade .trow b{width:26px;text-align:center;font:700 18px Cinzel}.v-trade small.cap{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}.v-trade .trow small{color:#8a95a8;margin-left:4px}
 .v-over .seatr{display:flex;align-items:center;gap:13px;padding:11px 0;border-bottom:1px solid #2a2216}
+/* the monsters of a region */
+.monc{zoom:1.1}.mdown{width:230px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;border:1.5px dashed #6a5b34;background:#0f141c;color:#9fb0c8;text-align:center;padding:16px;box-sizing:border-box}.mdown b{font:700 17px Cinzel;color:#e8c56a}
+.hchip.gfch{display:inline-flex;width:auto;padding:0 5px;gap:3px}.hchip.gfch i{font:700 11px Inter;font-style:normal;color:#f0d58a}
 /* the log */
 .drawer{pointer-events:auto}.drawer .din{display:flex;gap:8px;padding:0 18px 16px;margin:0}.drawer .din input{flex:1;padding:11px 12px;border-radius:9px;background:#0b1018;border:1px solid #2a3547;color:#fff;font:400 13px Inter}.drawer .emo span{cursor:pointer}.drawer .emo span:hover{background:#2a2216}
 .watching .tray .ops5 .go{pointer-events:none}
 .react{animation:pop .3s}@keyframes pop{from{transform:scale(.3)}}
-@media (prefers-reduced-motion: reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .ti,.k3tx .ic,.k3body .ic,.k3big .ic,.opt .ic,.floater .ic,.menu .ic,.pop .ic,.msg .ic,.m3tx .ic{display:inline-block;vertical-align:-3px}.k3tx .ti,.k3body .ti{vertical-align:-4px}
 .autob{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid #6a5b34;background:#1d1910;font:600 10.5px Inter;color:#e8c56a;cursor:pointer}.autob.on{background:#3a2c10}
 .chip#timer{margin-left:10px}.chip#timer.low{border-color:#c8404f;color:#ffb0b8}
@@ -131,6 +146,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .k3q .k3hd{min-height:0;padding-right:8px;margin-bottom:8px}.k3q .k3fl{font-size:13.6px;line-height:1.18;margin-top:5px}.k3q .k3vp{top:118px}
 .k3q.k3tight{font-size:13.8px}.k3q .k3m{padding-left:38px;padding-right:34px}.k3q .k3loc{margin-bottom:3px}.k3q .k3li{padding-left:14px;text-indent:-14px;margin-bottom:2px}
 .k3body.k3s1{font-size:19.5px}.k3body.k3s2{font-size:17px}.k3big.k3s1{font-size:21px}.k3big.k3s2{font-size:18px}
+/* the proofs a quest needs sit in the heading row, clear of the location below */
+.k3q .k3pr{top:-23px;right:-26px;height:21px;align-items:center}.k3q .k3pr svg{width:22px;height:22px}
 /* the hero sheet dialog shows the printed three columns: action token, foul fate, wound */
 .sheet.s3 .sh5,.sheet.s3 .arow5{grid-template-columns:26px 26px 26px 1fr}
 .sheet.s3 .sp.tk{background:radial-gradient(circle at 50% 40%,#3a3226,#120e0a)}.sheet.s3 .sp.ac.rest{background:none;box-shadow:none;border:2px dashed #7c6a4399}
@@ -173,7 +190,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 #vp.cmp .hero .av{width:52px;height:52px;display:grid;place-items:center}
 #vp.cmp #tbl[data-tab=me] .tray{display:flex;height:auto;flex-wrap:wrap;gap:12px;overflow:auto;align-content:flex-start;align-items:flex-start;border:0;padding:10px}
 #vp.cmp .tray .sheet{width:340px;flex:none}#vp.cmp .tray .arow5{height:34px}#vp.cmp .tray .sh5{height:16px}#vp.cmp .tray .rows{gap:2px}
-#vp.cmp .tray .qcard{width:150px;flex:none}#vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}#vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}
+#vp.cmp .tray .qcard{width:150px;flex:none}#vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}#vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}#vp.cmp .dvs{flex:none}
 #vp.cmp .tray .dev .tx{font-size:13px}#vp.cmp .tray .ledger5{flex:1 1 300px;min-width:0}#vp.cmp .tray .xb{min-height:32px;min-width:40px;box-sizing:border-box;justify-content:center}
 #vp.cmp .tray .op5{min-height:44px;box-sizing:border-box}#vp.cmp .tray .gf6{min-height:40px}#vp.cmp .tray .ex.eye{min-width:34px;min-height:34px;justify-content:center}
 #vp.cmp .drawer{position:fixed;left:64px;top:44px;right:0;bottom:0;width:auto;height:auto;border-left:0}
@@ -189,4 +206,5 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 #vp.cmp .v-pick .pickc .zoomc{zoom:1}#vp.cmp .v-pick .pickrow{max-height:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:14px}
 #vp.cmp .v-battle .body{grid-template-columns:272px minmax(0,1fr) 230px;gap:16px;padding:16px}#vp.cmp .v-battle #dice{flex-wrap:wrap}
 #vp.cmp .v-hero .g.hs{height:auto}#vp.cmp .v-hero .hl,#vp.cmp .v-hero .hr{overflow:visible}#vp.cmp .v-hero .hr{flex-wrap:wrap}
+#vp.cmp #pnl>.bres{position:fixed;left:calc(50% + 32px);top:50px;min-width:0;width:max-content;max-width:calc(100% - 90px);padding:8px 16px 10px;box-sizing:border-box}#vp.cmp .brd{margin:6px 0}#vp.cmp .brd svg{width:44px;height:44px}#vp.cmp .brh>svg{width:30px;height:30px}
 #vp.cmp .reveal{left:calc(50% + 32px);top:50px}#vp.cmp .reveal .rface{zoom:.5}

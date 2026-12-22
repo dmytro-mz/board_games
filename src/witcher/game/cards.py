@@ -66,7 +66,8 @@ MONSTER: dict[str, Card] = {}
 DEV: dict[str, Card] = {}
 COMPANION: dict[str, Card] = {}
 TIER_OF = {"S": "bronze", "M": "silver", "B": "gold"}
-DECK_COL = {"c": "r", "m": "b", "d": "p"}
+DECK_COL = {"c": "r", "m": "b", "d": "p"}  # quest deck -> its colour
+COL_DECK = {col: deck for deck, col in DECK_COL.items()}
 
 # ------------------------------------------------------------------------------------------------ quests
 # req: proofs {r,b,p} or gold {g}. sides: (vp, kind, arg): go place | lead {col: n} | gold n | defeat.
@@ -656,7 +657,12 @@ _i("TCD_35", "Shadows of the Past", [battle(0, 4, shbad=[wound_row("travel")])],
 _i("TCD_36", "Sore Joints", [hold("sore_joints")], sb=True)
 _i("TCD_37", "Dijkstra's Thugs", [battle(4, 0, swbad=[hurt(1), custom("clear_charges")])], sb=True)
 _i("TCD_38", "A Ploughing Drunk", [choose([spend(p=1)], [delay()])], sb=True)
-_i("TCD_39", "Dangerous Travel", [hold("dangerous_travel")], sb=True)
+_i(
+    "TCD_39",
+    "Dangerous Travel",
+    [hold("dangerous_travel", battle(3, swbad=[custom("no_move"), wound_row("travel", True)]))],
+    sb=True,
+)
 _i("TCD_40", "Fierce Creatures", [times("enemy_region", lead("r")), place("any", "any")])
 # -- blue (magic)
 _i("TMD_1", "Secrets of the Lodge", [roll(ok=[times("lodge", lead("b"))])], trait=LODGE)
@@ -751,7 +757,7 @@ _i("TDD_24", "Foul Play", [lead("p", "p", "p"), fate(), place("silver")])
 _i("TDD_25", "No Regrets", [lead("p", "p", "p"), spend(g=2), war()])
 _i("TDD_26", "Night on the Town", [lead("p"), battle(2, 2, 1, swok=[lead("r")], spok=[lead("b")], shbad=[hurt(1)])])
 _i("TDD_27", "Cover Your Tracks", [lead("p"), roll(ok=[choose([unfate(1)], [unfate(1, "region")]), rfate("any")])])
-_i("TDD_28", "Unsettling News", [lead("p"), rfate("adj")])
+_i("TDD_28", "Unsettling News", [lead("p"), rfate("adj", able=True)])
 _i(
     "TDD_29",
     "Nilfgaard's Spies Tighten the Net",
@@ -969,7 +975,7 @@ _d("XPTC_11", "Magic Tome", "Magical Object", [ab("passive", mod="tome")], charg
 _d("XPTC_12", "Crystal Ball", "Magical Object", [ab("quests", [custom("quest_extra", 1)])], chargeable=False)
 _d("XPTC_13", "Dowsing Rod", "Magical Object", [ab("investigate", [roll(ok=[gold(2)])], cost={"ch": 1})], ch0=3)
 _d("XPTC_14", "Amulet of Power", "Magical Object", [ab(B, cost={"ch": 1}, give={"sp": 1}, once=B)], ch0=3)
-_d("XPTC_15", "Lodge Ring", "Magical Object", [ab("turn", [custom("lodge_ring")], cost={"ch": 1})], ch0=3)
+_d("XPTC_15", "Lodge Ring", "Magical Object", [ab("spell", [custom("lodge_ring")], cost={"ch": 1})], ch0=3)
 
 _d("XPDC_1", "Vincent Meis", "Friend", [ab(B, cost={"ch": 1}, give={"sh": 1})], friend=True)
 _d(
@@ -1019,8 +1025,8 @@ _d("XPYC_15", "Dwarven Chronicles", "Item", [ab("complete", [custom("chronicles"
 
 COMPANION["XPYTC_1"] = {"id": "XPYTC_1", "title": "Yannic Brass", "ops": [custom("yannic")]}
 COMPANION["XPYTC_2"] = {"id": "XPYTC_2", "title": "Xavier Moran", "ops": [gold(1)]}
-COMPANION["XPYTC_3"] = {"id": "XPYTC_3", "title": "Regan Dahlerg", "ops": [charge(1, 2)]}
-COMPANION["XPYTC_4"] = {"id": "XPYTC_4", "title": "Paulie Dahlberg", "ops": [custom("paulie")]}
+COMPANION["XPYTC_3"] = {"id": "XPYTC_3", "title": "Regan Dahlberg", "ops": [custom("drive_off")]}
+COMPANION["XPYTC_4"] = {"id": "XPYTC_4", "title": "Paulie Dahlberg", "ops": [charge(1, 2)]}
 
 HERO_DEV = {h: [c for c in DEV if DEV[c]["hero"] == h] for h in ("geralt", "triss", "dandelion", "yarpen")}
 DECK_IDS = {

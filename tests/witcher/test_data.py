@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from witcher.game import cards as C
 from witcher.game import data as D
@@ -83,8 +84,35 @@ def test_every_ability_modifier_is_known():
                 "complete",
                 "command",
                 "gf_discard",
+                "spell",
                 "passive",
             }
+
+
+def test_card_numbers_match_the_reference():
+    """data/cards_numbers.json holds only the numbers and places of the printed cards, read from the reference."""
+    ref = json.loads((Path(__file__).parent / "data" / "cards_numbers.json").read_text())
+    stats = lambda m: {k: m[k] for k in ("att", "def", "sp")}  # noqa: E731
+    assert {c: stats(m) for c, m in C.MONSTER.items()} == ref["monsters"]
+    ours = {}
+    for c, q in C.QUEST.items():  # The Mad Priest is fought among the consequences
+        fight = next((op for op in [q["fight"], *q["cons"]] if op and op[0] == "battle"), None)
+        ours[c] = {"fight": stats(fight[1]) if fight else None, "loc": q["loc"], "vp": q["vp"]}
+    assert ours == ref["quests"]
+    assert sorted(c for c, i in C.INV.items() if i["setback"]) == sorted(ref["setbacks"])
+
+
+def test_card_words_are_complete_and_grammatical():
+    cat = catalogue()["cards"]
+    words = {cid: " ".join([c.get("text", ""), c.get("cons") or "", *c.get("lines", [])]) for cid, c in cat.items()}
+    for cid, text in words.items():
+        assert " a i" not in text and "2 your" not in text and "{l}" not in text, (cid, text)
+    road = words["TCD_39"]  # the enemy and the price of losing are on the card
+    assert "3{sw}" in road and "Do not move" in road and "{ws} on your travel action" in road
+    assert "3 VP" in words["BFC_36"] and "2 VP" in words["BFC_36"]
+    assert "Triss" in words["TMD_32"] and "Triss" not in words["BFC_11"]
+    assert "any deck" in words["XPTC_9"] and "if able" in words["TDD_28"]
+    assert "their hero dice" in words["BFC_34"]
 
 
 def test_held_cards_are_all_defined():

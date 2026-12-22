@@ -5,7 +5,7 @@ import { cardFace, monsterFace } from "./cards.js";
 import { fmt } from "./text.js";
 import { S, act, card, game, hero, isHost, mySeat, send } from "./state.js";
 import { isMuted, getVolume, sfx } from "./sound.js";
-import { aj, avatar, ds, esc, patch, sh, sheetBlock } from "./table.js";
+import { REGN, SPECIAL, aj, avatar, ds, esc, patch, sh, sheetBlock } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 const legalOf = (t) => (game()?.legal || []).filter((a) => a.t === t);
@@ -25,11 +25,15 @@ ${isHost() && st?.status !== "lobby" ? `<div data-a="end_game">⏹ End game, bac
 const WHY = {
   lead: "Choose the colour of the lead", spend: "Which lead do you spend?", give: "Which lead do you give?", take: "Which lead do you take?",
   wound: "Where does the wound go?", fate: "Where does the foul fate go?", monster: "Where does the monster go?", remove: "Remove it from which region?",
-  flee: "Where does it flee to?", paulie: "Choose a region", quest: "Keep one quest", keep: "Keep which card?", discard: "Discard which card?",
-  resolve: "Which card do you resolve?", charge: "Put a marker on which card?", drain: "Spend markers from which card?", companion: "Call on which companion?",
+  flee: "Where does it flee to?", drive: "Where does it go?", pull: "Take a foul fate token from which region?", swap: "Which region gets a silver monster?", which: "Which one?", quest: "Keep one quest", keep: "Keep which card?", discard: "Discard which card?",
+  resolve: "Which card do you resolve?", charge: "Put a marker on which card?", drain: "Take a marker from which card?", companion: "Call on which companion?",
   top: "Keep which card on top?", deck: "Which investigation deck?", qdeck: "Which quest deck do you draw from?", ability: "Use a card?",
-  obstacle: "Which obstacle do you face?", rest: "How do you rest?", heart: "The healing waters", sing: "What does your song bring?", gold: "How much gold do you spend?",
-  vi: "How many cards do you discard?", who: "Choose a hero", heal: "What do you heal?", broker: "The broker's deal", peek: "Which deck do you look at?",
+  obstacle: "Which obstacle do you face?", rest: "Rest: which wound do you remove?", nenneke: "Which wound do you remove?", heart: "The healing waters", unfate: "Which foul fate token goes away?", flip: "Which wound becomes severe?", sing: "What does your song bring?", gold: "How much gold do you spend?",
+  vi: "How many cards do you discard?", who: "Choose a hero", heal: "Which wound do you heal?", broker: "The broker's deal", peek: "Which deck do you look at?", anydeck: "Which deck do you look at?",
+}; // fmt: skip
+const ROWHINT = {
+  rest: "One severe wound, or two minor ones.", nenneke: "One severe wound, or two minor ones.",
+  heart: "A minor wound is removed, a severe one becomes minor.",
 }; // fmt: skip
 
 // "Draw from the {r} deck": the investigation decks by name, with what is left in them
@@ -49,13 +53,16 @@ function dockBody(g, pd) {
   const title = WHY[pd.why] || "Your choice";
   const src = pd.src && card(pd.src) ? `<div class="srcc">${esc(card(pd.src).title)}</div>` : "";
   if (k === "choose") {
-    const label = pd.why === "deck" ? (o) => deckLabel(g, o.label) : (o) => `<span class="ol">${fmt(o.label)}</span>`;
-    return `${src}<h3>${title}</h3><div class="opts">${pd.opts.map((o, i) => `<div class="opt${o.ok ? " go" : " dis"}" ${o.ok ? `data-a="act|${aj({ t: "pick", i })}"` : ""}><span class="okey">${i + 1}</span>${label(o)}</div>`).join("")}</div>`;
+    const what = (o) => (o.text ? `<small class="otx">${fmt(o.text)}</small>` : "");
+    const label = pd.why === "deck" ? (o) => deckLabel(g, o.label) : (o) => `<span class="ol">${fmt(o.label)}${what(o)}</span>`;
+    return `${src}<h3>${title}</h3><div class="opts${pd.opts.length > 5 ? " two" : ""}">${pd.opts.map((o, i) => `<div class="opt${o.ok ? " go" : " dis"}" ${o.ok ? `data-a="act|${aj({ t: "pick", i })}"` : ""}><span class="okey">${i + 1}</span>${label(o)}</div>`).join("")}</div>`;
   }
   if (k === "colour") return `${src}<h3>${title}</h3><div class="cols">${pd.cols.map((c, i) => `<div class="colb" data-a="act|${aj({ t: "col", c })}"><span class="okey">${i + 1}</span>${ds(c, 46)}<span>${{ r: "Red", b: "Blue", p: "Purple" }[c]}</span></div>`).join("")}</div>`;
   if (k === "row") {
-    const names = { travel: "Travel", investigate: "Investigate", develop: "Develop", special: "Hero action", rest: "Rest", armor0: "Armor", armor1: "Armor" };
-    return `${src}<h3>${title}</h3><div class="sub2">Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}"><span class="okey">${i + 1}</span><span class="ol">${names[r]}</span></div>`).join("")}</div>`;
+    const names = { travel: "Travel", investigate: "Investigate", develop: "Develop", special: SPECIAL[hero(g.players[mySeat()].hero).special][0], rest: "Rest", armor0: "Armor", armor1: "Armor" };
+    const me = g.players[mySeat()];
+    const there = (r) => (pd.why === "unfate" ? A.fateTok(18) : ((v) => (v ? A.woundTok(v === 2, 18) : ""))(r.startsWith("armor") ? me.armor[+r[5]] : me.rows[r].wd));
+    return `${src}<h3>${title}</h3><div class="sub2">${ROWHINT[pd.why] ? ROWHINT[pd.why] + " " : ""}Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}"><span class="okey">${i + 1}</span><span class="ol">${names[r]}</span>${there(r)}</div>`).join("")}</div>`;
   }
   if (k === "region") return `${src}<h3>${title}</h3><div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}"><span class="okey">${i + 1}</span><span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
   if (k === "move") return `${src}<h3>Where do you go?</h3><div class="sub2">Click a glowing place on the map.</div>`;
@@ -144,7 +151,8 @@ function sheetModal(g) {
   const quest = p.quest ? `<div class="hq" data-a="zoom|${p.quest.id}">${cardFace(p.quest.id, { mine: p.quest })}</div>` : `<div class="hq none">No quest card</div>`;
   const devs = p.dev.map((d) => small(d.id, d.ch)).join("");
   const held = p.held.map((x) => small(x.id)).join("");
-  const gf = me ? p.gf.map((x) => small(x.id)).join("") : p.gfn ? `<div class="hgfn">${p.gfn} good fortune card${p.gfn > 1 ? "s" : ""} in hand</div>` : "";
+  const hidden = p.gfn - p.gfup.length;
+  const gf = me ? p.gf.map((x) => small(x.id)).join("") : p.gfup.map((x) => small(x.id)).join("") + (hidden ? `<div class="hgfn">${hidden} good fortune card${hidden > 1 ? "s" : ""} in hand</div>` : "");
   const done = p.done.map((id) => `<div class="hdone" data-a="zoom|${id}" title="${esc(card(id).title)}">${A.sv("check", 30, "#2e7d4f")}</div>`).join("");
   return `<div class="dim" data-a="sheetx"></div><div class="modal v-hero" style="left:20px;top:28px;width:1400px;height:844px"><div class="mh">${avatar(p.hero, 46, 25, true)}<h2>${hd.title}</h2><span class="sub">${p.vp} VP · ${p.loc}</span><span style="flex:1"></span><div class="btn" data-a="sheetx">✕</div></div>
 <div class="g hs"><div class="hl"><div class="hsheet">${sheetBlock(g, p, false, "", true)}</div>
@@ -164,7 +172,7 @@ function battleModal(st, g) {
   const tokenId = bt.token ? g.zones[bt.token[0]].mon[bt.token[1]]?.id : null;
   const mon = tokenId ? monsterFace(tokenId) : questEnemy(bt);
   const dice = bt.dice.length
-    ? bt.dice.map((d, i) => `<div class="dcell${S.ui.picks.includes(i) ? " pick" : ""}${pd?.kind === "dice" && pd.subsets.some((s) => s.includes(i)) ? " pickable" : ""}" id="die-${i}" data-a="${pd?.kind === "dice" && actor ? "die|" + i : ""}">${A.die(d.f, d.s === "h" ? hd.hero : null, 92)}</div>`).join("").replace(/(<div class="dcell[^>]*id="die-3")/, '<div style="width:1px;height:78px;background:#3a4a64;margin:0 8px"></div>$1')
+    ? bt.dice.map((d, i) => `<div class="dcell${S.ui.picks.includes(i) ? " pick" : ""}${actor && pd.kind === "dice" && pd.subsets.some((s) => s.includes(i)) ? " pickable" : ""}" id="die-${i}" data-a="${pd?.kind === "dice" && actor ? "die|" + i : ""}">${A.die(d.f, d.s === "h" ? hd.hero : null, 92)}</div>`).join("").replace(/(<div class="dcell[^>]*id="die-3")/, '<div style="width:1px;height:78px;background:#3a4a64;margin:0 8px"></div>$1')
     : `<div style="color:#9fb0c8;padding:26px">Before the dice are rolled…</div>`;
   const res = bt.res || { sw: 0, sh: 0, sp: 0 };
   const bar = (have, need, col) => `<div class="cmp"><div class="n">${have}<small> / ${need}</small></div><div style="flex:1"><div style="margin-bottom:7px">${col[0]}</div><div class="bar"><i style="width:${Math.min(100, (have / Math.max(1, need)) * 100)}%;background:${col[1]}"></i></div></div></div>`;
@@ -188,7 +196,7 @@ function battleModal(st, g) {
   const resolveBtn = actor && pd.kind !== "dice" ? `<div class="btn pri" style="justify-content:center;padding:14px;font-size:14px" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Fight!" : "Resolve"}</div>` : `<div class="btn off" style="justify-content:center;padding:14px">${actor ? "…" : `${heroName(bt.who)} is fighting`}</div>`;
   return `<div class="dim"></div><div class="modal v-battle${bt.dice.length ? " rolled" : ""}" style="left:92px;top:78px;width:1256px"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span></div>
 <div class="body"><div id="mon" style="display:flex;justify-content:center">${mon}</div>
-<div style="display:flex;flex-direction:column;gap:16px"><div class="tray2"><div class="row" style="gap:16px" id="dice">${dice}</div></div><div class="tray2" style="flex:1" id="opts">${opts || `<div style="color:#8a95a8;padding:8px 2px">${bt.dice.length ? "Nothing more to play." : ""}</div>`}</div></div>
+<div style="display:flex;flex-direction:column;gap:16px"><div class="tray2"><div class="row" style="gap:16px" id="dice">${dice}</div></div><div class="tray2" style="flex:1" id="opts">${opts || `<div style="color:#8a95a8;padding:8px 2px">${bt.dice.length && (actor || !mine) ? "Nothing more to play." : ""}</div>`}</div></div>
 <div class="tray2" style="display:flex;flex-direction:column">${stats.join("")}<div style="flex:1;min-height:18px"></div>${resolveBtn}</div></div></div>`;
 }
 
@@ -233,6 +241,15 @@ function viewModal(g) {
   if (!v) return "";
   const ids = (v === "ffd" ? g.ffd : g.gfd).slice().reverse();
   return `<div class="dim" data-a="viewx"></div><div class="modal v-pick"><div class="mh"><h2>${v === "ffd" ? "Foul fate discard pile" : "Good fortune discard pile"}</h2><span style="flex:1"></span><div class="btn" data-a="viewx">✕</div></div><div class="pickrow">${ids.map((id) => `<div class="zoomc" style="cursor:default">${cardFace(id)}</div>`).join("") || '<div style="padding:30px;color:#8a95a8">Empty</div>'}</div></div>`;
+}
+
+/** The monsters of a region, face up ones readable (clicked on the board). */
+function monsModal(g) {
+  const reg = S.ui.mons;
+  const mons = reg ? g.zones[reg].mon : [];
+  if (!mons.length) return "";
+  const down = (m) => `<div class="mdown">${A.sv("monster", 54, "#c9a96a")}<b>A ${m.t} monster</b><span>Face down: flipped when a hero fights it.</span></div>`;
+  return `<div class="dim" data-a="monsx"></div><div class="modal v-pick"><div class="mh"><h2>${REGN[reg]} region</h2><span class="sub">${mons.length} monster${mons.length > 1 ? "s" : ""}</span><span style="flex:1"></span><div class="btn" data-a="monsx">✕</div></div><div class="pickrow">${mons.map((m) => (m.up ? `<div class="monc">${monsterFace(m.id)}</div>` : down(m))).join("")}</div></div>`;
 }
 
 function overModal(st, g) {
@@ -304,6 +321,7 @@ export function renderPanels(root, st) {
   let modal = "";
   if (S.ui.zoom) modal = zoomModal();
   else if (S.ui.view) modal = viewModal(g);
+  else if (S.ui.mons && g.zones[S.ui.mons].mon.length) modal = monsModal(g);
   else if (S.ui.sheet != null) modal = sheetModal(g);
   else if (S.ui.trade) modal = tradeModal(g);
   else if (pd?.kind === "cards" && pd.who === mySeat()) modal = cardsModal(g, pd);
@@ -321,7 +339,7 @@ export function renderPanels(root, st) {
 }
 
 export function closeAllPanels() {
-  Object.assign(S.ui, { zoom: null, sheet: null, view: null, trade: null, picks: [], count: null, overHidden: false });
+  Object.assign(S.ui, { zoom: null, sheet: null, view: null, mons: null, trade: null, picks: [], count: null, overHidden: false });
 }
 
 // ------------------------------------------------------------------ clicks of the panels
@@ -354,6 +372,14 @@ export function panelClick(name, arg) {
       return true;
     case "view":
       S.ui.view = arg;
+      r();
+      return true;
+    case "mons":
+      S.ui.mons = arg;
+      r();
+      return true;
+    case "monsx":
+      S.ui.mons = null;
       r();
       return true;
     case "viewx":

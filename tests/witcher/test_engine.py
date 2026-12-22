@@ -227,7 +227,7 @@ def test_main_quest_with_an_enemy_fights_first():
     g.P[0]["loc"] = "Oxenfurt"
     g.P[0]["proof"]["b"] = g.P[0]["proof"]["r"] = 1
     do(g, t="main")
-    assert g.bt and g.bt["title"] == "Enemy"
+    assert g.bt and g.bt["title"] == "A Night at the Library"  # a card battle is named after its card
     finish_prompts(g)
     assert "QCC_4" in g.P[0]["done"]
 
@@ -277,7 +277,7 @@ def test_rest_removes_a_severe_or_two_minor_wounds():
     g.P[0]["rows"]["develop"]["wd"] = 1
     g.P[0]["rows"]["investigate"]["wd"] = 1
     do(g, t="act", r="rest")
-    answer(g, "choose", t="pick", i=1)  # up to two minor wounds
+    answer(g, "row", t="row", r="develop")  # a minor wound: the second minor one goes with it
     assert (
         g.P[0]["rows"]["develop"]["wd"] == g.P[0]["rows"]["investigate"]["wd"] == 0
         and g.P[0]["rows"]["travel"]["wd"] == 2

@@ -32,7 +32,7 @@ def eval_cmd(
     epic: Annotated[bool, typer.Option(help="Epic Adventuring: five quests")] = False,
     workers: int = 8,
 ) -> None:
-    """Head-to-head matches, played from every seat order: win rate per bot and quests per game."""
+    """Head-to-head matches, played from every seat order: win rate and quests per game (of one seat of that bot)."""
     keys = tuple(k.strip() for k in bots.split(",") if k.strip())
     if not 2 <= len(keys) <= 4:
         raise typer.BadParameter("give 2 to 4 bot keys")
@@ -49,10 +49,12 @@ def eval_cmd(
             wins[order[i]] += 1 / len(winners)
         for i, n in enumerate(done):
             quests[order[i]] += n
-    table = Table(title=f"{len(results)} games · {time.time() - started:.1f}s · mean {rounds // len(results)} rounds")
+    table = Table(
+        title=f"{len(results)} games · {time.time() - started:.1f}s · mean {rounds / len(results):.1f} rounds"
+    )
     for col in ("bot", "win rate", "quests/game"):
         table.add_column(col)
     for k in dict.fromkeys(keys):
         seats = keys.count(k) * len(results)
-        table.add_row(k, f"{wins[k] / len(results):.3f}", f"{quests[k] / seats:.2f}")
+        table.add_row(k, f"{wins[k] / seats:.3f}", f"{quests[k] / seats:.2f}")
     console.print(table)

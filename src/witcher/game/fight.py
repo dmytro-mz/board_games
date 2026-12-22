@@ -12,7 +12,8 @@ from witcher.game import data as D
 class Fight:
     # ------------------------------------------------------------------------------------------ starting
     def op_battle(self, ctx: dict[str, Any], enemy: dict[str, int], clauses: dict[str, Any]) -> None:
-        self.start_battle(ctx["who"], enemy, clauses, ctx=ctx)
+        cid = ctx.get("card") or ctx.get("qid")
+        self.start_battle(ctx["who"], enemy, clauses, title=C.ALL[cid]["title"] if cid in C.ALL else "Enemy", ctx=ctx)
 
     def start_battle(
         self,
@@ -212,7 +213,7 @@ class Fight:
         self.say(
             f"{self.name(seat)} rolls {res['sw']} sword, {res['sh']} shield"
             + (f", {res['sp']} ritual" if e["sp"] else "")
-            + f" against {bt['title']}",
+            + (f" against {bt['title']}" if bt["token"] else f' in the battle of "{bt["title"]}"'),
             seat,
         )
         self.push([("bt_end", defeated)], {"who": seat, "bt": bt})

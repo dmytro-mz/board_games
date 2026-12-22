@@ -20,7 +20,7 @@ TRAITS = {
     "enemy_region": "monster in your region",
 }
 CUSTOM: dict[str, str] = {
-    "place_short": "Place a {n} monster in your region for each {sw} you are short",
+    "place_short": "Place 1 {n} {en} in your region for each {sw} you are short",
     "rat_king": "Flip all your {w} to {ws}; with no {w}, suffer {w}",
     "pull_fate": "Move a {ff} from another region to yours",
     "remove_enemy": "Remove a {en} from any region",
@@ -28,23 +28,23 @@ CUSTOM: dict[str, str] = {
     "clear_charges": "Remove all {ch} from your development cards",
     "archery": "Roll the battle dice: {r} for each {sw}",
     "fate_to_region": "Move a {ff} from your sheet to any region",
-    "drain_charges": "Remove {n}{ch} from your development cards",
+    "drain_charges": "Remove {n}{ch} from one of your development cards",
     "swap3": "Swap 3 leads for 3 of another colour",
     "lead_same": "Receive {n} leads of one colour",
     "ally": "The hero with most VP loses 2, you receive 2 VP",
     "poisoned": "Flip all {w} to {ws}; with no {w}, suffer {w}",
-    "apparition": "Look at the top of each investigation deck: keep setbacks, discard the rest",
-    "betrayal": "Discard a good fortune card, or suffer {ff}",
-    "disturbing_news": "Hide the top silver monster in any region",
-    "dark_times": "Spend up to 3 {ch} from a development card; suffer {ff} for each not spent",
-    "plague": "Each hero suffers {w}; you flip one {w} to {ws}",
+    "apparition": "Reveal the top card of each investigation deck: setbacks stay on top, the others are discarded",
+    "betrayal": "Discard a good fortune card; with none, suffer {ff}",
+    "disturbing_news": "Look at the top silver monster and place it face down in any region",
+    "dark_times": "Spend up to 3{ch} from one development card; suffer {ff} for each of the 3 you do not spend",
+    "plague": "Each hero suffers {w}; then you flip one of your {w} to {ws}",
     "blackmail": "Place {ff} on the sheet of the hero with most VP",
-    "full_moon": "Place a bronze {en} in each region without one; every hero fights one in their region",
+    "full_moon": "Place 1 bronze {en} in each region without one; then each hero fights a {en} of their choice in their region",
     "multiply": "Swap each bronze {en} for a silver one",
     "lose_most_vp": "The hero with most VP loses 2 VP",
     "monster_move": "Move this monster to an adjacent region",
     "yannic": "Spend a lead to receive a lead of another colour",
-    "paulie": "Move a {en} or {ff} from your region to an adjacent one",
+    "drive_off": "Move a {en} or {ff} from your region to an adjacent one, if able",
     "stop_delay": "Prevent becoming delayed",
     "force_delay": "Another hero becomes delayed",
     "nenneke": "Remove a {ws} or up to 2 {w}",
@@ -61,9 +61,10 @@ CUSTOM: dict[str, str] = {
     "shani": "Discard all drawn setbacks",
     "shani_plus": "Draw a card for each setback discarded",
     "dryads": "Move to any location instead",
+    "no_move": "Do not move",
     "teleport": "Move 1 or 2 more routes, advance the war track",
-    "divination": "Look at the top 2 investigation cards: one stays on top, one goes under",
-    "lodge_ring": "Place {ch} on a Spell",
+    "divination": "Look at the top 2 cards of any deck: one stays on top, one goes under",
+    "lodge_ring": "Put a {ch} back on that Spell",
     "codringher": "Draw 1 more investigation card, resolve 1",
     "ignore_monsters": "Ignore all {en} in your region",
     "bernie": "Complete support quests in your region this turn",
@@ -102,7 +103,20 @@ def inline(ops: Any) -> str:
         ops = [ops]
     parts = [one(o) for o in ops]
     parts = [parts[0]] + [lc1(p) for p in parts[1:]]
+    for i in range(len(parts) - 1, 0, -1):  # "receive {r} and receive 2{gold}": say the verb once
+        for verb in ("receive ", "suffer "):
+            if parts[i].startswith(verb) and parts[i - 1].lower().startswith(verb) and "for each" not in parts[i - 1]:
+                parts[i] = parts[i][len(verb) :]
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def theirs(ops: Any) -> str:
+    """What other heroes do: "roll your hero dice" becomes "roll their hero dice"."""
+    return lc1(inline(ops)).replace("your ", "their ")
+
+
+def a_an(noun: str) -> str:
+    return ("an " if noun[:1] in "aeiou" else "a ") + noun
 
 
 def lead_slot(s: str) -> str:
@@ -185,6 +199,7 @@ def one(op: tuple[Any, ...]) -> str:
                 "each": "in each region",
                 "each_free": "in each region without one",
             }[op[1]]
+            + (", if able" if op[3] else "")
         )
     if k == "ffcard":
         return f"Draw {op[1]} foul fate card" + ("s" if op[1] > 1 else "")
@@ -217,9 +232,8 @@ def one(op: tuple[Any, ...]) -> str:
         return (
             "Place {ch} on each of your development cards"
             if op[2] == 99
-            else f"Place {n_icon(op[1], 'ch')} on {'up to ' + str(op[2]) if op[2] > 1 else 'one of'} your development cards".replace(
-                "on one of your development cards", "on a development card"
-            )
+            else f"Place {n_icon(op[1], 'ch')} on "
+            + (f"each of up to {op[2]} of your development cards" if op[2] > 1 else "a development card")
         )
     if k == "goto":
         return f"Move to {op[1]}"
@@ -241,7 +255,10 @@ def one(op: tuple[Any, ...]) -> str:
             return "You may " + lc1(inline(first))
         if len(opts) == 2 and opts[0] and opts[0][0][0] == "spend" and len(opts[0]) > 1:
             return f"Spend {cost_text(opts[0][0][1])} to {lc1(inline(opts[0][1:]))}, or {lc1(inline(opts[1]))}"
-        return " or ".join((lc1(inline(o)) if i else inline(o)) or "nothing" for i, o in enumerate(opts))
+        if len(opts) > 2 and not opts[-1]:
+            return "You may " + ", or ".join(lc1(inline(o)) for o in opts[:-1])
+        sep = ", or " if any(len(o) > 1 for o in opts) else " or "
+        return sep.join((lc1(inline(o)) if i else inline(o)) or "nothing" for i, o in enumerate(opts))
     if k == "times":
         return f"{describe(op[2]).rstrip('.')} for each {TRAITS.get(op[1], op[1])} card you have".replace(
             "for each monster in your region card you have", "for each {en} in your region"
@@ -251,9 +268,9 @@ def one(op: tuple[Any, ...]) -> str:
     if k == "iff":
         return describe(op[2])
     if k == "each_hero":
-        return ("Each hero in your region: " if len(op) > 2 and op[2] else "Each hero: ") + lc1(inline(op[1]))
+        return ("Each hero in your region: " if len(op) > 2 and op[2] else "Each hero: ") + theirs(op[1])
     if k == "others":
-        return "Each other hero: " + lc1(inline(op[1]))
+        return "Each other hero: " + theirs(op[1])
     if k == "custom":
         if op[1] == "drain_charges" and len(op[2]) > 1:
             return f"Remove {op[2][0]}{{ch}} from your development cards for each {{{STAT['now']}}} short"
@@ -267,7 +284,7 @@ def one(op: tuple[Any, ...]) -> str:
         elif kind == "act":
             what = (
                 "Perform "
-                + ("a travel action along 2 routes" if arg[0] == "travel2" else f"a {ROW[arg[0]]} action")
+                + ("a travel action along 2 routes" if arg[0] == "travel2" else a_an(f"{ROW[arg[0]]} action"))
                 + (" and spend " + cost_text(arg[1]) if arg[1] else "")
             )
         elif kind == "defeat":
@@ -280,16 +297,16 @@ def one(op: tuple[Any, ...]) -> str:
     if k == "discard_inv":
         return "Discard one of your investigation cards"
     if k == "discard_dev":
-        return "Discard one of your development cards"
+        return "Discard one of your development cards" + (f" (Triss: {op[2]}s first)" if op[2] else "")
     if k == "discard_gf":
         return "Discard a good fortune card"
     if k == "hold":
-        return HOLD_TEXT[op[1]]
+        return HOLD_TEXT[op[1]] + (lc1(describe(op[2]).rstrip(".")) if op[2] else "")
     if k == "goldfor":
         return f"Spend up to {op[1]}{{gold}}: " + (
-            "for each, " + describe(op[3]).rstrip(".").lower()
+            "for each, " + lc1(inline(op[3]))
             if op[2] == "each"
-            else "for each, roll your hero dice and on a success " + describe(op[3]).rstrip(".").lower()
+            else "for each, roll your hero dice and on a success " + lc1(inline(op[3]))
         )
     if k == "ifn":
         return f"If you have {op[2]} or more {TRAITS.get(op[1], op[1])} cards, {lc1(inline(op[3]))}"
@@ -299,15 +316,16 @@ def one(op: tuple[Any, ...]) -> str:
 
 
 HOLD_TEXT = {
-    "sore_joints": "Roll 1 fewer hero die in battle. Discard when you complete a quest",
-    "dangerous_travel": "Next travel action: fight a battle first",
-    "breakthrough": "When you develop, roll: on a success place {ch}; at 2 receive 2{b}, discard",
-    "urgent_pursuit": "When you travel, roll: on a success place {ch}; at 3 receive 3{b}, discard",
-    "hide_seek": "When you travel, roll: on a success receive 2{p}, discard",
-    "bad_luck": "Next battle: do not roll 1 hero die",
-    "time_running": "Completing the main quest: lose VP for your side quests",
-    "unexpected_enemy": "Next good fortune card drawn is discarded instead",
-    "restless": "Next rest action is lost",
+    "sore_joints": "Roll 1 fewer hero die in battle. Discard this card when you complete a side, support or main quest",
+    "dangerous_travel": "On your next travel action, before you move, ",
+    "breakthrough": "When you develop, roll your hero dice: on a success place {ch} here; at 2{ch} receive {b}{b} and discard this card",
+    "urgent_pursuit": "When you travel, roll your hero dice: on a success place {ch} here; at 3{ch} receive {b}{b}{b} and discard this card",
+    "hide_seek": "When you travel, roll your hero dice: on a success receive {p}{p} and discard this card",
+    "bad_luck": "In your next battle, do not roll 1 of your hero dice",
+    "time_running": "When you complete your main quest: lose 3 VP if 1 of its side quests is done, 2 VP if both are; "
+    "with none done, just discard this card",
+    "unexpected_enemy": "Your next good fortune card is not drawn: discard this card instead",
+    "restless": "Your next rest action does nothing: discard this card instead",
 }
 
 
@@ -354,16 +372,30 @@ def describe(ops: Any) -> str:
     return ". ".join(p for p in parts if p) + "."
 
 
-def ability_text(a: dict[str, Any]) -> str:
-    cost = cost_text(a["cost"])
+def effect_text(a: dict[str, Any], ops: Any = None) -> str:
     if a["give"]:
         alts = a["give"] if isinstance(a["give"], list) else [a["give"]]
-        res = " or ".join(" ".join(n_icon(n, k) for k, n in alt.items()) for alt in alts)
-        effect = f"produce {res}"
-    elif a["mod"]:
-        effect = MODS.get(a["mod"], a["mod"])
-    else:
-        effect = lc1(inline(a["ops"]))
+        return "produce " + " or ".join(" ".join(n_icon(n, k) for k, n in alt.items()) for alt in alts)
+    if a["mod"]:
+        return MODS.get(a["mod"], a["mod"])
+    return lc1(inline(a["ops"] if ops is None else ops))
+
+
+def use_text(a: dict[str, Any], plus: int = 0) -> str:
+    """What using the ability costs and does, for the prompt that offers it (plus: with its extra cost)."""
+    cost, ops = dict(a["cost"]), list(a["ops"])
+    if plus and a["plus"]:
+        extra, more, instead = a["plus"]
+        for k, v in extra.items():
+            cost[k] = cost.get(k, 0) + v
+        ops = list(more) if instead else ops + list(more)
+    text = effect_text(a, ops)
+    return (f"Spend {cost_text(cost)}: {text}" if cost else text[:1].upper() + text[1:]) + "."
+
+
+def ability_text(a: dict[str, Any]) -> str:
+    cost = cost_text(a["cost"])
+    effect = effect_text(a)
     pre = {
         "battle": "In battle: ",
         "start": "At the start of battle: ",
@@ -377,11 +409,14 @@ def ability_text(a: dict[str, Any]) -> str:
         "complete": "When you complete a main quest: ",
         "action": "When you perform an action: ",
         "command": "When you command: ",
+        "spell": "When you spend a {ch} from a Spell: ",
         "gf_discard": "When another hero discards a good fortune card: ",
     }.get(a["when"], "")
     text = (pre + (f"spend {cost}: " if cost else "") + effect).strip()
     if a["plus"]:
-        text += f". Also spend {cost_text(a['plus'][0])}: {lc1(inline(a['plus'][1]))}"
+        text += f". Also spend {cost_text(a['plus'][0])}: {lc1(inline(a['plus'][1]))}" + (
+            " instead" if a["plus"][2] else ""
+        )
     if a["once"]:
         text += f" ({'once per battle' if a['once'] == 'battle' else 'once per turn'})"
     return text[:1].upper() + text[1:] + "."

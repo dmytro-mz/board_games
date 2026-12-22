@@ -1,703 +1,487 @@
-"""The Wolf: a heuristic player. It counts what its quest still needs, plans where to walk, weighs what each choice
-on a card is worth (fighting with the real dice odds) and only ever sees its own view of the game."""
+"""The Wolf: a heuristic player. It weighs what each choice is worth (`worth.py`: the real dice odds, the cards it can
+play, what its quest still needs), plans both actions of a turn together with the place where the turn will end, and
+only ever sees its own view of the game."""
 
 from __future__ import annotations
 
-import random
+import itertools
 from typing import Any
 
 from witcher.bots.base import Bot
+from witcher.bots.worth import RES, VP, Worth, distance, success_chance
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.engine import Action, Game
 
-VP = 1.7  # what a victory point is worth in "lead" units
-WOUND, SEVERE, FATE, DELAY, WAR = -2.6, -4.2, -2.0, -3.0, -1.4
-DEV_CARD, GF_CARD, GOLD = 3.4, 2.6, 0.65
+Prompt = dict[str, Any]
+FAR = -1e9
 
 
 class Wolf(Bot):
-    # ---------------------------------------------------------------------------------- entry
+    # tuned by playing the Wolf against itself, 600-1000 games a value (in the units of worth.py: a needed lead is 1.5)
+    TEMPO = 4.6  # what a round is worth
+    PACE = 2.0  # leads gathered in a round
+    INVESTIGATE = 1.5  # weight of an average investigation card
+    DEVELOP, FADE = 3.6, 0.55  # the first development card, and how much less each one after it is worth
+    SPECIAL = 0.9  # weight of the hero action
+    TOKEN = 1.5  # an action with a foul fate token beside it: a foul fate card comes first
+    LONG_ROAD = 1.0  # two routes: a foul fate card at the end
+    FAIR = 0.4  # what a trade has to bring its partner
+    BACK = 0.6  # going back to the place just left
+
+    def __init__(self, seed: int | None = None) -> None:
+        super().__init__(seed)
+        self.trail: list[str] = []  # the places of the last turns, to notice walking to and fro
+        self.known: tuple[str, dict[Any, float]] = ("", {})  # what `Worth` found out about the monsters, per state
+        self.asked: dict[int, Any] = {}  # partner -> the last trade offered (not repeated while nothing changes)
+
+    # ------------------------------------------------------------------------------------------ entry
     def act(self, view: Game, seat: int) -> Action:
-        g = view
-        pd = g.pending
+        pd = view.pending
         assert pd is not None
-        acts = g.legal_actions(seat)
+        loc = view.P[seat]["loc"]
+        if not self.trail or self.trail[-1] != loc:
+            self.trail = [*self.trail[-3:], loc]
+        acts = view.legal_actions(seat)
         if len(acts) == 1:
             return acts[0]
-        fn = getattr(self, "k_" + pd["kind"])
-        return fn(g, seat, pd, acts)
+        state = Worth.state(view, seat)
+        if self.known[0] != state:
+            self.known = (state, {})
+        w = Worth(view, seat, self.TEMPO, self.PACE, self.known[1])
+        return getattr(self, "k_" + pd["kind"])(w, pd, acts)
 
-    # ---------------------------------------------------------------------------------- what the hero wants
-    def need(self, g: Game, seat: int) -> dict[str, float]:
-        """Leads still missing per colour for the current main quest (gold counts as 'g')."""
-        p = g.P[seat]
-        q = g.quest_card(seat)
-        rate = D.HEROES[p["hero"]]["rates"]
-        out = {"r": 0.0, "b": 0.0, "p": 0.0, "g": 0.0}
-        if not q:
-            return out
-        for c, n in q["req"].items():
-            if c == "g":
-                out["g"] = max(0.0, n - p["gold"])
-            else:
-                out[c] = max(0.0, (n - p["proof"][c]) * rate[c] - p["lead"][c])
-        return out
+    # ------------------------------------------------------------------------------------------ prompts: options
+    def k_choose(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        cont = w.g.cont
+        assert cont is not None
+        fn = getattr(self, "o_" + cont[0], None)
+        if not fn:
+            return acts[0]
+        return max(acts, key=lambda a: fn(w, a["i"], *cont[1:]) - a["i"] * 1e-6)
 
-    def lead_weight(self, g: Game, seat: int) -> dict[str, float]:
-        need = self.need(g, seat)
-        q = g.quest_card(seat)
-        w = {c: 0.55 for c in D.COLS}
-        for c in D.COLS:
-            if need[c] > 0:
-                w[c] = 1.5
-        if q:  # side quests and support quests like their colour too
-            for _, kind, arg in q["sides"]:
-                if kind == "lead":
-                    for c in arg:
-                        w[c] = max(w[c], 0.95)
-        return w
+    def o_choose(self, w: Worth, i: int, options: Any, _ctx: Any) -> float:
+        return w.ops(options[i])
 
-    def dist(self, a: str, b: str) -> int:
-        if a == b:
-            return 0
-        best = {a: 0}
-        frontier = [a]
-        while frontier:
-            nxt = []
-            for x in frontier:
-                for y, _ in D.NEIGH[x]:
-                    if y not in best:
-                        best[y] = best[x] + 1
-                        if y == b:
-                            return best[y]
-                        nxt.append(y)
-            frontier = nxt
-        return 9
+    def o_act_inv_deck(self, w: Worth, i: int, *_: Any) -> float:
+        return w.inv_deck(D.COLS[i])
 
-    def target(self, g: Game, seat: int) -> str | None:
-        p = g.P[seat]
-        q = g.quest_card(seat)
-        if not q:
-            return None
-        need = self.need(g, seat)
-        if sum(need.values()) <= 0.01:
-            return q["loc"]
-        w = self.lead_weight(g, seat)
-        best, bs = None, -99.0
-        for loc, (_, slots, heal) in D.LOCS.items():
-            gain = 0.0
-            for s in slots:
-                gain += max(w[c] * (1.0 if need[c] > 0 else 0.3) for c in s)
-            if heal and (g.wound_cells(seat)):
-                gain += 1.5
-            s = gain * 2 - self.dist(p["loc"], loc) * 0.9 - self.dist(loc, q["loc"]) * 0.35
-            if s > bs:
-                best, bs = loc, s
-        return best
+    o_inv_deck = o_reveal_deck = o_act_inv_deck
 
-    def loc_score(self, g: Game, seat: int, loc: str, n: int, gold: int) -> float:
-        p = g.P[seat]
-        q = g.quest_card(seat)
-        w = self.lead_weight(g, seat)
-        need = self.need(g, seat)
-        _, slots, heal = D.LOCS[loc]
-        s = 0.0
-        for sl in slots:
-            s += max(w[c] * (1.0 if need[c] > 0 else 0.5) for c in sl) * 2
-        if heal and g.wound_cells(seat):
-            s += 2.5
-        if q:
-            ready = sum(need.values()) <= 0.01
-            if loc == q["loc"]:
-                s += 7 if ready else 0.5
-            for i, (vp_, kind, arg) in enumerate(q["sides"]):
-                if kind == "go" and arg == loc and not g.P[seat]["quest"]["sq"][i]:
-                    s += vp_ * VP * 0.8
-        for h in p["held"]:
-            if h["kind"] == "task" and h["task"][0] == "go" and h["task"][1] == loc:
-                s += 3
-        for o in g.order_from(seat)[1:]:  # standing with a hero whose quest we can help
-            oq = g.P[o]["quest"]
-            if oq and g.P[o]["loc"] == loc and not oq["sup"]:
-                s += 1.5
-        tgt = self.target(g, seat)
-        if tgt:
-            s -= self.dist(loc, tgt) * 0.8
-        reg = D.region_of(loc)
-        z = g.Z[reg]
-        s -= 0.45 * len(z["mon"]) + (0.6 if z["ff"] else 0)  # the obstacles of the region wait for us at turn end
-        s -= gold * 1.0 + (1.2 if n >= 2 else 0)
-        return s
+    def o_quest_deck(self, w: Worth, i: int, *_: Any) -> float:
+        return [0.1, 0.0][i]
 
-    # ---------------------------------------------------------------------------------- valuing effects
-    def sim(self, g: Game, seat: int, enemy: dict[str, int], n: int = 120) -> list[tuple[int, int, int]]:
-        rng = random.Random(len(g.P) * 7919 + g.P[seat]["vp"])
-        hero = D.HEROES[g.P[seat]["hero"]]["dice"]
-        out = []
-        for _ in range(n):
-            sw = sh = sp = dg = 0
-            for d in (*D.BATTLE_DICE, *hero):
-                r = D.FACE_RES[rng.choice(d)]
-                sw += r.get("sw", 0)
-                sh += r.get("sh", 0)
-                sp += r.get("sp", 0)
-                dg += r.get("dg", 0)
-            if (
-                dg and sw and sh < enemy["def"] <= sh + 1 and sw - 1 >= enemy["att"]
-            ):  # a dodge and a sword make a shield
-                sw -= 1
-                sh += 1
-            out.append((sw, sh, sp))
-        return out
+    def o_hook(self, w: Worth, i: int, _when: str, ab: list[Any], _ctx: Any) -> float:
+        return self.ability(w, ab[i]) if i < len(ab) else 0.0
 
-    def val_battle(self, g: Game, seat: int, enemy: dict[str, int], cl: dict[str, Any]) -> float:
-        total = 0.0
-        samples = self.sim(g, seat, enemy)
-        boost = self.card_boost(g, seat)
-        for sw, sh, sp in samples:
-            sw += boost["sw"]
-            sh += boost["sh"]
-            sp += boost["sp"]
-            for stat, have, key in (("att", sw, "sw"), ("def", sh, "sh"), ("sp", sp, "sp")):
-                if enemy[stat] <= 0:
-                    continue
-                ok = have >= enemy[stat]
-                total += self.val_ops(
-                    g, seat, cl.get(key + ("ok" if ok else "bad"), []), short=max(0, enemy[stat] - have)
-                )
-        total /= len(samples)
-        return total + self.val_ops(g, seat, cl.get("before", []))
+    def o_stop_delay(self, w: Worth, i: int, ab: list[Any], _ctx: Any) -> float:
+        return 5.0 + self.ability(w, ab[i]) if i < len(ab) else 0.0
 
-    def card_boost(self, g: Game, seat: int) -> dict[str, float]:
-        b = {"sw": 0.0, "sh": 0.0, "sp": 0.0}
-        for d in g.P[seat]["dev"]:
-            for a in C.DEV[d["id"]]["abil"]:
-                if a["when"] in ("battle", "start") and a["give"] and (d["ch"] > 0 or not a["cost"].get("ch")):
-                    give = a["give"][0] if isinstance(a["give"], list) else a["give"]
-                    for k in b:
-                        b[k] += give.get(k, 0) * 0.5
-        return b
+    def o_meet(self, w: Worth, i: int, _seat: int, reg: str, opts: list[Any]) -> float:
+        what, k = opts[i]
+        return -1.2 if what == "ff" else w.obstacle(w.g.Z[reg]["mon"][k])
 
-    def val_ops(self, g: Game, seat: int, ops: Any, short: int = 1) -> float:
-        """What a list of effect ops is worth to this hero (a rough number: leads are worth 1)."""
-        v = 0.0
-        w = self.lead_weight(g, seat)
-        for op in ops or ():
-            k = op[0]
-            if k == "lead":
-                for s in op[1]:
-                    v += max(w[c] for c in s)
-            elif k == "gold":
-                v += op[1] * GOLD
-            elif k == "vp":
-                v += op[1] * VP
-            elif k == "losevp":
-                v -= op[1] * VP
-            elif k == "proof":
-                v += 3
-            elif k == "spend":
-                cst = op[1]
-                v -= sum(cst.get(c, 0) for c in D.COLS) * 1.0 + cst.get("any", 0) * 1.0 + cst.get("g", 0) * GOLD
-            elif k == "hurt":
-                m = short if op[3] else 1
-                v += (op[1] * WOUND + op[2] * SEVERE) * m
-            elif k == "flip":
-                v += -1.2
-            elif k == "heal":
-                v += 2.2
-            elif k == "fate":
-                v += FATE * op[1] * (short if op[2] else 1)
-            elif k in ("fate_row",):
-                v += FATE * 0.5
-            elif k == "wound_row":
-                v += WOUND * 0.8
-            elif k == "fate_each":
-                v += FATE * 0.4 if op[1] != "region" else -0.3
-            elif k == "rfate":
-                v += -0.6
-            elif k == "unfate":
-                v += 1.6
-            elif k == "ffcard":
-                v += -1.6 * op[1]
-            elif k == "gfcard":
-                v += GF_CARD * op[1]
-            elif k == "devcard":
-                v += DEV_CARD * (op[2] if op[1] > 1 else 1)
-            elif k in ("inv", "reveal"):
-                v += 1.6
-            elif k == "war":
-                v += WAR * op[1]
-            elif k == "delay":
-                v += DELAY
-            elif k == "place":
-                v += -1.2 * op[3] * (1 if op[2] == "mine" else 0.3)
-            elif k == "charge":
-                v += 1.0 * op[1] * min(op[2], 2)
-            elif k == "battle":
-                v += self.val_battle(g, seat, op[1], op[2])
-            elif k == "roll":
-                v += 0.55 * self.val_ops(g, seat, op[2]) + 0.45 * self.val_ops(g, seat, op[3])
-            elif k == "choose":
-                opts = [o for o in op[1] if self.opt_ok(g, seat, o)]
-                if opts:
-                    v += max(self.val_ops(g, seat, o) for o in opts)
-            elif k == "times":
-                v += self.val_ops(g, seat, op[2]) * 1.4
-            elif k in ("ifhero", "iff", "ifn"):
-                v += self.val_ops(g, seat, op[-1]) * 0.5
-            elif k == "task":
-                v += 0.5 * self.val_ops(g, seat, op[3])
-            elif k == "keep_trait":
-                v += 0.8
-            elif k in ("discard_inv", "discard_dev", "discard_gf"):
-                v += -1.0
-            elif k == "goldfor":
-                v += 0.3
-            elif k == "each_hero":
-                v += self.val_ops(g, seat, op[1]) * 0.3
-            elif k == "others":
-                v += -self.val_ops(g, seat, op[1]) * 0.3 + 0.2
-            elif k == "dvi":
-                v += -0.5
-            elif k == "custom":
-                v += CUSTOM_VALUE.get(op[1], 0.0)
-            elif k == "goto":
-                v += 0.0
-        return v
+    def o_obstacle(self, w: Worth, i: int, _ctx: Any, reg: str, _then: str, opts: list[Any]) -> float:
+        return -self.o_meet(w, i, w.seat, reg, opts)  # away with the worst one
 
-    def opt_ok(self, g: Game, seat: int, ops: tuple[Any, ...]) -> bool:
-        return g.option_ok(seat, ops)
+    def o_leader(self, w: Worth, i: int, then: Any, tied: list[int]) -> float:
+        return 0.0 if tied[i] == w.seat else 1.0
 
-    # ---------------------------------------------------------------------------------- prompts
-    def k_choose(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        cont = g.cont
-        opts = pd["opts"]
-        why = pd.get("why")
-        best, bv = acts[0], -1e9
-        for a in acts:
-            i = a["i"]
-            v = self.choose_value(g, seat, cont, i, opts[i], why)
-            if v > bv:
-                best, bv = a, v
-        return best
+    def o_force_delay(self, w: Worth, i: int, others: list[int]) -> float:
+        return w.g.P[others[i]]["vp"]
 
-    def choose_value(
-        self, g: Game, seat: int, cont: tuple[Any, ...], i: int, opt: dict[str, Any], why: str | None
-    ) -> float:
-        name = cont[0]
-        if name == "choose":
-            options = cont[1]
-            return self.val_ops(g, seat, options[i]) if options[i] else 0.0
-        if why == "deck":
-            col = D.COLS[i]
-            return (
-                self.lead_weight(g, seat)[col]
-                + (0.4 if g.P[seat]["hero"] == "geralt" and col == "r" else 0)
-                + self.rng.random() * 0.1
-            )
-        if why == "qdeck":
-            return 1.0 if D.HEROES[g.P[seat]["hero"]]["quest"][i] == "r" else 0.9
-        if why == "ability":  # hook prompts: the last option is "skip"
-            if cont[0] == "carmen":
-                return 2.0 if i == 0 else 0.0
-            ab = cont[2] if cont[0] == "hook" else cont[1]
-            if i >= len(ab):
-                return 0.0 if cont[0] == "hook" else 5.0  # not delayed beats everything
-            return self.ability_value(g, seat, ab[i]) + (5.0 if cont[0] == "stop_delay" else 0.0)
-        if name == "meet":
-            reg, opts = cont[2], cont[3]
-            o = opts[i]
-            z = g.Z[reg]
-            if o[0] == "ff":
-                return -1.5
-            card = C.MONSTER[z["mon"][o[1]]["id"]]
-            return -(card["att"] + card["def"] + card["sp"]) * 0.3 - (0 if z["mon"][o[1]]["up"] else 0.3)
-        if name == "place_tier":
-            return -i
-        if name in (
-            "sing",
-            "heart",
-            "rest_pick",
-            "nenneke",
-            "heal_pick",
-            "broker",
-            "broker_gain",
-            "signet",
-            "paulie_what",
-        ):
-            return self.small_choice(g, seat, name, i)
-        if name == "task_act":
-            return 1.0 if i == 0 else 0.0
-        if name == "prevent":
-            return 1.0 if i == 0 else 0.0
-        if name == "force_delay":
-            return g.P[cont[1][i]]["vp"]
-        return 0.0 - i * 0.01
+    o_myhrman = o_force_delay
 
-    def small_choice(self, g: Game, seat: int, name: str, i: int) -> float:
-        if name == "sing":
-            return 1.0 if i == 0 else 0.7
-        if name == "heart":
-            return 1.0 if i == 0 else 0.5
-        if name in ("rest_pick", "nenneke"):
-            cells = g.wound_cells(seat)
-            sev = sum(1 for _, v in cells if v == 2)
-            minor = sum(1 for _, v in cells if v == 1)
-            return (4.2 if sev else 0) if i == 0 else min(2, minor) * 2.6
-        if name == "heal_pick":
-            return 2.6 if i == 0 else 4.2
-        if name in ("broker",):
-            return [0.8, 0.5, 0.0][i]
-        if name == "broker_gain":
-            return 1.0 if i == 0 else 0.6
-        return 0.0
+    def o_sing(self, w: Worth, i: int, _seat: int) -> float:
+        return 2 * w.gold_worth() if i == 0 else w.lead["b"]
 
-    def ability_value(self, g: Game, seat: int, x: dict[str, Any]) -> float:
-        _inst, card = g.src_card(seat, x["src"], x["i"])
+    def o_broker(self, w: Worth, i: int, *_: Any) -> float:
+        give = min((w.lead[c] for c in D.COLS if w.p["lead"][c]), default=9.0)
+        best = max(*w.lead.values(), w.gold_worth())
+        return [best - give, best - w.gold_worth(), 0.05][i]
+
+    def o_broker_gain(self, w: Worth, i: int, *_: Any) -> float:
+        return max(w.lead.values()) if i == 0 else w.gold_worth()
+
+    # ------------------------------------------------------------------------------------------ prompts: the rest
+    def ability(self, w: Worth, x: dict[str, Any]) -> float:
+        inst, card = w.g.src_card(w.seat, x["src"], x["i"])
         ab = card["abil"][x["a"]]
-        v = self.val_ops(g, seat, ab["plus"][1] if x["p"] and ab["plus"] and ab["plus"][2] else ab["ops"])
-        if x["p"] and ab["plus"] and not ab["plus"][2]:
-            v += self.val_ops(g, seat, ab["plus"][1]) - self.cost_value(ab["plus"][0])
-        return v - self.cost_value(ab["cost"]) + 0.1
+        plus = ab["plus"] if x["p"] else None
+        value = w.ops(plus[1] if plus and plus[2] else ab["ops"])
+        cost = dict(ab["cost"])
+        if plus:
+            value += 0.0 if plus[2] else w.ops(plus[1])
+            cost["g"] = cost.get("g", 0) + plus[0].get("g", 0)
+        names = {o[1] for o in ab["ops"] if o[0] == "custom"}
+        if names & {"dryads", "teleport"}:
+            value = self.far_travel(w, "dryads" in names)
+        if x["src"] == "gf" and not card["keep"]:
+            value -= 0.6  # the card is gone afterwards: there may be a better moment
+        full = inst["ch"] is not None and inst["ch"] >= 3
+        return value - cost.get("g", 0) * w.gold_worth() - (0.3 if full else 0.7) * cost.get("ch", 0)
 
-    def cost_value(self, cost: dict[str, int]) -> float:
-        return cost.get("g", 0) * GOLD + cost.get("ch", 0) * 0.9 + cost.get("ff", 0) * 2 + cost.get("w", 0) * 2.6
+    def far_travel(self, w: Worth, anywhere: bool) -> float:
+        """What it brings to be able to go further than two routes."""
+        near = max(self.trips(w, 2).values(), default=0.0)
+        if anywhere:
+            return max(self.arrive(w, loc, 1, 0) for loc in D.LOCS if loc != w.p["loc"]) - near
+        return max(self.trips(w, 4).values(), default=0.0) - near - 0.5
 
-    def k_colour(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        w = self.lead_weight(g, seat)
-        why = pd.get("why")
+    def k_colour(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
         cols = pd["cols"]
-        p = g.P[seat]
-        if why in ("spend",):
-            c = min(cols, key=lambda c: w[c] * (1 if p["lead"][c] <= 1 else 0.6))
-        elif why == "give":
-            c = min(cols, key=lambda c: w[c])
-        elif why == "take":
-            c = max(cols, key=lambda c: w[c])
+        if pd.get("why") in ("spend", "give"):
+            c = min(cols, key=lambda c: (w.lead[c], -w.p["lead"][c]))
+        elif pd.get("why") == "take":
+            c = max(cols, key=lambda c: w.lead[c])
         else:
-            c = max(cols, key=lambda c: (w[c], -p["lead"][c]))
+            c = max(cols, key=lambda c: (w.lead[c], -w.need[c] if w.need[c] else 0))
         return {"t": "col", "c": c}
 
-    def k_row(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        order = (
-            ["armor0", "armor1", "develop", "investigate", "special", "travel"]
-            if pd["why"] == "wound"
-            else ["develop", "special", "investigate", "rest", "travel"]
-        )
-        for r in order:
-            if r in pd["rows"]:
-                return {"t": "row", "r": r}
-        return {"t": "row", "r": pd["rows"][0]}
-
-    def k_region(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        mine = g.region(seat)
-        regs = pd["regions"]
-        why = pd.get("why")
-
-        def foes(r: str) -> int:
-            return sum(1 for s in range(g.n) if s != seat and g.region(s) == r)
-
-        if why in ("fate", "monster", "paulie"):
-            best = max(
-                regs,
-                key=lambda r: (
-                    foes(r) * 2 - (3 if r == mine else 0) - len(g.Z[r]["mon"]) * 0.2 + self.rng.random() * 0.1
-                ),
-            )
-        elif why in ("remove", "flee"):
-            best = max(regs, key=lambda r: (3 if r == mine else 0) + len(g.Z[r]["mon"]) + (1 if g.Z[r]["ff"] else 0))
+    def k_row(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        rows, why, cells = pd["rows"], pd["why"], w.wounds()
+        if why == "wound":
+            r = max(rows, key=lambda r: w.sheet({**cells, r: 2 if pd.get("severe") else 1}))
+        elif why == "fate":
+            r = max(rows, key=w.token)
+        elif why == "unfate":
+            r = min(rows, key=w.token)
+        elif why == "flip":  # the wound we shall mend last
+            r = max(rows, key=lambda r: w.sheet({r: 2}))
         else:
-            best = regs[0]
-        return {"t": "reg", "r": best}
+            n = w.g.cont[2] if w.g.cont else 1
+            r = w.healed({k: v for k, v in cells.items() if k in rows}, n, why)[1] or rows[0]
+        return {"t": "row", "r": r}
 
-    def k_cards(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        cards = pd["cards"]
-        why = pd.get("why")
-        if why == "quest":
-            i = max(range(len(cards)), key=lambda k: self.quest_score(g, seat, cards[k]))
-        elif why == "keep":
-            i = max(range(len(cards)), key=lambda k: self.dev_score(g, seat, cards[k])) if cards[0] in C.DEV else 0
-        elif why in ("discard", "drain"):
-            if cards and cards[0] in C.DEV:
-                i = min(range(len(cards)), key=lambda k: self.dev_score(g, seat, cards[k]))
-            elif cards and cards[0] in C.GOOD:
-                i = 0
-            else:
-                i = min(range(len(cards)), key=lambda k: self.held_score(cards[k]))
-        elif why == "resolve":
-            i = max(
-                range(len(cards)),
-                key=lambda k: (
-                    self.val_ops(g, seat, C.INV[cards[k]]["ops"]) - (1.5 if C.INV[cards[k]]["setback"] else 0)
-                ),
-            )
-        elif why == "charge":
-            i = max(range(len(cards)), key=lambda k: self.dev_score(g, seat, cards[k]) + 0.1 * k)
-        elif why == "companion":
-            order = ["XPYTC_3", "XPYTC_2", "XPYTC_1", "XPYTC_4"]
-            i = min(range(len(cards)), key=lambda k: order.index(cards[k]) if cards[k] in order else 9)
-        elif why == "top":
-            i = 0
-        else:
-            i = 0
-        return {"t": "card", "i": i}
+    def k_region(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        g, why, mine = w.g, pd.get("why"), w.g.region(w.seat)
 
-    def held_score(self, cid: str) -> float:
-        return 0.0 if cid in C.FATE else 1.0 if C.INV[cid]["trait"] == C.VI else 0.5
+        def score(r: str) -> float:
+            z = g.Z[r]
+            foes = sum(g.region(s) == r for s in range(g.n) if s != w.seat)
+            if why in ("remove", "pull"):
+                return (3 if r == mine else 0) - foes + 0.1 * len(z["mon"])
+            full = 5 if why == "fate" and z["ff"] and w.seat == g.active else 0  # it would land on our sheet
+            return foes * 2 - (3 if r == mine else 0) - full - 0.2 * len(z["mon"])
 
-    def dev_score(self, g: Game, seat: int, cid: str) -> float:
+        return {"t": "reg", "r": max(pd["regions"], key=lambda r: score(r) + self.rng.random() * 0.1)}
+
+    def k_cards(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        cards, why = pd["cards"], pd.get("why")
+
+        def score(cid: str) -> float:
+            if cid in C.QUEST:
+                return self.quest_score(w, cid)
+            if cid in C.DEV:
+                return self.dev_score(w, cid) * (-1 if why in ("discard", "drain") else 1)
+            if cid in C.INV and why == "discard":
+                return -(1.0 if C.INV[cid]["trait"] == C.VI else 0.5)
+            if cid in C.COMPANION:
+                return w.ops(C.COMPANION[cid]["ops"])
+            if cid in C.INV or cid in C.FATE:
+                return w.ops((C.INV.get(cid) or C.FATE[cid])["ops"])
+            return 0.0
+
+        return {"t": "card", "i": max(range(len(cards)), key=lambda i: score(cards[i]))}
+
+    def dev_score(self, w: Worth, cid: str) -> float:
+        """How good a development card is to have (or to put a marker on)."""
         card = C.DEV[cid]
         s = 1.0 + card["ch0"] * 0.3
         for a in card["abil"]:
             if a["give"]:
                 give = a["give"][0] if isinstance(a["give"], list) else a["give"]
                 s += sum(give.values()) * 0.8
-            if a["mod"] in ("reroll_any", "reroll_blank"):
-                s += 1.2
-            if a["when"] in ("turn", "encounter", "quests"):
-                s += 0.8
-        if card["friend"]:
-            s -= 0.3
-        return s
+            s += {"dbl_sh": 1.4, "dbl_sw": 1.6, "sh_sw": 1.6, "reroll_any": 1.2, "reroll_blank": 1.2}.get(a["mod"], 0)
+            s += 0.8 if a["when"] in ("turn", "encounter", "quests") else 0
+        return s - (0.3 if card["friend"] else 0)
 
-    def quest_score(self, g: Game, seat: int, qid: str) -> float:
-        p = g.P[seat]
-        q = C.QUEST[qid]
+    def quest_score(self, w: Worth, qid: str) -> float:
+        """What a quest brings, less the rounds it takes."""
+        q, p = C.QUEST[qid], w.p
         rate = D.HEROES[p["hero"]]["rates"]
-        leads = 0.0
-        for c, n in q["req"].items():
-            leads += n * 0.7 if c == "g" else n * rate[c]
-        gold_pen = q["req"].get("g", 0) * 0.5
-        sides = sum(vp_ for vp_, kind, _ in q["sides"] if kind == "go") * 0.4
-        return (
-            q["vp"] * 1.0
-            + sides
-            - leads * 1.25
-            - self.dist(p["loc"], q["loc"]) * 0.8
-            - (2.5 if q["fight"] else 0)
-            - gold_pen
-        )
+        leads = max(0, q["req"].get("g", 0) - p["gold"]) * 0.75
+        for c in set(q["req"]) - {"g"}:
+            leads += max(0, (q["req"][c] - p["proof"][c]) * rate[c] - p["lead"][c])
+        rounds = max(leads / w.pace, distance(p["loc"], q["loc"]) * 0.65)
+        value = q["vp"] * VP + w.ops(q["cons"]) - w.tempo * rounds
+        value += w.ops([q["fight"]]) if q["fight"] else 0.0
+        for vp, kind, arg in q["sides"]:
+            if kind == "go":
+                on_the_way = distance(p["loc"], arg) + distance(arg, q["loc"]) - distance(p["loc"], q["loc"])
+                value += vp * VP * max(0.1, 0.7 - 0.2 * on_the_way)
+            else:
+                value += vp * VP * 0.35
+        return value
 
-    def k_move(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        best, bs = acts[0], -1e9
-        for a in acts:
-            if a["t"] == "skip":
-                continue
-            o = next(o for o in pd["opts"] if o["to"] == a["to"] and o["n"] == a["n"])
-            s = self.loc_score(g, seat, a["to"], a["n"], o["gold"]) + self.rng.random() * 0.05
-            if s > bs:
-                best, bs = a, s
-        return best
+    def k_move(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        gold = {(o["to"], o["n"]): o["gold"] for o in pd["opts"]}
+        go = [a for a in acts if a["t"] == "go"]
+        value = [self.arrive(w, *k, gold[k]) + self.rng.random() * 0.02 for k in ((a["to"], a["n"]) for a in go)]
+        return go[value.index(max(value))]
 
-    def k_count(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        why = pd.get("why")
-        mx = pd["max"]
-        if why == "gold":
-            keep = 2
-            return {"t": "n", "n": max(0, min(mx, g.P[seat]["gold"] - keep))}
-        if why == "vi":
-            return {"t": "n", "n": mx}
-        return {"t": "n", "n": mx}
+    def k_count(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        n = pd["max"]
+        if pd.get("why") == "gold":
+            _, _, mode, ops, _ = w.g.cont or (0, 0, "", (), 0)
+            gain = w.ops(ops) * (1 if mode == "each" else success_chance(w.p["hero"]))
+            n = n if gain > w.gold_worth() else 0
+        return {"t": "n", "n": n}
 
-    def k_trade(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
+    # ------------------------------------------------------------------------------------------ trade
+    @staticmethod
+    def bundle(w: Worth, offer: dict[str, int]) -> float:
+        return sum(n * (w.gold_worth() if c == "g" else w.lead[c]) for c, n in offer.items())
+
+    def k_trade(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
         offer = pd["offer"]
-        w = self.lead_weight(g, seat)
-        gain = sum(w[c] * n for c, n in offer["give"].items() if c != "g") + offer["give"].get("g", 0) * GOLD
-        loss = sum(w[c] * n for c, n in offer["get"].items() if c != "g") + offer["get"].get("g", 0) * GOLD
-        return {"t": "accept"} if gain > loss + 0.9 else {"t": "decline"}
+        good = self.bundle(w, offer["give"]) > self.bundle(w, offer["get"]) + self.FAIR
+        return {"t": "accept"} if good else {"t": "decline"}
 
-    def k_dice(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        bt = g.bt
-        e = bt["enemy"]
-        res = g.bt_res()
-        need_sw = max(0, e["att"] - res["sw"])
-        need_sh = max(0, e["def"] - res["sh"])
-        best, bs = acts[0], -1e9
-        for a in acts:
-            idx = a["dice"]
-            s = 0.0
-            for i in idx:
-                f = bt["dice"][i]["f"]
-                r = D.FACE_RES[f]
-                gain = r.get("sw", 0) * (1 if need_sw else 0.3) + r.get("sh", 0) * (1 if need_sh else 0.3)
-                s += 0.9 - gain
-            s -= 0.05 * len(idx)
-            if s > bs:
-                best, bs = a, s
-        return best if bs > 0 else acts[0]
-
-    def k_btstart(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        e = g.bt["enemy"]
-        hard = e["att"] + e["def"] + e["sp"] >= 6
-        if hard:
-            uses = [a for a in acts if a["t"] == "use"]
-            if uses:
-                return uses[0]
-        return {"t": "bgo"}
-
-    def k_battle(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        bt = g.bt
-        e = bt["enemy"]
-        res = g.bt_res()
-        need = {
-            "sw": max(0, e["att"] - res["sw"]),
-            "sh": max(0, e["def"] - res["sh"]),
-            "sp": max(0, e["sp"] - res["sp"]),
-        }
-        if not any(need.values()):
-            return {"t": "bgo"}
-        if {"t": "bconv"} in acts and need["sh"] and res["sw"] - 1 >= e["att"]:
-            return {"t": "bconv"}
-        best, bv = None, 0.0
-        for a in acts:
-            if a["t"] == "brr":
-                bv, best = max((bv, best), (0.4, a), key=lambda t: t[0])
+    def offer_trade(self, w: Worth, partners: list[int]) -> Action | None:
+        """Leads or gold we can spare for leads we need, when the partner should like it too (`k_trade`): their quest,
+        leads and gold are open. One offer per partner and turn, and never the same one again while nothing changed."""
+        best: tuple[float, Action | None] = (0.4, None)
+        for s in partners:
+            if s in w.g.turn["offered"]:
                 continue
+            o = Worth(w.g, s, self.TEMPO, self.PACE)
+            have = {**w.p["lead"], "g": w.p["gold"] - w.need["g"]}
+            for give, get in itertools.permutations(("r", "b", "p", "g"), 2):
+                if get == "g":
+                    continue
+                for n, m in ((1, 1), (2, 1), (2, 2), (3, 1), (3, 2), (4, 2), (3, 3)):
+                    if n > have[give] or m > min(o.p["lead"][get], w.need[get]):
+                        continue
+                    if give != "g" and n > o.need[give]:
+                        continue
+                    a, b = {give: n}, {get: m}
+                    if self.bundle(o, a) <= self.bundle(o, b) + self.FAIR:
+                        continue
+                    gain = self.bundle(w, b) - self.bundle(w, a)
+                    if gain > best[0] and self.asked.get(s) != (a, b, dict(o.p["lead"])):
+                        best = (gain, {"t": "trade", "s": s, "give": a, "get": b})
+        offer = best[1]
+        if offer:
+            self.asked[offer["s"]] = (offer["give"], offer["get"], dict(w.g.P[offer["s"]]["lead"]))
+        return offer
+
+    # ------------------------------------------------------------------------------------------ battle
+    def weigh(self, w: Worth) -> Any:
+        """(what a result of the current battle is worth, the cards that can still be played in it)."""
+        bt = w.g.bt
+        assert bt
+        tier = C.MONSTER[bt["token"][2]]["tier"] if bt["token"] else ""
+        w.no_w = bt["no_w"]
+        return w.clause_values(bt["enemy"], bt["cl"], w.monster_bonus(tier) if tier else 0.0), w.battle_uses(bt["used"])
+
+    def rerolled(self, w: Worth, idx: list[int], value: Any, uses: Any, memo: Any) -> float:
+        """The expected worth of the battle after rolling these dice again."""
+        bt = w.g.bt
+        assert bt
+        fixed = [bt["adj"].get(k, 0) for k in RES]
+        for i, d in enumerate(bt["dice"]):
+            if i not in idx:
+                for k, v in D.FACE_RES[d["f"]].items():
+                    fixed[RES.index(k)] += v
+        total, n = 0.0, 0
+        for faces in itertools.product(*(D.BATTLE_DICE[i] for i in idx)):
+            res = list(fixed)
+            for f in faces:
+                for k, v in D.FACE_RES[f].items():
+                    res[RES.index(k)] += v
+            total += w.best_uses(tuple(max(0, r) for r in res), value, uses, memo)[0]
+            n += 1
+        return total / n
+
+    def k_dice(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        value, uses = self.weigh(w)
+        memo: Any = {}
+        return max(acts, key=lambda a: self.rerolled(w, a["dice"], value, uses, memo))
+
+    def k_battle(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        """Every legal set of cards and dodges is weighed by what comes out of it; a reroll by its average."""
+        bt = w.g.bt
+        assert bt
+        value, uses = self.weigh(w)
+        memo: Any = {}
+        res = tuple(w.g.bt_res()[k] for k in RES)
+        best, first = w.best_uses(res, value, uses, memo)
+        for a in acts:
+            mod = None
+            if a["t"] == "use":
+                mod = w.g.src_card(w.seat, a["src"], a["i"])[1]["abil"][a["a"]]["mod"]
+            if a["t"] == "brr":
+                sets = [list(c) for n in (1, 2, 3) for c in itertools.combinations(range(3), n)]
+                price = 0.0
+            elif mod == "reroll1":
+                sets, price = [[0], [1], [2]], 0.5
+            elif mod == "reroll_blank":
+                sets, price = [[i for i in range(3) if bt["dice"][i]["f"] == "blank"]], 0.6
+            else:
+                continue
+            v = max((self.rerolled(w, s, value, uses, memo) for s in sets if s), default=FAR) - price
+            if v > best + 0.05:
+                best, first = v, a
+        return first if first in acts else {"t": "bgo"}
+
+    def k_btstart(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        """Potions before the roll: the one that raises the expected outcome most, when it is worth its marker."""
+        bt = w.g.bt
+        assert bt
+        tier = C.MONSTER[bt["token"][2]]["tier"] if bt["token"] else ""
+        bonus = w.monster_bonus(tier) if tier else 0.0
+        extra = tuple(bt["adj"].get(k, 0) for k in RES)
+        before = 0.0 if bt["no_before"] else w.ops(bt["cl"].get("before", []))
+        w.no_w = bt["no_w"]
+        now = w.battle(bt["enemy"], bt["cl"], bonus, extra)
+        best, bv = {"t": "bgo"}, 0.55
+        for a in acts:
             if a["t"] != "use":
                 continue
-            _inst, card = g.src_card(seat, a["src"], a["i"])
-            ab = card["abil"][a["a"]]
-            v = 0.0
+            ab = w.g.src_card(w.seat, a["src"], a["i"])[1]["abil"][a["a"]]
+            gain = 0.0
             if ab["give"]:
                 give = ab["give"][a["alt"]] if isinstance(ab["give"], list) else ab["give"]
-                v = sum(min(need[k], give.get(k, 0)) for k in need) + 0.15 * sum(give.values())
-                v -= 0.3 * ab["cost"].get("ch", 0) + 1.2 * ab["cost"].get("w", 0) + 1.0 * ab["cost"].get("ff", 0)
-            elif ab["mod"] in ("dbl_sh", "dbl_sw", "sh_sw"):
-                key = "sh" if ab["mod"] == "dbl_sh" else "sw"
-                gain = res["sh"] if ab["mod"] in ("dbl_sh", "sh_sw") else res["sw"]
-                v = min(need[key], gain) - 0.3
-            elif ab["mod"] in ("reroll1", "reroll_blank"):
-                v = 0.5 if any(d["f"] == "blank" for d in bt["dice"] if d["s"] == "b") else 0.2
-            if v > bv + 0.25:
-                best, bv = a, v
-        return best if best is not None else {"t": "bgo"}
+                more = tuple(x + give.get(k, 0) for x, k in zip(extra, RES, strict=True))
+                gain = w.battle(bt["enemy"], bt["cl"], bonus, more) - now
+            elif ab["mod"] == "no_before" and not bt["no_before"]:
+                gain = -before
+            elif ab["mod"] == "no_wound" and not bt["no_w"]:
+                w.no_w = True
+                gain = w.battle(bt["enemy"], bt["cl"], bonus, extra) - now
+                w.no_w = False
+            elif ab["mod"] == "reroll_any" and not bt["rr_any"]:
+                top = w.clause_values(bt["enemy"], bt["cl"], bonus)((99, 99, 99, 0, 0)) + before
+                gain = 0.4 * (top - now)
+            if gain > bv:
+                best, bv = a, gain
+        return best
 
-    # ---------------------------------------------------------------------------------- the turn menu
-    def k_turn(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
-        p = g.P[seat]
+    # ------------------------------------------------------------------------------------------ the turn menu
+    def k_turn(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
+        p, g = w.p, w.g
         by: dict[str, list[Action]] = {}
         for a in acts:
             by.setdefault(a["t"], []).append(a)
+        for a in by.get("sq", []):  # side quests go before the main quest: it takes the card away
+            _vp, kind, arg = w.quest["sides"][a["i"]]  # type: ignore[index]
+            cost = 0.0 if kind == "go" else w.ops([("spend", arg if kind == "lead" else {"g": arg})])
+            if _vp * VP + cost > 0.5:
+                return a
         if "main" in by:
             return by["main"][0]
-        if "sup" in by:
-            return max(by["sup"], key=lambda a: -g.P[a["s"]]["vp"])
-        need = self.need(g, seat)
-        if "sq" in by:
-            for a in by["sq"]:
-                vp_, kind, arg = C.QUEST[p["quest"]["id"]]["sides"][a["i"]]
-                if kind == "go":
-                    return a
-                cost = sum(arg.values()) if kind == "lead" else arg * GOLD
-                spare = (
-                    all(p["lead"][c] - n >= self.keep_for(g, seat, c) for c, n in arg.items())
-                    if kind == "lead"
-                    else p["gold"] - arg >= 2 + need["g"]
-                )
-                if spare and vp_ * VP >= cost * 0.9:
-                    return a
+        for a in by.get("sup", []):
+            if self.support_gain(w, a["s"]) > 0:
+                return a
         if "task" in by:
             return by["task"][0]
         for a in by.get("ex", []):
-            if need[a["c"]] > 0 or self.proof_wanted(g, seat, a["c"]):
+            if w.quest and w.quest["req"].get(a["c"], 0) > p["proof"][a["c"]]:
                 return a
-        use = self.pick_turn_ability(g, seat, by.get("use", []))
-        if use:
+        use = max(by.get("use", []), key=lambda a: self.ability(w, a), default=None)
+        if use and self.ability(w, use) > 0.4:
             return use
         for a in by.get("bribe", []):
-            if p["gold"] >= 4:
+            d = p["dev"][a["i"]]
+            keep = 3 if C.DEV[d["id"]]["abil"][0]["when"] == "battle" else 5
+            if p["gold"] >= keep and not w.need["g"] and d["ch"] < 2:
                 return a
-        n_done = g.turn["n"]
+        if "trade" in by:
+            offer = self.offer_trade(w, [a["s"] for a in by["trade"]])
+            if offer:
+                return offer
         if "stand" in by:
             return by["stand"][0]
-        if n_done < 2 and "act" in by:
-            return self.pick_action(g, seat, [a["r"] for a in by["act"]])
-        if "end" in by:
-            return by["end"][0]
-        return acts[0]
+        if g.turn["n"] < 2 and "act" in by:
+            return {"t": "act", "r": self.plan(w, [a["r"] for a in by["act"]])}
+        return by["end"][0] if "end" in by else acts[0]
 
-    def keep_for(self, g: Game, seat: int, c: str) -> float:
-        need = self.need(g, seat)
-        return need[c] if need[c] > 0 else 0.0
+    def support_gain(self, w: Worth, s: int) -> float:
+        """Helping another hero: 6 VP for us, 3 for them, and what it costs."""
+        return 6 * VP - 3 * VP / w.g.n + w.ops([("spend", C.QUEST[w.g.P[s]["quest"]["id"]]["sup"])])
 
-    def proof_wanted(self, g: Game, seat: int, c: str) -> bool:
-        q = g.quest_card(seat)
-        return bool(q and q["req"].get(c, 0) > g.P[seat]["proof"][c])
+    def arrive(self, w: Worth, loc: str, n: int, gold: int) -> float:
+        """Walking to a place: what the place gives and allows, and how the hero stands there."""
+        p = w.p
+        _, slots, heal = D.LOCS[loc]
+        value = -gold * w.gold_worth() - (self.LONG_ROAD if n >= 2 else 0.0)
+        leads = dict(p["lead"])
+        missing = dict(w.need)
+        for s in slots:  # a lead the quest needs shortens the way, any other counts for itself
+            c = max(s, key=lambda c: (w.lead[c], missing[c]))
+            leads[c] += 1
+            if missing[c] > 0:
+                missing[c] -= 1
+            else:
+                value += min(w.lead[c], 1.3)
+        if heal:
+            value += w.healed(w.wounds(), 1, "heart")[0]
+        left = sum(missing.values())
+        if w.quest:
+            for (vp, kind, arg), done in zip(w.quest["sides"], p["quest"]["sq"], strict=True):
+                if kind == "go" and not done:
+                    value += vp * VP / (1 + 1.6 * distance(loc, arg))
+            if loc == w.quest["loc"] and left <= 0:
+                value += 3.0
+        for h in p["held"]:
+            if h["kind"] == "task" and h["task"][0] == "go":
+                value += w.ops(h["task"][2]) / (1 + 1.6 * distance(loc, h["task"][1]))
+        for s in w.g.order_from(w.seat)[1:]:
+            q = w.g.P[s]["quest"]
+            if q and not q["sup"] and w.g.P[s]["loc"] == loc:
+                cost = C.QUEST[q["id"]]["sup"]
+                have = leads if "g" not in cost else {"g": p["gold"] - gold}
+                if all(have[c] >= k for c, k in cost.items()):
+                    value += max(0.0, self.support_gain(w, s))
+        if len(self.trail) > 1 and loc == self.trail[-2] and not (w.quest and loc == w.quest["loc"]):
+            value -= self.BACK
+        return value + w.way(loc, left) + w.region(D.region_of(loc))
 
-    def pick_turn_ability(self, g: Game, seat: int, uses: list[Action]) -> Action | None:
-        best, bv = None, 0.5
-        for a in uses:
-            _inst, card = g.src_card(seat, a["src"], a["i"])
-            if a["src"] == "gf" and card["id"] in ("GFC_12", "GFC_1", "GFC_19", "GFC_20", "GFC_18", "GFC_4"):
-                continue
-            v = self.ability_value(g, seat, a)
-            if v > bv:
-                best, bv = a, v
-        return best
+    def trips(self, w: Worth, far: int) -> dict[tuple[str, int], float]:
+        """Every place within reach -> how good it is to end the turn there."""
+        reach = D.paths(w.p["loc"], far).items()
+        return {k: self.arrive(w, *k, gold) for k, gold in reach if gold <= w.p["gold"]}
 
-    def brew_value(self, p: dict[str, Any]) -> float:
-        n = sum(1 for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Potion" and d["ch"] < 3)
-        return 0.6 + 0.7 * n if n else -3.0  # Brew with no potion to charge does nothing
-
-    def pick_action(self, g: Game, seat: int, rows: list[str]) -> Action:
-        p = g.P[seat]
-        best, bs = rows[0], -1e9
-        cells = g.wound_cells(seat)
-        wounded = sum(1 if v == 1 else 2 for _, v in cells)
-        need = self.need(g, seat)
-        hero = p["hero"]
+    def plan(self, w: Worth, rows: list[str]) -> str:
+        """The best pair of actions (one, when one is left) with the place the turn ends at; which one comes first."""
+        p, g = w.p, w.g
+        stay = w.way(p["loc"], sum(w.need.values())) + w.region(g.region(w.seat))
+        worth = {}
         for r in rows:
-            s = 0.0
-            if r == "rest":
-                s = wounded * 1.7 - 0.5
-                if not [x for x in D.WOUNDABLE if p["rows"][x]["wd"] == 0] or wounded >= 3:
-                    s += 3
-            elif r == "travel":
-                best_dest = -9.0
-                for (to, n), gold in D.paths(p["loc"], 2).items():
-                    if gold <= p["gold"]:
-                        best_dest = max(best_dest, self.loc_score(g, seat, to, n, gold))
-                cur = self.loc_score(g, seat, p["loc"], 0, 0)
-                s = (
-                    1.2
-                    + max(0.0, best_dest - cur) * 0.55
-                    + (
-                        1.0
-                        if g.quest_card(seat) and sum(need.values()) <= 0.01 and p["loc"] != g.quest_card(seat)["loc"]
-                        else 0
-                    )
-                )
+            if r == "travel":
+                v = max(self.trips(w, 2).values(), default=FAR) - stay
+                v += sum(1.2 for h in p["held"] if h["hk"] in ("urgent_pursuit", "hide_seek"))
+                v -= 2.0 * len(w.g.held_of(w.seat, "dangerous_travel"))
             elif r == "investigate":
-                w = self.lead_weight(g, seat)
-                s = 1.5 + max(w.values()) * 1.1 + (0.4 if sum(need.values()) > 0 else -0.6)
+                v = self.INVESTIGATE * max(w.inv_deck(c) for c in D.COLS)
+            elif r == "rest":
+                restless = w.g.held_of(w.seat, "restless")
+                v = 0.4 if restless else w.healed(w.wounds(), 2, "rest")[0]
             elif r == "develop":
-                s = 3.3 - 0.45 * len(p["dev"])
-            elif r == "special":
-                s = {
-                    "geralt": self.brew_value(p),
-                    "triss": 0.4 + 1.2 * sum(1 for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3),
-                    "dandelion": 1.7 + (1.2 if need["g"] > 0 else 0),
-                    "yarpen": 2.2,
-                }[hero]
-            if p["rows"][r]["ff"]:
-                s -= 1.9
-            if r in g.turn["acts"]:
-                s -= 9
-            if wounded >= 4 and r != "rest":
-                s -= 1.5
-            s += self.rng.random() * 0.12
-            if s > bs:
-                best, bs = r, s
-        return {"t": "act", "r": best}
+                v = self.DEVELOP - self.FADE * len(p["dev"])
+            else:
+                v = self.SPECIAL * self.special(w)
+            for h in p["held"]:
+                if h["kind"] == "task" and h["task"][0] == "act" and h["task"][1][0] == r:
+                    v += w.ops(h["task"][2])
+            worth[r] = v - (self.TOKEN if p["rows"][r]["ff"] else 0.0) + self.rng.random() * 0.05
+        order = sorted(rows, key=lambda r: -worth[r])[: 2 - g.turn["n"]]
+        # the road last: what the other action brings may change where to go; but first when it finishes the quest now
+        if len(order) == 2 and "travel" in order and not (w.quest and sum(w.need.values()) == 0):
+            order.remove("travel")
+        return order[0]
 
-
-CUSTOM_VALUE = {
-    "protector": 1.0,
-    "archery": 1.3,
-    "ally": 2.0,
-    "swap3": 0.2,
-    "lead_same": 2.5,
-    "yannic": 0.3,
-    "monster_move": 0.5,
-}
+    def special(self, w: Worth) -> float:
+        p = w.p
+        hero = p["hero"]
+        if hero == "geralt":
+            return 0.75 * sum(C.DEV[d["id"]]["trait"] == "Potion" and d["ch"] < 3 for d in p["dev"]) - 0.2
+        if hero == "triss":
+            spells = [d for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3]
+            tome = any(d["id"] == "XPTC_11" for d in p["dev"])
+            low = any(d["ch"] == 0 for d in spells)
+            return (1.4 if low else 0.8) * (1.6 if tome else 1.0) if spells else -1.0
+        if hero == "dandelion":
+            return max(2 * w.gold_worth(), w.lead["b"] if any(d["id"] == "XPDC_8" for d in p["dev"]) else 0.0)
+        return sum(sorted((w.ops(c["ops"]) for c in C.COMPANION.values()), reverse=True)[:2])

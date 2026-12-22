@@ -71,9 +71,9 @@ def unfate(n: int | str = 1, where: str = "sheet") -> Op:
     return ("unfate", n, where)
 
 
-def rfate(where: str = "mine", n: int = 1) -> Op:
-    """Place foul fate tokens in a region (mine | adj | any | each | each_free)."""
-    return ("rfate", where, n)
+def rfate(where: str = "mine", n: int = 1, able: bool = False) -> Op:
+    """Place foul fate tokens in a region (mine | adj | any | each | each_free); able: "if able", only a free space."""
+    return ("rfate", where, n, able)
 
 
 # ---- draws and the war
@@ -207,9 +207,9 @@ def discard_gf(n: int = 1) -> Op:
     return ("discard_gf", n)
 
 
-def hold(kind: str) -> Op:
-    """Keep this card in play: its standing effect is defined in cards.HELD[kind]."""
-    return ("hold", kind)
+def hold(kind: str, *ops: Op) -> Op:
+    """Keep this card in play: its standing effect is defined in cards.HELD[kind] (ops: what it runs when it fires)."""
+    return ("hold", kind, tuple(ops))
 
 
 # ---- more constructors
@@ -248,7 +248,7 @@ def ab(
     plus: tuple[dict[str, int], list[Op], bool] | None = None,
 ) -> dict[str, Any]:
     """An ability of a good fortune or development card. when: turn (operations) | battle | start (of battle) | travel
-    | investigate | invdraw | encounter | rest | quests | delay | action | complete | passive. cost: ch (marker on the
-    card), sp/sign/dg (a battle result), g, ff/w (suffer). give: battle results produced (a dict, or a list of
-    alternatives). plus: (extra cost, ops, replaces the main effect)."""
+    | investigate | invdraw | encounter | rest | quests | delay | action | complete | spell (a marker was spent from a
+    Spell) | passive. cost: ch (marker on the card), sp/sign/dg (a battle result), g, ff/w (suffer). give: battle
+    results produced (a dict, or a list of alternatives). plus: (extra cost, ops, replaces the main effect)."""
     return {"when": when, "ops": ops or [], "cost": cost or {}, "give": give, "once": once, "mod": mod, "plus": plus}

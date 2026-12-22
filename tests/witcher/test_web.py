@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import random
+import time
 from typing import Any
 
 import pytest
 
 from boardgames.testing import GameClient
+from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.web.room import Room, RoomError
 from witcher.web.spec import catalogue
@@ -184,6 +187,133 @@ def test_snapshots_hide_other_players_hands_and_quest_choices():
     assert "GFC_5" not in blob.replace("GFC_5_", "")  # nowhere in what the other player receives
     for zone in other["game"]["zones"].values():
         assert all(m["id"] is None for m in zone["mon"] if not m["up"])
+
+
+def _two_players_and_a_spectator(**settings: Any) -> tuple[Room, list[Inbox]]:
+    room, (host, guest) = _room(humans=2, bots=0, random_seats=False, **settings)
+    room.handle(guest.member_id, {"type": "hero", "hero": "geralt"})
+    room.handle(host.member_id, {"type": "start"})
+    game = room.game
+    assert game is not None
+    while game.pending["kind"] != "turn":
+        who = game.pending["who"]
+        room.handle((host if who == 0 else guest).member_id, {"type": "action", "action": game.legal_actions(who)[0]})
+    return room, [host, guest, _join(room, 2)]
+
+
+HOOKS = [
+    ("GFC_1", [("delay",)]),
+    ("GFC_4", [("hook", "quests")]),
+    ("GFC_10", [("hook", "rest")]),
+    ("GFC_12", [("hook", "encounter")]),
+    ("GFC_18", [("hook", "investigate")]),
+    ("GFC_19", None),
+    ("GFC_20", [("hook", "travel")]),
+    ("GFC_3", [("battle", {"att": 0, "def": 9, "sp": 0}, {})]),
+    ("GFC_8", [("battle", {"att": 0, "def": 9, "sp": 0}, {})]),
+    ("GFC_5", [("custom", "betrayal", ())]),
+    ("GFC_5", [("custom", "protector", ())]),
+]
+
+
+@pytest.mark.parametrize(("cid", "ops"), HOOKS)
+def test_no_prompt_tells_the_others_what_is_in_your_hand(cid, ops):
+    """Every moment a good fortune card opens a prompt: only its owner learns which card it is."""
+    room, (host, guest, watcher) = _two_players_and_a_spectator()
+    g = room.game
+    assert g is not None
+    hand = [cid, "GFC_6"]
+    g.gfdeck = [c for c in g.gfdeck if c not in hand]
+    g.P[0]["gf"] = [{"id": c, "ch": None} for c in hand]
+    g.P[0]["rows"]["travel"]["wd"] = 1
+    g.P[0]["gold"] = 5
+    g.pending = g.cont = None
+    g.events, g.lines = [], []
+    ctx = g.ctx(0, res={"sw": 4})
+    if ops is None:  # Shani: a setback was drawn
+        bad = next(c for c in g.idecks["r"] if C.INV[c]["setback"])
+        g.idecks["r"].remove(bad)
+        g.idecks["r"].append(bad)
+        ops = [("inv", "r", 1, 0)]
+    g.push(ops, ctx)
+    g.run()
+    for inbox in (host, guest, watcher):
+        inbox.messages.clear()
+    room._narrate()
+    room._emit({"kind": "move", "seat": 0, "events": g.events})
+    assert g.pending["who"] == 0 and g.pending["kind"] in ("choose", "cards", "battle")
+    mine = {*hand, *(x["id"] for x in g.P[0]["gf"])}
+    secrets = [f'"{c}"' for c in mine] + [C.GOOD[c]["title"] for c in mine]
+    owner = json.dumps(host.last_state, ensure_ascii=False)
+    assert cid in owner
+    for inbox in (guest, watcher):
+        blob = json.dumps(inbox.messages, ensure_ascii=False)
+        assert not [s for s in secrets if s in blob]
+        seen = inbox.last_state["game"]["pending"]
+        assert seen["kind"] == g.pending["kind"] and seen["who"] == 0 and "opts" not in seen
+        assert not isinstance(seen.get("cards"), list) and inbox.last_state["game"]["legal"] == []
+
+
+def test_a_trade_offer_is_public():
+    room, (host, _guest, watcher) = _two_players_and_a_spectator()
+    g = room.game
+    assert g is not None
+    g.P[1]["loc"] = g.P[0]["loc"]
+    room.handle(host.member_id, {"type": "action", "action": {"t": "trade", "s": 1, "give": {"g": 1}, "get": {}}})
+    assert watcher.last_state["game"]["pending"]["offer"]["give"] == {"g": 1}
+
+
+# ------------------------------------------------------------------ the turn timer
+def test_running_out_of_time_is_said_once_and_the_autopilot_finishes_the_turn():
+    room, (host, guest, _w) = _two_players_and_a_spectator(turn_timer=60)
+    g = room.game
+    assert g is not None
+    assert room._deadline is not None and g.active == 0
+    said = lambda: [e["text"] for e in room.log if "ran out of time" in e.get("text", "")]  # noqa: E731
+    before = room._step
+    room._timeout()
+    assert len(said()) == 1 and room._step == before  # nothing is played inside the timeout itself
+    assert room._is_auto(0) and not room._is_auto(1) and room.plan() is not None
+    with pytest.raises(RoomError):
+        room.handle(host.member_id, {"type": "action", "action": g.legal_actions(0)[0]})
+    while g.active == 0:
+        if g.pending["who"] == 0:
+            room.step_bots(limit=1)
+        else:  # the other hero answers a prompt themselves
+            room.handle(guest.member_id, {"type": "action", "action": g.legal_actions(1)[0]})
+    assert len(said()) == 1 and not room._is_auto(0)  # their next turn is their own again
+
+
+def test_the_driver_plays_a_timed_out_turn_with_one_message():
+    async def go() -> Room:
+        room, _ = _two_players_and_a_spectator(turn_timer=60)
+        assert room.game is not None and room._deadline is not None
+        room._deadline = (room._deadline[0], 0.0)
+        task = asyncio.create_task(room.drive())
+        for _ in range(500):
+            await asyncio.sleep(0.01)
+            if room.game.active != 0 or room.game.pending["who"] != 0:
+                break
+        room.close()
+        await task
+        return room
+
+    room = asyncio.run(go())
+    assert sum("ran out of time" in e.get("text", "") for e in room.log) == 1 and room._step > 1
+
+
+def test_a_trade_offer_does_not_give_the_active_hero_a_new_timer():
+    room, (host, guest, _w) = _two_players_and_a_spectator(turn_timer=60)
+    g = room.game
+    assert g is not None and room._deadline is not None
+    g.P[1]["loc"] = g.P[0]["loc"]
+    room._deadline = (room._deadline[0], time.monotonic() + 5)
+    offer = {"t": "trade", "s": 1, "give": {"g": 1}, "get": {}}
+    for _ in range(3):
+        room.handle(host.member_id, {"type": "action", "action": offer})
+        assert guest.last_state["game"]["time_left"] > 55  # the partner has their own time to answer
+        room.handle(guest.member_id, {"type": "action", "action": {"t": "decline"}})
+        assert host.last_state["game"]["time_left"] <= 5
 
 
 def test_chat_reactions_and_the_log():
