@@ -110,6 +110,8 @@ export const sfx = {
     }
     hiss(0.12, { gain: 0.2, at: 0.78, freq: 900, q: 1.5 });
   },
+  success: () => chord([587, 784, 1175], 0.28, { type: "triangle", gain: 0.09, stagger: 0.06 }),
+  fail: () => (tone(233, 0.2, { type: "triangle", gain: 0.12, slide: 0.8 }), tone(175, 0.32, { type: "triangle", gain: 0.11, at: 0.13, slide: 0.75 })),
   coin: () => (tone(1318, 0.09, { type: "square", gain: 0.06 }), tone(1760, 0.22, { type: "square", gain: 0.06, at: 0.07 })),
   spend: () => tone(1100, 0.12, { type: "square", gain: 0.04, slide: 0.6 }),
   lead: () => (tone(660, 0.1, { type: "triangle", gain: 0.1 }), tone(990, 0.14, { type: "triangle", gain: 0.08, at: 0.06 })),
@@ -132,7 +134,6 @@ export const sfx = {
   },
   monster: () => (tone(70, 0.7, { type: "sawtooth", gain: 0.17, slide: 1.4 }), tone(66, 0.7, { type: "square", gain: 0.07, at: 0.05, slide: 1.3 }), hiss(0.5, { gain: 0.06, freq: 200, q: 0.5 })),
   defeat: () => chord([196, 247, 294, 392], 0.5, { type: "triangle", gain: 0.1, stagger: 0.09 }),
-  card: () => hiss(0.14, { gain: 0.14, freq: 3200, q: 0.6, type: "highpass", slide: 0.5 }),
   flip: () => (hiss(0.1, { gain: 0.12, freq: 2600, q: 0.5, type: "highpass" }), tone(420, 0.07, { type: "triangle", gain: 0.07, at: 0.07 })),
   draw: () => (hiss(0.12, { gain: 0.12, freq: 3600, q: 0.6, type: "highpass" }), tone(660, 0.09, { type: "triangle", gain: 0.06, at: 0.05 })),
   token: () => (tone(300, 0.05, { type: "square", gain: 0.1 }), tone(210, 0.07, { type: "square", gain: 0.08, at: 0.04 })),

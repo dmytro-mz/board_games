@@ -23,6 +23,8 @@ const I = {
   hour: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h14M9 28h14M10 4c0 7 12 7 12 12S10 21 10 28M22 4c0 7-12 7-12 12s12 5 12 12"/></g>`,
   scroll: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h15a3 3 0 013 3v17H12a3 3 0 01-3-3z"/><path d="M9 5a3 3 0 00-3 3v2h3M12 25a3 3 0 01-6 0M14 11h9M14 15h9M14 19h6"/></g>`,
   crown: (c = 'currentColor') => `<g fill="${c}"><path d="M4 24L2 9l7 6 7-10 7 10 7-6-2 15z"/><rect x="4" y="25" width="24" height="3" rx="1"/></g>`,
+  zoomin: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M14 10v8M10 14h8"/></g>`,
+  zoomout: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M10 14h8"/></g>`,
   book: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M5 6c4-1.500 8-1.500 11 1 3-2.500 7-2.500 11-1v19c-4-1.500-8-1.500-11 1-3-2.500-7-2.500-11-1z"/><path d="M16 7v19"/></g>`,
   trade: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h20M20 6l5 5-5 5M27 21H7M12 16l-5 5 5 5"/></g>`,
   moon: (c = 'currentColor') => `<path fill="${c}" d="M24 20A11 11 0 0112 5a11 11 0 1012 15z"/>`,
@@ -115,8 +117,8 @@ function ribbon(name, L) {
   <path d="M${x + 6} ${y + h + 6}l-10 0 10 -6z" fill="#000" opacity=".5"/><path d="M${x + w - 6} ${y + h + 6}l10 0 -10 -6z" fill="#000" opacity=".5"/>
   <rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="${col}"/><rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="url(#bnShade)"/>
   <rect x="${x + 2}" y="${y + 3}" width="${w - 4}" height="${h - 6}" rx="2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.500"/><rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="none" stroke="${BR.ink}" stroke-opacity=".55" stroke-width="1.500"/>
-  <g transform="translate(${x + 20} ${y + h / 2})" fill="${BR.ink}" opacity=".6"><path d="${sym}"/></g><g transform="translate(${x + w - 20} ${y + h / 2})" fill="${BR.ink}" opacity=".6"><path d="${sym}"/></g>
-  <text x="${L.x}" y="${y + 26}" text-anchor="middle" class="locname" style="font-size:21px" fill="#150f0a" filter="url(#emb)">${name}</text>
+  <g class="lsym" fill="${BR.ink}" opacity=".6"><path transform="translate(${x + 20} ${y + h / 2})" d="${sym}"/><path transform="translate(${x + w - 20} ${y + h / 2})" d="${sym}"/></g>
+  <text x="${L.x}" y="${y + 26}" text-anchor="middle" class="locname" fill="#150f0a" filter="url(#emb)">${name}</text>
   ${L.heal ? `<g transform="translate(${L.x} ${y + h + 18})"><circle r="15" fill="#0b0705" opacity=".6"/><g transform="translate(-12 -12) scale(.75)">${I.heart('#f05866')}</g><circle r="15" fill="none" stroke="url(#bronze)" stroke-width="3"/></g>` : ''}</g>`;
 }
 const RIVERS = [['M1520 400C1470 470 1400 520 1360 600S1320 690 1240 735S1130 800 1070 850S1010 905 980 940', 11], ['M960 770C930 700 880 690 840 640S790 560 745 540S700 490 672 505', 9], ['M1200 1020C1150 1000 1100 1040 1040 1010S960 1060 930 1050', 7], ['M705 800C650 840 625 880 600 905S560 980 520 1020', 8], ['M1620 1010C1612 1080 1590 1120 1550 1170S1540 1260 1520 1300', 8], ['M1000 330C960 390 900 400 880 470S880 560 880 640', 7]];
@@ -265,8 +267,17 @@ function framePos(n, W, H) { const S = 30; if (n <= 20) return [15, 20 + n * (H 
 /* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset */
 function frameMarks(marks, W = 966, H = 644) {
   const seen = {}; let s = '';
-  for (const [id, v] of marks) { const [x, y] = framePos(v, W, H); const k = seen[v] = (seen[v] || 0) + 1; const off = (k - 1) * 5; s += `<g transform="translate(${x + off} ${y - off})">${vpDisc(id, v, 12.8)}</g>`; }
+  for (const [id, vp] of marks) {
+    const lap = Math.max(0, Math.ceil(vp / 80) - 1), v = vp - lap * 80; // past 80 the marker starts another round
+    const [x, y] = framePos(v, W, H), k = seen[v] = (seen[v] || 0) + 1, off = (k - 1) * 5;
+    const flag = lap ? lapFlag(HERO[id], lap, v >= 79 ? 19.5 : -19.5) : '';
+    s += `<g transform="translate(${x + off} ${y - off})">${flag}${vpDisc(id, v, 12.8)}</g>`;
+  }
   return s;
+}
+/* a second (third…) lap of the score track: a gold ring round the disc and a small "+80" plate beside it */
+function lapFlag(h, lap, dy) {
+  return `<circle r="16" fill="none" stroke="#ffe08a" stroke-width="2.4"/><g transform="translate(0 ${dy})"><rect x="-13" y="-7" width="26" height="14" rx="4" fill="${h.dark}" stroke="#ffe08a" stroke-width="1.2"/><text y="3.6" text-anchor="middle" font-family="Inter" font-weight="700" font-size="9.5" fill="#ffe9a8">+${lap * 80}</text></g>`;
 }
 /* only the score discs, as a layer over a frame drawn with no marks */
 function boardMarks(marks, W = 966, H = 644) { return `<svg class="frame" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${frameMarks(marks, W, H)}</svg>`; }
@@ -400,8 +411,9 @@ function cardQuest(o) {
 const medal3 = (inner, c1 = '#3a3430', c2 = '#0c0a08') => `<div class="k3med" style="--m1:${c1};--m2:${c2}"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
 function cardInv(o) { return `<div class="k3 k3i${o.setback ? ' k3sb' : ''}">${ribbon3(o.setback ? 'Setback' : 'Investigation', o.setback ? 'foul' : o.rc === C.red ? 'combat' : o.rc === C.blue ? 'magic' : 'diplomacy')}<div class="k3hd"><div class="k3ti">${o.title}</div></div><div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.trait ? `<div class="k3trait">${o.trait}</div>` : ''}</div>`; }
 function cardFoul(o) { return `<div class="k3 k3f">${ribbon3('Foul Fate', 'foul')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.skull('#e8e2f0', '#1a1620'))}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
-function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
-function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div><div class="k3mk">${Array.from({ length: 3 }, (_, i) => `<span class="mrk${i < (o.m || 0) ? '' : ' e'}"></span>`).join('')}</div></div>`; }
+function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
+const markers3 = (m) => `<div class="k3mk">${Array.from({ length: 3 }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}"></span>`).join('')}</div>`;
+function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div>${markers3(o.m || 0)}</div>`; }
 
 /* ---------------- monster tokens ---------------- */
 let _mid = 0;
@@ -434,6 +446,14 @@ function monsterArt(shape) {
     <path d="M93.5 40.5c1.5-1.6 4-1.4 4.6.4-.4 2-3.4 2.6-4.6-.4ZM106.5 40.5c-1.5-1.6-4-1.4-4.6.4.4 2 3.4 2.6 4.6-.4Z" fill="#0c0a08"/>${eyes([[95.8, 41], [104.2, 41]], '#b8ff8a')}
     <g transform="translate(142 12)" fill="#0e0c0a"><path d="M0 8c3-5 9-7 14-5l5-3-2 5c2 2 2 5 0 7-4 3-12 3-17-4Z"/><path d="M8 11l-2 5M12 11l1 5" stroke="#0e0c0a" stroke-width="1"/></g></svg>`;
   }
+  if (shape === 'arms') { // people, not beasts: crossed blades behind a battered shield
+    const blade = 'M97 142 95 40 100 22 105 40 103 142Z', hilt = 'M84 126h32v6H84ZM96 132h8v16h-8ZM100 146a5 5 0 1 1 0 9 5 5 0 0 1 0-9Z';
+    const sword = (a) => `<g transform="rotate(${a} 100 92)"><g filter="url(#${id}k)">${lit(blade, `url(#${id}m)`)}${lit(hilt, `url(#${id}d)`)}</g><path d="M100 30V124" stroke="#8a7c6c" stroke-width="1" opacity=".8"/></g>`;
+    const shield = 'M100 44C114 50 128 52 140 52 142 86 130 112 100 128 70 112 58 86 60 52 72 52 86 50 100 44Z';
+    return `<svg viewBox="0 0 200 150" class="m3art"><defs>${defs}</defs>${shadow(58, 142)}<g transform="translate(0 -4)"><g filter="url(#${id}r)">${sword(-42)}${sword(42)}<g filter="url(#${id}k)">${lit(shield, `url(#${id}d)`)}</g>
+    <path d="M100 52C112 57 123 59 133 59.500 133 86 123 107 100 120 77 107 67 86 67 59.500 77 59 88 57 100 52Z" fill="none" stroke="#8a7a66" stroke-width="1.6" opacity=".8"/><path d="M100 52V120M67.500 78H132.500" stroke="#6a5e52" stroke-width="1.4" opacity=".7"/>
+    <path d="M78 62l14 20-6 4 12 22M126 66l-9 12" stroke="#0a0806" stroke-width="1.6" fill="none"/></g><circle cx="100" cy="78" r="6" fill="#5a4e44" stroke="#c9b89c" stroke-width="1"/></g></svg>`;
+  }
   /* fleder: crouching, wings half-spread, horned */
   const wing = 'M82 58C72 46 60 34 48 24 40 16 30 14 18 18Q30 30 10 46Q32 58 18 76Q40 80 38 98Q58 86 79 99Z';
   const body = 'M100 128L90 126C86 132 84 138 86 142L72 143 66 141 60 143 62 138C62 128 66 118 72 110 74 104 76 100 80 96 80 84 80 70 82 58 86 56 88 52 88 48L79 35 90 44C88 34 84 24 81 11 88 22 94 32 96 40L100 40Z';
@@ -443,18 +463,33 @@ function monsterArt(shape) {
   <path d="M86 70C92 78 108 78 114 70M84 86C92 92 108 92 116 86M88 100C94 104 106 104 112 100" stroke="#6a5e52" stroke-width="1" fill="none" opacity=".55"/></g>
   ${eyes([[94.5, 52], [105.5, 52]], '#ff9a40')}<path d="M95 58l1.4 3.6 1.2-3M105 58l-1.4 3.6-1.2-3" stroke="#e8dcc6" stroke-width="1" fill="none"/></svg>`;
 }
-function monsterBig(name, kind, sword, shield, art, text, shape = 'bat', left = I.sword()) {
+/* An enemy in full: a monster token, or (kind "red" | "blue" | "purple" | "fate") the enemy a card makes you fight.
+   stats: [[icon svg, number], …] left, right and (a third one) below the drawing. */
+function monsterBig(name, kind, stats, text, shape = 'bat', long = false) {
   const bid = 'bn' + name.replace(/\W/g, '');
   const disc = (inner) => `<div class="m3disc"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
+  const stat = (cls, s) => (s ? `<div class="${cls}">${disc(s[0])}<div class="m3n">${s[1]}</div></div>` : '');
   return `<div class="m3 m3${kind}"><div class="m3in"><div class="m3pic">${monsterArt(shape)}</div>
   <svg class="m3ban" viewBox="0 0 220 60"><defs><linearGradient id="${bid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9d9b6"/><stop offset=".6" stop-color="#c9b28a"/><stop offset="1" stop-color="#9a8058"/></linearGradient></defs>
   <path d="M8 22 30 14 30 44 8 52 18 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/><path d="M212 22 190 14 190 44 212 52 202 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/>
   <path d="M30 14 40 20V48L30 44ZM190 14 180 20V48L190 44Z" fill="#5a4630"/>
   <path d="M36 6C80 0 140 0 184 6V40C140 34 80 34 36 40Z" fill="url(#${bid})" stroke="#3a2a18" stroke-width="1.4"/>
-  <path d="M40 10C82 5 138 5 180 10" stroke="#fff" stroke-opacity=".35" fill="none"/>
-  <text x="110" y="28" text-anchor="middle" class="m3nm">${name}</text></svg>
-  <div class="m3l">${disc(left)}<div class="m3n">${sword}</div></div><div class="m3r">${disc(I.shield('#1d150e', '#f6efdc'))}<div class="m3n">${shield}</div></div>
-  <div class="m3tx">${text}</div></div></div>`;
+  <path d="M40 10C82 5 138 5 180 10" stroke="#fff" stroke-opacity=".35" fill="none"/>${bannerName(name)}</svg>
+  ${stat('m3l', stats[0])}${stat('m3r', stats[1])}${stat('m3c', stats[2])}
+  <div class="m3tx${long ? ' long' : ''}">${text}</div></div></div>`;
+}
+/* the name on the banner: one line, or two smaller ones for a long card title */
+function bannerName(name) {
+  const line = (t, y, size) => `<text x="110" y="${y}" text-anchor="middle" class="m3nm" style="font-size:${size}px">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+  if (name.length <= 17) return line(name, 28, name.length <= 12 ? 23 : name.length <= 14 ? 20 : 17);
+  const words = name.split(' ');
+  let cut = 1, best = 99;
+  for (let i = 1; i < words.length; i++) {
+    const longest = Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length);
+    if (longest < best) [best, cut] = [longest, i];
+  }
+  const size = Math.min(16, 270 / best);
+  return line(words.slice(0, cut).join(' '), 18, size) + line(words.slice(cut).join(' '), 33, size);
 }
 
 /* ---- board4.js ---- */

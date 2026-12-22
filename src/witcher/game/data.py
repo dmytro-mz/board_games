@@ -178,13 +178,11 @@ HEROES: dict[str, dict[str, Any]] = {
     },
 }
 HERO_ORDER = ("geralt", "triss", "dandelion", "yarpen")
-SPECIAL_ROW_NAME = {"brew": "Brew", "prepare": "Prepare", "sing": "Sing", "command": "Command"}
 
 # ------------------------------------------------------------------------------------------------ war track
 WAR_TRACK = ("ff", "bronze", "ff", "silver", "ff")  # clockwise from the top; the marker starts on the top space
 TIERS = ("bronze", "silver", "gold")
 START_OBSTACLES = {"gray": "bronze", "purple": "bronze", "red": "bronze", "blue": "ff", "yellow": "ff", "green": "ff"}
-VP_LIMIT = 80  # the track wraps past 80
 
 
 def catalogue() -> dict[str, Any]:

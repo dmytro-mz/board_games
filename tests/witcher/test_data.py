@@ -97,8 +97,18 @@ def test_card_numbers_match_the_reference():
     ours = {}
     for c, q in C.QUEST.items():  # The Mad Priest is fought among the consequences
         fight = next((op for op in [q["fight"], *q["cons"]] if op and op[0] == "battle"), None)
-        ours[c] = {"fight": stats(fight[1]) if fight else None, "loc": q["loc"], "vp": q["vp"]}
+        pays = {"go": lambda a: {"go": a}, "defeat": lambda _: {"defeat": 1}, "gold": lambda a: {"pay": {"g": a}}}
+        ours[c] = {
+            "fight": stats(fight[1]) if fight else None,
+            "loc": q["loc"],
+            "vp": q["vp"],
+            "proof": q["req"],
+            "sides": [{"vp": vp, **pays.get(kind, lambda a: {"pay": a})(arg)} for vp, kind, arg in q["sides"]],
+            "support": q["sup"],
+        }
     assert ours == ref["quests"]
+    battles = {c: stats(x["enemy"]) for c, x in catalogue()["cards"].items() if x.get("enemy") and c not in C.QUEST}
+    assert battles == ref["battles"]
     assert sorted(c for c, i in C.INV.items() if i["setback"]) == sorted(ref["setbacks"])
 
 
@@ -112,7 +122,19 @@ def test_card_words_are_complete_and_grammatical():
     assert "3 VP" in words["BFC_36"] and "2 VP" in words["BFC_36"]
     assert "Triss" in words["TMD_32"] and "Triss" not in words["BFC_11"]
     assert "any deck" in words["XPTC_9"] and "if able" in words["TDD_28"]
-    assert "their hero dice" in words["BFC_34"]
+    assert "rolls their hero dice" in words["BFC_34"] and "they suffer {w}" in words["BFC_34"]
+    assert "Each hero in your region suffers {ws}" in words["EBC_4"] and "each hero in your region: " not in road
+    for cid, text in words.items():
+        assert ": suffer {w}{w}. " not in text or "Each hero" not in text, cid
+        assert "hero: " not in text and "region: " not in text, (cid, text)
+
+
+def test_every_quest_has_a_story_of_its_own():
+    from witcher.game.lore import LORE
+
+    assert set(LORE) == set(C.QUEST) and all(len(lines) == 6 and all(lines) for lines in LORE.values())
+    said = [line for lines in LORE.values() for line in lines]
+    assert len(set(said)) == len(said)
 
 
 def test_held_cards_are_all_defined():

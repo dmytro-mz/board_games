@@ -1,4 +1,116 @@
 {
+"battles": {
+"BFC_28": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"BFC_35": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"BFC_9": {
+"att": 0,
+"def": 3,
+"sp": 0
+},
+"TCD_1": {
+"att": 2,
+"def": 2,
+"sp": 0
+},
+"TCD_10": {
+"att": 2,
+"def": 3,
+"sp": 0
+},
+"TCD_13": {
+"att": 2,
+"def": 0,
+"sp": 0
+},
+"TCD_2": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"TCD_31": {
+"att": 0,
+"def": 3,
+"sp": 0
+},
+"TCD_33": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"TCD_35": {
+"att": 0,
+"def": 4,
+"sp": 0
+},
+"TCD_37": {
+"att": 4,
+"def": 0,
+"sp": 0
+},
+"TCD_39": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"TCD_4": {
+"att": 2,
+"def": 0,
+"sp": 0
+},
+"TCD_5": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"TCD_6": {
+"att": 3,
+"def": 2,
+"sp": 0
+},
+"TCD_7": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"TCD_9": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"TDD_26": {
+"att": 2,
+"def": 2,
+"sp": 1
+},
+"TMD_31": {
+"att": 2,
+"def": 2,
+"sp": 0
+},
+"TMD_34": {
+"att": 0,
+"def": 2,
+"sp": 2
+},
+"TMD_36": {
+"att": 0,
+"def": 2,
+"sp": 2
+},
+"TMD_37": {
+"att": 1,
+"def": 1,
+"sp": 2
+}
+},
 "monsters": {
 "EBC_1": {
 "att": 4,
@@ -155,6 +267,25 @@
 "QCC_1": {
 "fight": null,
 "loc": "Ard Carraigh",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Brokilon",
+"vp": 3
+},
+{
+"pay": {
+"p": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 },
 "QCC_10": {
@@ -164,6 +295,23 @@
 "sp": 0
 },
 "loc": "Cintra",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"defeat": 1,
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QCC_11": {
@@ -173,6 +321,27 @@
 "sp": 0
 },
 "loc": "Jaruga",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+},
+{
+"pay": {
+"p": 2
+},
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 16
 },
 "QCC_12": {
@@ -182,6 +351,24 @@
 "sp": 0
 },
 "loc": "Rivia",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+},
+{
+"go": "Cintra",
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 8
 },
 "QCC_13": {
@@ -191,6 +378,25 @@
 "sp": 0
 },
 "loc": "Kaer Morhen",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"p": 2
+},
+"vp": 3
+},
+{
+"go": "Mahakam",
+"vp": 3
+}
+],
+"support": {
+"g": 3
+},
 "vp": 12
 },
 "QCC_14": {
@@ -200,6 +406,26 @@
 "sp": 0
 },
 "loc": "Brokilon",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"pay": {
+"g": 3
+},
+"vp": 3
+},
+{
+"pay": {
+"b": 4
+},
+"vp": 5
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QCC_15": {
@@ -209,6 +435,26 @@
 "sp": 0
 },
 "loc": "Maribor",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+},
+{
+"pay": {
+"g": 3
+},
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 8
 },
 "QCC_16": {
@@ -218,16 +464,73 @@
 "sp": 0
 },
 "loc": "Vengerberg",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"defeat": 1,
+"vp": 3
+},
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+}
+],
+"support": {
+"g": 3
+},
 "vp": 12
 },
 "QCC_2": {
 "fight": null,
 "loc": "Wyzima",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"defeat": 1,
+"vp": 3
+},
+{
+"pay": {
+"g": 2
+},
+"vp": 2
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 },
 "QCC_3": {
 "fight": null,
 "loc": "Shaerrawedd",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"r": 3
+},
+"vp": 4
+},
+{
+"go": "Brokilon",
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QCC_4": {
@@ -237,11 +540,47 @@
 "sp": 0
 },
 "loc": "Oxenfurt",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Kaer Morhen",
+"vp": 3
+},
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QCC_5": {
 "fight": null,
 "loc": "Mahakam",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Dol Blathanna",
+"vp": 3
+},
+{
+"defeat": 1,
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 12
 },
 "QCC_6": {
@@ -251,6 +590,24 @@
 "sp": 0
 },
 "loc": "Novigrad",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"r": 3
+},
+"vp": 4
+}
+],
+"support": {
+"p": 3
+},
 "vp": 8
 },
 "QCC_7": {
@@ -260,6 +617,24 @@
 "sp": 0
 },
 "loc": "Tretogor",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"go": "Maribor",
+"vp": 3
+},
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+}
+],
+"support": {
+"b": 3
+},
 "vp": 8
 },
 "QCC_8": {
@@ -268,7 +643,25 @@
 "def": 3,
 "sp": 0
 },
-"loc": "Du\u00e9n Canell",
+"loc": "Duén Canell",
+"proof": {
+"r": 2
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"b": 4
+},
+"vp": 5
+}
+],
+"support": {
+"p": 3
+},
 "vp": 8
 },
 "QCC_9": {
@@ -278,6 +671,25 @@
 "sp": 0
 },
 "loc": "Ellander",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Kaer Morhen",
+"vp": 3
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 },
 "QDC_1": {
@@ -287,161 +699,770 @@
 "sp": 0
 },
 "loc": "Tretogor",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 16
 },
 "QDC_10": {
 "fight": null,
 "loc": "Novigrad",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"go": "Vengerberg",
+"vp": 3
+},
+{
+"go": "Jaruga",
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 8
 },
 "QDC_11": {
 "fight": null,
 "loc": "Wyzima",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Kaer Morhen",
+"vp": 3
+},
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+}
+],
+"support": {
+"p": 3
+},
 "vp": 12
 },
 "QDC_12": {
 "fight": null,
 "loc": "Cintra",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"pay": {
+"b": 3
+},
+"vp": 3
+},
+{
+"go": "Vengerberg",
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QDC_13": {
 "fight": null,
 "loc": "Ard Carraigh",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"go": "Jaruga",
+"vp": 3
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QDC_14": {
 "fight": null,
 "loc": "Dol Blathanna",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+},
+{
+"go": "Wyzima",
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 16
 },
 "QDC_15": {
 "fight": null,
 "loc": "Shaerrawedd",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"pay": {
+"r": 3
+},
+"vp": 4
+},
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+}
+],
+"support": {
+"p": 3
+},
 "vp": 8
 },
 "QDC_16": {
 "fight": null,
 "loc": "Vengerberg",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+},
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QDC_2": {
 "fight": null,
-"loc": "Du\u00e9n Canell",
+"loc": "Duén Canell",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"pay": {
+"p": 3
+},
+"vp": 4
+},
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+}
+],
+"support": {
+"b": 3
+},
 "vp": 8
 },
 "QDC_3": {
 "fight": null,
 "loc": "Rivia",
+"proof": {
+"g": 13
+},
+"sides": [
+{
+"go": "Cintra",
+"vp": 3
+},
+{
+"pay": {
+"r": 2
+},
+"vp": 3
+}
+],
+"support": {
+"g": 3
+},
 "vp": 12
 },
 "QDC_4": {
 "fight": null,
 "loc": "Ellander",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"p": 3
+},
+"vp": 4
+}
+],
+"support": {
+"g": 3
+},
 "vp": 12
 },
 "QDC_5": {
 "fight": null,
 "loc": "Tretogor",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+},
+{
+"go": "Vengerberg",
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QDC_6": {
 "fight": null,
 "loc": "Maribor",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Shaerrawedd",
+"vp": 3
+},
+{
+"pay": {
+"g": 2
+},
+"vp": 2
+}
+],
+"support": {
+"b": 3
+},
 "vp": 16
 },
 "QDC_7": {
 "fight": null,
 "loc": "Oxenfurt",
+"proof": {
+"p": 2
+},
+"sides": [
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+},
+{
+"pay": {
+"b": 4
+},
+"vp": 5
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QDC_8": {
 "fight": null,
 "loc": "Brokilon",
+"proof": {
+"p": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"r": 2
+},
+"vp": 3
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 },
 "QDC_9": {
 "fight": null,
 "loc": "Jaruga",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"pay": {
+"p": 3
+},
+"vp": 4
+},
+{
+"go": "Cintra",
+"vp": 3
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QMC_1": {
 "fight": null,
 "loc": "Wyzima",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"pay": {
+"g": 2
+},
+"vp": 2
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"g": 3
+},
 "vp": 16
 },
 "QMC_10": {
 "fight": null,
 "loc": "Brokilon",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+},
+{
+"pay": {
+"g": 4
+},
+"vp": 4
+}
+],
+"support": {
+"b": 3
+},
 "vp": 8
 },
 "QMC_11": {
 "fight": null,
 "loc": "Dol Blathanna",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Brokilon",
+"vp": 3
+},
+{
+"pay": {
+"r": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 },
 "QMC_12": {
 "fight": null,
 "loc": "Shaerrawedd",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"r": 4
+},
+"vp": 5
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QMC_13": {
 "fight": null,
 "loc": "Maribor",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Novigrad",
+"vp": 3
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 12
 },
 "QMC_14": {
 "fight": null,
 "loc": "Ellander",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Duén Canell",
+"vp": 3
+},
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+}
+],
+"support": {
+"p": 3
+},
 "vp": 12
 },
 "QMC_15": {
 "fight": null,
 "loc": "Vengerberg",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"go": "Oxenfurt",
+"vp": 3
+},
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+}
+],
+"support": {
+"p": 3
+},
 "vp": 8
 },
 "QMC_16": {
 "fight": null,
 "loc": "Tretogor",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"pay": {
+"b": 3
+},
+"vp": 4
+},
+{
+"pay": {
+"p": 2
+},
+"vp": 3
+}
+],
+"support": {
+"r": 3
+},
 "vp": 12
 },
 "QMC_2": {
 "fight": null,
 "loc": "Tretogor",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Oxenfurt",
+"vp": 3
+},
+{
+"pay": {
+"g": 2
+},
+"vp": 2
+}
+],
+"support": {
+"r": 3
+},
 "vp": 16
 },
 "QMC_3": {
 "fight": null,
 "loc": "Oxenfurt",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"pay": {
+"p": 3
+},
+"vp": 4
+},
+{
+"pay": {
+"b": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 12
 },
 "QMC_4": {
 "fight": null,
 "loc": "Jaruga",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Kaer Morhen",
+"vp": 3
+},
+{
+"pay": {
+"r": 3
+},
+"vp": 4
+}
+],
+"support": {
+"b": 3
+},
 "vp": 12
 },
 "QMC_5": {
 "fight": null,
 "loc": "Kaer Morhen",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"go": "Duén Canell",
+"vp": 3
+},
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+}
+],
+"support": {
+"p": 3
+},
 "vp": 8
 },
 "QMC_6": {
 "fight": null,
 "loc": "Ard Carraigh",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"go": "Oxenfurt",
+"vp": 3
+},
+{
+"pay": {
+"b": 4
+},
+"vp": 5
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QMC_7": {
 "fight": null,
 "loc": "Cintra",
+"proof": {
+"b": 2
+},
+"sides": [
+{
+"go": "Mahakam",
+"vp": 3
+},
+{
+"pay": {
+"p": 4
+},
+"vp": 5
+}
+],
+"support": {
+"g": 3
+},
 "vp": 8
 },
 "QMC_8": {
 "fight": null,
 "loc": "Mahakam",
+"proof": {
+"b": 1,
+"p": 1
+},
+"sides": [
+{
+"go": "Novigrad",
+"vp": 3
+},
+{
+"pay": {
+"p": 3
+},
+"vp": 4
+}
+],
+"support": {
+"g": 3
+},
 "vp": 12
 },
 "QMC_9": {
 "fight": null,
 "loc": "Cintra",
+"proof": {
+"b": 1,
+"r": 1
+},
+"sides": [
+{
+"go": "Novigrad",
+"vp": 3
+},
+{
+"pay": {
+"r": 2
+},
+"vp": 3
+}
+],
+"support": {
+"p": 3
+},
 "vp": 16
 }
 },

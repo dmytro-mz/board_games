@@ -50,13 +50,22 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     if await page.locator(".v-over").count():
         await shot(page, "over", seen, shots)
         return "over"
-    for sel, name in ((".reveal", "reveal"), (".v-zoom", "zoom")):
+    if await page.locator("#modal.wait, #dockw.landing").count():
+        return None  # the dice are still rolling: the question that follows is not on the screen yet
+    for sel, name in ((".bres", "result"), (".reveal", "reveal"), (".v-zoom", "zoom")):
         if await page.locator(sel).count():
             await shot(page, name, seen, shots)
             await page.locator(sel).first.click(force=True)
     cards = page.locator(".v-pick .pickc")
     if await cards.count():
         await shot(page, "pick-cards", seen, shots)
+        skip = page.locator(".v-pick .pickend .btn")
+        if await skip.count() and rng.random() < 0.4:
+            await skip.click(force=True)
+            return "pick none"
+        if rng.random() < 0.1:  # a look at the board and back
+            await page.click("[data-a=aside]", force=True)
+            await page.click("[data-a=asideback]", force=True)
         await cards.nth(rng.randrange(await cards.count())).click(force=True)
         return "pick card"
     if await page.locator(".v-battle").count() and not await page.locator(".dock:not(.wait)").count():
@@ -72,7 +81,7 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
         if await use.count() and rng.random() < 0.5:
             await use.first.click(force=True)
             return "battle: use"
-        go = page.locator(".v-battle .btn.pri[data-a]")
+        go = page.locator(".v-battle .bend .btn.pri[data-a]")
         if await go.count():
             await go.first.click(force=True)
             return "battle: go"

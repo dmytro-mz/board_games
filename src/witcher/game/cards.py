@@ -116,7 +116,6 @@ def _df(vp: int) -> tuple:
 
 
 P3, B3, R3, G3 = {"p": 3}, {"b": 3}, {"r": 3}, {"g": 3}
-RC, MB, DP = "r", "b", "p"
 
 _q(
     "QCC_1",
@@ -884,7 +883,8 @@ _m("EBC_8", "Frightener", 4, 3, before=[fate_row("travel")], swok=[vp(2)], shbad
 
 
 def _g(cid: str, title: str, abil: list, keep: int = 0) -> None:
-    GOOD[cid] = {"id": cid, "title": title, "abil": abil, "keep": keep}
+    """keep: the card is played during the hero's turn and stays, face up, with that many markers to spend later."""
+    GOOD[cid] = {"id": cid, "title": title, "abil": [ab("turn", mod="keep"), *abil] if keep else abil, "keep": keep}
 
 
 _g("GFC_1", "Hooded Traveler", [ab("delay", [custom("stop_delay")], plus=({"g": 1}, [custom("force_delay")], False))])
@@ -945,13 +945,18 @@ _d("XPGC_3", "Heliotrop", "Witcher Sign", [ab(B, cost={"sign": 1}, mod="dbl_sh",
 _d("XPGC_4", "Yrden", "Witcher Sign", [ab(B, cost={"sign": 1}, give={"sp": 1}, once=B)], chargeable=False)
 _d("XPGC_5", "Aard", "Witcher Sign", [ab(B, cost={"sign": 1}, mod="dbl_sw", once=B)], chargeable=False)
 _d("XPGC_6", "Axii", "Witcher Sign", [ab(B, cost={"sign": 1}, mod="sh_sw", once=B)], chargeable=False)
-_d("XPGC_7", "Blizzard Potion", "Potion", [ab("start", cost={"ch": 1}, mod="no_before")])
-_d("XPGC_8", "Brock Potion", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any")])
-_d("XPGC_9", "Petri's Philtre", "Potion", [ab("start", cost={"ch": 1}, give={"sign": 1})])
-_d("XPGC_10", "Maribor Forest", "Potion", [ab("start", cost={"ch": 1}, give=[{"sw": 1}, {"sh": 1}, {"sign": 1}])])
-_d("XPGC_11", "De Vries' Extract", "Potion", [ab("start", cost={"ch": 1}, give={"sp": 2})])
-_d("XPGC_12", "White Raffard's Decoction", "Potion", [ab("start", cost={"ch": 1}, mod="no_wound")])
-_d("XPGC_13", "Zeugl's Vigor", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any")])
+_d("XPGC_7", "Blizzard Potion", "Potion", [ab("start", cost={"ch": 1}, mod="no_before", once=B)])
+_d("XPGC_8", "Brock Potion", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any", once=B)])
+_d("XPGC_9", "Petri's Philtre", "Potion", [ab("start", cost={"ch": 1}, give={"sign": 1}, once=B)])
+_d(
+    "XPGC_10",
+    "Maribor Forest",
+    "Potion",
+    [ab("start", cost={"ch": 1}, give=[{"sw": 1}, {"sh": 1}, {"sign": 1}], once=B)],
+)
+_d("XPGC_11", "De Vries' Extract", "Potion", [ab("start", cost={"ch": 1}, give={"sp": 2}, once=B)])
+_d("XPGC_12", "White Raffard's Decoction", "Potion", [ab("start", cost={"ch": 1}, mod="no_wound", once=B)])
+_d("XPGC_13", "Zeugl's Vigor", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any", once=B)])
 _d("XPGC_14", "Witcher Medallion", "Witcher Gear", [ab(B, cost={"ff": 1}, give={"sign": 1}, once=B)], chargeable=False)
 _d("XPGC_15", "Anathema", "Witcher Gear", [ab(B, cost={"w": 1}, give={"sw": 2}, once=B)], chargeable=False)
 

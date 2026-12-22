@@ -5,14 +5,16 @@ import { card } from "./state.js";
 
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const QTYPE = { c: "Combat", m: "Magic", d: "Diplomacy" };
-const QCOL = { c: "#c8404f", m: "#3f93d8", d: "#8a5bd0" };
-const PROOF = { r: "r", b: "b", p: "p" };
 const SHAPE = {
-  ESC_1: "wolf", ESC_2: "bat", ESC_3: "antler", ESC_4: "antler", ESC_5: "wolf", ESC_6: "antler", ESC_7: "wolf", ESC_8: "bat", ESC_9: "wolf", ESC_10: "wolf", ESC_11: "antler",
-  EMC_1: "bat", EMC_2: "wolf", EMC_3: "antler", EMC_4: "antler", EMC_5: "wolf", EMC_6: "antler", EMC_7: "bat", EMC_8: "bat", EMC_9: "bat", EMC_10: "wolf", EMC_11: "antler",
+  ESC_1: "wolf", ESC_2: "bat", ESC_3: "arms", ESC_4: "arms", ESC_5: "wolf", ESC_6: "antler", ESC_7: "wolf", ESC_8: "bat", ESC_9: "wolf", ESC_10: "wolf", ESC_11: "arms",
+  EMC_1: "bat", EMC_2: "wolf", EMC_3: "arms", EMC_4: "antler", EMC_5: "wolf", EMC_6: "antler", EMC_7: "bat", EMC_8: "bat", EMC_9: "bat", EMC_10: "wolf", EMC_11: "antler",
   EBC_1: "bat", EBC_2: "wolf", EBC_3: "bat", EBC_4: "antler", EBC_5: "antler", EBC_6: "antler", EBC_7: "bat", EBC_8: "antler",
 }; // fmt: skip
-export const shapeOf = (id) => SHAPE[id] || "wolf";
+export const shapeOf = (id) => SHAPE[id] || "arms"; // a battle on a card: beasts by name, people as crossed blades
+Object.assign(SHAPE, {
+  QCC_4: "bat", QCC_7: "bat", QCC_8: "wolf", QCC_9: "wolf", QCC_11: "antler", QCC_13: "antler", QCC_15: "antler", QCC_16: "wolf",
+  TCD_2: "wolf", TCD_5: "bat", TCD_10: "antler", TCD_31: "wolf", TCD_35: "antler", TMD_34: "antler", TMD_36: "antler", TMD_37: "antler",
+}); // fmt: skip
 export const DEV_COL = { "Witcher Sign": "#c8404f", Potion: "#d9733a", "Witcher Gear": "#9a8f7a", Spell: "#3f93d8", "Magical Object": "#7a6bd4", Friend: "#8a5bd0", Skill: "#b07ae0", Armor: "#8f99a6", Weapon: "#d9a93a", Item: "#5e9d5c" };
 
 export function costIcons(cost, s = 15) {
@@ -21,36 +23,25 @@ export function costIcons(cost, s = 15) {
     .join("");
 }
 
-// quest cards print a short story; ours are our own words, one of a few per kind of quest (the same card always gets the same)
-const FLAV = {
-  c: ["Steel is the only argument this job understands.", "Someone has to stand between the village and what hunts it.", "A notice on a post, a fat purse and no questions asked."],
-  m: ["Old power stirs here, and the Lodge wants to know why.", "A spell gone wrong leaves traces only a trained eye can read.", "A forgotten tower keeps a secret worth the trouble."],
-  d: ["A word in the right ear is worth more than a sword.", "Nobles quarrel and merchants scheme: someone must broker peace.", "Promises, favours and a little flattery open every gate."],
-}; // fmt: skip
-const GO = ["Ask around in <b>{}</b>: go there.", "A witness waits in <b>{}</b>: go there.", "Check an old rumour: go to <b>{}</b>."];
-const SPEND = ["Follow the trail: spend {}.", "Loosen a few tongues: spend {}.", "Dig through the records: spend {}."];
-
 export function questFace(id, mine) {
   const q = card(id);
-  const k = hash(id);
+  const [open, main, ...steps] = q.lore; // our own words for every quest: opening, main, side 1, side 2, support, end
+  const [, , help, end] = steps;
   const done = mine ? [...mine.sq, mine.sup] : [0, 0, 0];
-  const type = QTYPE[q.deck];
   const req = Object.entries(q.req);
-  const proofs = req.filter(([c]) => c !== "g").flatMap(([c, n]) => Array(n).fill(PROOF[c]));
+  const proofs = req.filter(([c]) => c !== "g").flatMap(([c, n]) => Array(n).fill(c));
   const res = q.req.g ? `<span class="cnt" style="font-size:13px">${A.sv("coin", 16)}${q.req.g}</span>` : "";
   const side = (s, i) => {
-    if (s.kind === "go") return GO[(k + i) % 3].replace("{}", s.arg);
-    if (s.kind === "defeat") return "Clear the road: defeat a monster.";
-    const price = fmt(s.text, true).replace(/(<\/svg>)(?=<svg)/g, "$1");
-    return s.kind === "gold" ? `Pay an informant: spend ${price}.` : SPEND[(k + i) % 3].replace("{}", price);
+    const todo = s.kind === "go" ? `go to <b>${s.arg}</b>` : s.kind === "defeat" ? `defeat a ${fmt("{en}", true)}` : `spend <span class="tp">${costIcons(s.kind === "gold" ? { g: s.arg } : s.arg, 17)}</span>`;
+    return `${steps[i]}: ${todo}`;
   };
   const costOf = (s) => (s.kind === "go" || s.kind === "defeat" ? "go" : s.kind === "gold" ? [s.arg, "gold"] : [Object.values(s.arg)[0], Object.keys(s.arg)[0]]);
   const supCost = q.sup.g ? [q.sup.g, "gold"] : [Object.values(q.sup)[0], Object.keys(q.sup)[0]];
-  const main = q.fight ? `Bring the proof to <b>${q.loc}</b>; a battle waits there first.` : `Bring the proof to <b>${q.loc}</b> and see the job through.`;
-  const tight = q.cons.length + (q.fight || "").length + (q.title.length > 22 ? 40 : 0) > 140; // a long story leaves no room for the opening line
+  const fight = q.fight ? `<span class="fightln">${fmt(q.fight, true)}</span>` : "";
+  const size = (q.fight ? 70 : 0) + open.length + main.length + steps.join("").length + (q.cons + (q.fight || "")).replace(/\{\w+\}/g, "xx").length;
   return A.cardQuest({
-    cls: tight ? "k3tight" : "", type, vp: q.vp, title: q.title, flav: tight ? "" : FLAV[q.deck][k % 3], loc: q.loc, proofs: q.req.g ? null : proofs, res, main, sides: q.sides.map(side),
-    sup: `Lend a hand here: spend ${costIcons(q.sup, 18)}`, story: "", cons: (q.fight ? `<span class="fightln">${fmt(q.fight, true)}</span>` : "") + fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
+    cls: size > 440 ? "k3tight" : size > 300 ? "k3mid" : "", type: QTYPE[q.deck], vp: q.vp, title: q.title, flav: open, loc: q.loc, proofs: q.req.g ? null : proofs, res,
+    main: `<i>${main}</i>${fight}`, sides: q.sides.map(side), sup: `${help}: spend <span class="tp">${costIcons(q.sup, 17)}</span>`, story: end, cons: fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
     v: [q.sides[0].vp, q.sides[1].vp, "3 (6)"], done, qt: { c: "combat", m: "magic", d: "diplomacy" }[q.deck],
   }); // fmt: skip
 }
@@ -74,7 +65,7 @@ export function cardFace(id, o = {}) {
     case "fate":
       return sized(A.cardFoul({ title: c.title, seed, flav: "", body: fmt(c.text, true) }), c.text);
     case "good":
-      return sized(A.cardGood({ title: c.title, seed, flav: "", body: fmt(c.text, true) }), c.text);
+      return sized(A.cardGood({ title: c.title, seed, flav: "", body: fmt(c.text, true), m: o.ch }), c.text);
     case "dev":
       return sized(A.cardDev({ hero: HTYPE[c.hero], seed, title: c.title, type: c.trait, body: fmt(c.text, true), m: o.ch ?? c.ch0 }), c.text);
     case "monster":
@@ -87,31 +78,34 @@ export function cardFace(id, o = {}) {
   return "";
 }
 
-// a monster's drawing gets fresh element ids on every call: the same face is kept, so a re-render can skip it
+// an enemy's drawing gets fresh element ids on every call: the same drawing is kept, so a re-render can skip it
 const FACES = new Map();
-export function monsterFace(id, text) {
-  const key = `${id}|${text ?? ""}`;
-  let face = FACES.get(key);
+const QKIND = { c: "red", m: "blue", d: "purple", r: "red", b: "blue", p: "purple" };
+
+/** The big token of a monster, or of the enemy a card makes you fight. `mark(key)` gives each outcome clause a class. */
+export function enemyFace(id, mark = () => "") {
+  let face = FACES.get(id);
   if (!face) {
     if (FACES.size > 40) FACES.clear();
-    face = drawMonster(id, text);
-    FACES.set(key, face);
+    face = drawEnemy(id);
+    FACES.set(id, face);
   }
-  return face;
+  return face.replace(/class="ln" data-k="(\w+)"/g, (_, k) => `class="ln ${mark(k)}" data-k="${k}"`);
 }
+export const monsterFace = (id) => enemyFace(id);
 
-function drawMonster(id, text) {
+function drawEnemy(id) {
   const c = card(id);
-  const lines = (c.lines || []).map((l) => {
+  const e = c.kind === "monster" ? c : c.enemy;
+  const lines = e.lines.map((l, i) => {
     const [head, ...rest] = l.split(": ");
-    return `<span class="ln${/^before rolling/i.test(head) ? " br" : ""}"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
+    return `<span class="ln" data-k="${e.keys[i]}"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
   });
-  const sw = c.sp && !c.att ? A.I.ritual : A.I.sword;
-  const face = A.monsterBig(c.title, c.tier, c.att || c.sp, c.def, 0, text ?? lines.join(""), shapeOf(id), sw("#1d150e"));
-  // a monster fought by rituals alone has no shield number: no empty "0" disc
-  return c.def ? face : face.replace('<div class="m3r">', '<div class="m3r" hidden>');
-}
-
-export function faceBack(kind) {
-  return `<div class="k3 k3back k3back-${kind}"></div>`;
+  const kind = c.kind === "monster" ? c.tier : c.kind === "fate" ? "fate" : QKIND[c.deck || c.col];
+  const ink = "#1d150e";
+  const stats = [[A.I.sword(ink), e.att], [A.I.shield(ink, "#f6efdc"), e.def], [A.I.ritual(ink), e.sp]].filter(([, n]) => n);
+  if (!e.att && !e.sp) stats.unshift(null); // a shield number alone keeps its place on the right
+  else if (!e.att && e.def) stats.reverse(); // no swords: the ritual number stands on the left
+  const rows = e.lines.reduce((n, l) => n + Math.ceil(l.replace(/\{\w+\}/g, "xx").length / 31), 0);
+  return A.monsterBig(c.title, kind, stats, lines.join("") || '<span class="ln">No other effect.</span>', shapeOf(id), rows > 4);
 }

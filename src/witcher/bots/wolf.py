@@ -8,13 +8,23 @@ import itertools
 from typing import Any
 
 from witcher.bots.base import Bot
-from witcher.bots.worth import RES, VP, Worth, distance, success_chance
+from witcher.bots.last import FATE_CARD, price
+from witcher.bots.tables import GOOD_CARD
+from witcher.bots.worth import AID, RES, VP, Worth, distance, success_chance
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.engine import Action, Game
 
 Prompt = dict[str, Any]
 FAR = -1e9
+GOLD_NEEDED = 2.0  # a coin the main quest asks for, when the hero can sing for it
+
+# what a hero does better their own way (tried against the common numbers, 500 four-player games a side). Dandelion wins
+# few fights and has no reason to hurry: he learns more, sings more and keeps his friends busy; against
+# one opponent it is a race after all, and he plays like the others
+STYLE: dict[str, dict[str, float]] = {
+    "dandelion": {"TEMPO": 3.4, "DEVELOP": 4.8, "SPECIAL": 1.3, "PURSE": 2, "BRIBE": -0.1, "BESIDE": 0.3},
+}
 
 
 class Wolf(Bot):
@@ -26,11 +36,16 @@ class Wolf(Bot):
     SPECIAL = 0.9  # weight of the hero action
     TOKEN = 1.5  # an action with a foul fate token beside it: a foul fate card comes first
     LONG_ROAD = 1.0  # two routes: a foul fate card at the end
+    PREPARE = 1.0  # Triss: how much of a marker's worth her action brings
+    PURSE, BRIBE = 3, 0.15  # Dandelion bribes a friend with that much gold, for a marker worth so much more than a coin
     FAIR = 0.4  # what a trade has to bring its partner
+    AID = AID  # what a lead for somebody's support quest is worth
     BACK = 0.6  # going back to the place just left
+    BESIDE = 0.5  # Dandelion with a ballad or a poem: each hero in the region he ends his turn in
 
     def __init__(self, seed: int | None = None) -> None:
         super().__init__(seed)
+        self.hero = ""  # whom it plays now
         self.trail: list[str] = []  # the places of the last turns, to notice walking to and fro
         self.known: tuple[str, dict[Any, float]] = ("", {})  # what `Worth` found out about the monsters, per state
         self.asked: dict[int, Any] = {}  # partner -> the last trade offered (not repeated while nothing changes)
@@ -39,7 +54,12 @@ class Wolf(Bot):
     def act(self, view: Game, seat: int) -> Action:
         pd = view.pending
         assert pd is not None
-        loc = view.P[seat]["loc"]
+        hero, loc = view.P[seat]["hero"], view.P[seat]["loc"]
+        if hero != self.hero:  # the autopilot of a table may play for several heroes in turn
+            for name in STYLE.get(self.hero, {}):
+                self.__dict__.pop(name, None)
+            self.hero, self.trail = hero, []
+            self.__dict__.update(STYLE.get(hero, {}) if view.n > 2 else {})
         if not self.trail or self.trail[-1] != loc:
             self.trail = [*self.trail[-3:], loc]
         acts = view.legal_actions(seat)
@@ -48,7 +68,7 @@ class Wolf(Bot):
         state = Worth.state(view, seat)
         if self.known[0] != state:
             self.known = (state, {})
-        w = Worth(view, seat, self.TEMPO, self.PACE, self.known[1])
+        w = Worth(view, seat, self.TEMPO, self.PACE, self.known[1], self.AID)
         return getattr(self, "k_" + pd["kind"])(w, pd, acts)
 
     # ------------------------------------------------------------------------------------------ prompts: options
@@ -79,13 +99,25 @@ class Wolf(Bot):
 
     def o_meet(self, w: Worth, i: int, _seat: int, reg: str, opts: list[Any]) -> float:
         what, k = opts[i]
-        return -1.2 if what == "ff" else w.obstacle(w.g.Z[reg]["mon"][k])
+        return (FATE_CARD if w.last else -1.2) if what == "ff" else w.obstacle(w.g.Z[reg]["mon"][k])
 
     def o_obstacle(self, w: Worth, i: int, _ctx: Any, reg: str, _then: str, opts: list[Any]) -> float:
         return -self.o_meet(w, i, w.seat, reg, opts)  # away with the worst one
 
     def o_leader(self, w: Worth, i: int, then: Any, tied: list[int]) -> float:
         return 0.0 if tied[i] == w.seat else 1.0
+
+    def o_bernie(self, w: Worth, i: int, _seat: int, far: list[int]) -> float:
+        return w.support_gain(far[i])
+
+    def o_bt_cut(self, w: Worth, i: int, _n: int) -> float:
+        """The hero die that is missed least in this battle stays on the table."""
+        bt = w.g.bt
+        assert bt
+        own = D.HEROES[w.p["hero"]]["dice"]
+        kept = [list(d) for k, d in enumerate(bt["hero"]) if k != i]
+        dice = tuple(k for k, d in enumerate(own) if list(d) in kept)
+        return w.battle(bt["enemy"], bt["cl"], dice=dice)
 
     def o_force_delay(self, w: Worth, i: int, others: list[int]) -> float:
         return w.g.P[others[i]]["vp"]
@@ -107,6 +139,8 @@ class Wolf(Bot):
     def ability(self, w: Worth, x: dict[str, Any]) -> float:
         inst, card = w.g.src_card(w.seat, x["src"], x["i"])
         ab = card["abil"][x["a"]]
+        if ab["mod"] == "keep":
+            return 1.0  # it costs nothing, and only a card in play can be used
         plus = ab["plus"] if x["p"] else None
         value = w.ops(plus[1] if plus and plus[2] else ab["ops"])
         cost = dict(ab["cost"])
@@ -116,6 +150,8 @@ class Wolf(Bot):
         names = {o[1] for o in ab["ops"] if o[0] == "custom"}
         if names & {"dryads", "teleport"}:
             value = self.far_travel(w, "dryads" in names)
+        if w.last:
+            return value - 0.01 + (w.end.gain(price({"g": -cost["g"]})) if w.end and cost.get("g") else 0.0)
         if x["src"] == "gf" and not card["keep"]:
             value -= 0.6  # the card is gone afterwards: there may be a better moment
         full = inst["ch"] is not None and inst["ch"] >= 3
@@ -123,6 +159,11 @@ class Wolf(Bot):
 
     def far_travel(self, w: Worth, anywhere: bool) -> float:
         """What it brings to be able to go further than two routes."""
+        if w.end:
+            reach = {(loc, 1): 0 for loc in D.LOCS} if anywhere else D.paths(w.p["loc"], 4)
+            far = [self.last_trip(w, *k, gold) for k, gold in reach.items() if k[0] != w.p["loc"]]
+            near = [self.last_trip(w, *k, gold) for k, gold in D.paths(w.p["loc"], 2).items()]
+            return max(far) - max(near)
         near = max(self.trips(w, 2).values(), default=0.0)
         if anywhere:
             return max(self.arrive(w, loc, 1, 0) for loc in D.LOCS if loc != w.p["loc"]) - near
@@ -158,7 +199,12 @@ class Wolf(Bot):
 
         def score(r: str) -> float:
             z = g.Z[r]
-            foes = sum(g.region(s) == r for s in range(g.n) if s != w.seat)
+            # trouble is best sent to those who are ahead
+            foes = sum(
+                1 + min(1.0, max(0, g.P[s]["vp"] - w.p["vp"]) / 15)
+                for s in range(g.n)
+                if s != w.seat and g.region(s) == r
+            )
             if why in ("remove", "pull"):
                 return (3 if r == mine else 0) - foes + 0.1 * len(z["mon"])
             full = 5 if why == "fate" and z["ff"] and w.seat == g.active else 0  # it would land on our sheet
@@ -173,7 +219,16 @@ class Wolf(Bot):
             if cid in C.QUEST:
                 return self.quest_score(w, cid)
             if cid in C.DEV:
-                return self.dev_score(w, cid) * (-1 if why in ("discard", "drain") else 1)
+                if why == "charge":
+                    return w.marker(cid, pd["chs"][cards.index(cid)])
+                if why == "spend_ch":  # every marker spent saves a foul fate
+                    return min(3, pd["chs"][cards.index(cid)]) - 0.1 * self.dev_score(w, cid)
+                if why == "drain":
+                    return -w.marker(cid, pd["chs"][cards.index(cid)] - 1)
+                if why == "discard":
+                    left = pd["chs"][cards.index(cid)]
+                    return -self.dev_score(w, cid) - sum(w.marker(cid, k) for k in range(left))
+                return self.dev_score(w, cid)
             if cid in C.INV and why == "discard":
                 return -(1.0 if C.INV[cid]["trait"] == C.VI else 0.5)
             if cid in C.COMPANION:
@@ -185,16 +240,8 @@ class Wolf(Bot):
         return {"t": "card", "i": max(range(len(cards)), key=lambda i: score(cards[i]))}
 
     def dev_score(self, w: Worth, cid: str) -> float:
-        """How good a development card is to have (or to put a marker on)."""
-        card = C.DEV[cid]
-        s = 1.0 + card["ch0"] * 0.3
-        for a in card["abil"]:
-            if a["give"]:
-                give = a["give"][0] if isinstance(a["give"], list) else a["give"]
-                s += sum(give.values()) * 0.8
-            s += {"dbl_sh": 1.4, "dbl_sw": 1.6, "sh_sw": 1.6, "reroll_any": 1.2, "reroll_blank": 1.2}.get(a["mod"], 0)
-            s += 0.8 if a["when"] in ("turn", "encounter", "quests") else 0
-        return s - (0.3 if card["friend"] else 0)
+        """How good a development card is to have, with the markers it enters with."""
+        return 2.0 + 0.5 * GOOD_CARD.get(cid, 0.0)
 
     def quest_score(self, w: Worth, qid: str) -> float:
         """What a quest brings, less the rounds it takes."""
@@ -217,8 +264,14 @@ class Wolf(Bot):
     def k_move(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
         gold = {(o["to"], o["n"]): o["gold"] for o in pd["opts"]}
         go = [a for a in acts if a["t"] == "go"]
-        value = [self.arrive(w, *k, gold[k]) + self.rng.random() * 0.02 for k in ((a["to"], a["n"]) for a in go)]
+        trip = self.last_trip if w.end else self.arrive
+        value = [trip(w, *k, gold[k]) + self.rng.random() * 0.02 for k in ((a["to"], a["n"]) for a in go)]
         return go[value.index(max(value))]
+
+    @staticmethod
+    def last_trip(w: Worth, loc: str, n: int, gold: int) -> float:
+        assert w.end
+        return w.end.arrive(loc, n, gold, w.end.purse) if gold <= w.p["gold"] else FAR
 
     def k_count(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
         n = pd["max"]
@@ -312,12 +365,11 @@ class Wolf(Bot):
             if a["t"] == "use":
                 mod = w.g.src_card(w.seat, a["src"], a["i"])[1]["abil"][a["a"]]["mod"]
             if a["t"] == "brr":
-                sets = [list(c) for n in (1, 2, 3) for c in itertools.combinations(range(3), n)]
-                price = 0.0
+                sets, price = w.g.reroll_sets("any"), 0.0
             elif mod == "reroll1":
-                sets, price = [[0], [1], [2]], 0.5
+                sets, price = w.g.reroll_sets("one"), 0.0 if w.last else 0.5
             elif mod == "reroll_blank":
-                sets, price = [[i for i in range(3) if bt["dice"][i]["f"] == "blank"]], 0.6
+                sets, price = w.g.reroll_sets("blank"), 0.0 if w.last else 0.6
             else:
                 continue
             v = max((self.rerolled(w, s, value, uses, memo) for s in sets if s), default=FAR) - price
@@ -335,7 +387,7 @@ class Wolf(Bot):
         before = 0.0 if bt["no_before"] else w.ops(bt["cl"].get("before", []))
         w.no_w = bt["no_w"]
         now = w.battle(bt["enemy"], bt["cl"], bonus, extra)
-        best, bv = {"t": "bgo"}, 0.55
+        best, bv = {"t": "bgo"}, 0.02 if w.last else 0.55
         for a in acts:
             if a["t"] != "use":
                 continue
@@ -364,6 +416,8 @@ class Wolf(Bot):
         by: dict[str, list[Action]] = {}
         for a in acts:
             by.setdefault(a["t"], []).append(a)
+        if w.end:
+            return self.last_step(w, by, acts)
         for a in by.get("sq", []):  # side quests go before the main quest: it takes the card away
             _vp, kind, arg = w.quest["sides"][a["i"]]  # type: ignore[index]
             cost = 0.0 if kind == "go" else w.ops([("spend", arg if kind == "lead" else {"g": arg})])
@@ -371,9 +425,9 @@ class Wolf(Bot):
                 return a
         if "main" in by:
             return by["main"][0]
-        for a in by.get("sup", []):
-            if self.support_gain(w, a["s"]) > 0:
-                return a
+        help_ = max(by.get("sup", []), key=lambda a: w.support_gain(a["s"]), default=None)
+        if help_ and w.support_gain(help_["s"]) > 0:
+            return help_
         if "task" in by:
             return by["task"][0]
         for a in by.get("ex", []):
@@ -384,8 +438,7 @@ class Wolf(Bot):
             return use
         for a in by.get("bribe", []):
             d = p["dev"][a["i"]]
-            keep = 3 if C.DEV[d["id"]]["abil"][0]["when"] == "battle" else 5
-            if p["gold"] >= keep and not w.need["g"] and d["ch"] < 2:
+            if p["gold"] >= self.PURSE and not w.need["g"] and w.marker(d["id"], d["ch"]) > w.gold_worth() + self.BRIBE:
                 return a
         if "trade" in by:
             offer = self.offer_trade(w, [a["s"] for a in by["trade"]])
@@ -397,9 +450,33 @@ class Wolf(Bot):
             return {"t": "act", "r": self.plan(w, [a["r"] for a in by["act"]])}
         return by["end"][0] if "end" in by else acts[0]
 
-    def support_gain(self, w: Worth, s: int) -> float:
-        """Helping another hero: 6 VP for us, 3 for them, and what it costs."""
-        return 6 * VP - 3 * VP / w.g.n + w.ops([("spend", C.QUEST[w.g.P[s]["quest"]["id"]]["sup"])])
+    def last_step(self, w: Worth, by: dict[str, list[Action]], acts: list[Action]) -> Action:
+        """The last turn: only points count (`last.py`)."""
+        assert w.end
+        use = max(by.get("use", []), key=lambda a: self.ability(w, a), default=None)
+        if use and self.ability(w, use) > 0.1:
+            return use
+        for a in by.get("task", []):
+            if w.ops(w.p["held"][a["i"]]["task"][2]) > 0:
+                return a
+        how, *arg = w.end.best(w.p["loc"], w.end.purse)[1]
+        if how == "sq":
+            return {"t": "sq", "i": arg[0]}
+        if how == "sup":
+            return {"t": "sup", "s": arg[0]}
+        if how == "main":
+            missing = [a for a in by.get("ex", []) if w.quest["req"].get(a["c"], 0) > w.p["proof"][a["c"]]]  # type: ignore[index]
+            return by["main"][0] if "main" in by else missing[0]
+        if "stand" in by:
+            return by["stand"][0]
+        if how == "act":
+            return {"t": "act", "r": arg[0]}
+        if "act" not in by:
+            return by["end"][0] if "end" in by else acts[0]
+        # nothing left to win: an action that cannot do harm
+        order = ("special", "rest", "develop", "investigate", "travel")
+        rows = [a["r"] for a in by["act"]]
+        return {"t": "act", "r": min(rows, key=lambda r: (w.p["rows"][r]["ff"], order.index(r)))}
 
     def arrive(self, w: Worth, loc: str, n: int, gold: int) -> float:
         """Walking to a place: what the place gives and allows, and how the hero stands there."""
@@ -433,7 +510,11 @@ class Wolf(Bot):
                 cost = C.QUEST[q["id"]]["sup"]
                 have = leads if "g" not in cost else {"g": p["gold"] - gold}
                 if all(have[c] >= k for c, k in cost.items()):
-                    value += max(0.0, self.support_gain(w, s))
+                    value += max(0.0, w.support_gain(s))
+        songs = sum(d["id"] in ("XPDC_11", "XPDC_12") for d in p["dev"])  # he scores from what happens around him
+        if songs:
+            reg = D.region_of(loc)
+            value += songs * self.BESIDE * sum(w.g.region(s) == reg for s in w.g.order_from(w.seat)[1:])
         if len(self.trail) > 1 and loc == self.trail[-2] and not (w.quest and loc == w.quest["loc"]):
             value -= self.BACK
         return value + w.way(loc, left) + w.region(D.region_of(loc))
@@ -478,10 +559,14 @@ class Wolf(Bot):
         if hero == "geralt":
             return 0.75 * sum(C.DEV[d["id"]]["trait"] == "Potion" and d["ch"] < 3 for d in p["dev"]) - 0.2
         if hero == "triss":
-            spells = [d for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3]
-            tome = any(d["id"] == "XPTC_11" for d in p["dev"])
-            low = any(d["ch"] == 0 for d in spells)
-            return (1.4 if low else 0.8) * (1.6 if tome else 1.0) if spells else -1.0
+            spells = [d for d in p["dev"] if C.DEV[d["id"]]["trait"] == "Spell"]
+            both = any(d["id"] == "XPTC_11" for d in p["dev"])  # the Tome: two markers at once
+            gain = [w.marker(d["id"], d["ch"]) + (w.marker(d["id"], d["ch"] + 1) if both else 0.0) for d in spells]
+            return self.PREPARE * max(gain, default=-1.0)
         if hero == "dandelion":
-            return max(2 * w.gold_worth(), w.lead["b"] if any(d["id"] == "XPDC_8" for d in p["dev"]) else 0.0)
+            if w.need["g"]:  # a quest paid in gold: singing is the shortest way to it
+                return 2 * GOLD_NEEDED
+            friend = max((w.marker(d["id"], d["ch"]) for d in p["dev"] if C.DEV[d["id"]]["friend"]), default=0.0)
+            sung = 2 * max(w.gold_worth(), 0.8 * friend)
+            return max(sung, w.lead["b"] if any(d["id"] == "XPDC_8" for d in p["dev"]) else 0.0)
         return sum(sorted((w.ops(c["ops"]) for c in C.COMPANION.values()), reverse=True)[:2])

@@ -89,7 +89,7 @@ export function buildTable(root) {
 <section class="board"><div class="bscale"><div class="mapwin"><div id="map"><div class="mapstack"><img class="terr" src="${base}" alt="" decoding="async">
 ${A.mapOverlay({ heroes: [], reach: [], lines: true })}
 <svg class="ovl dyn" id="dyn" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${A.mdefs().replace(/^<defs>|<\/defs>$/g, "")}</defs><g id="reach"></g><g id="heroes"></g></svg></div></div></div>
-<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div></section>
+<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div><div class="mzoom" data-a="mapzoom" title="Make the map larger or smaller" id="mzoom"></div></section>
 <aside class="side" id="side"></aside><footer class="tray" id="tray"></footer><nav class="rail" id="rail" aria-label="Parts of the table"></nav></div>`;
 }
 
@@ -98,7 +98,7 @@ export function renderTable(root, st) {
   const vs = viewSeat(g);
   // every section is patched only when its html changed; lists are patched part by part
   patch($("hdr"), headerHtml(st, g, vs));
-  patch($("marks"), A.boardMarks(g.players.map((p) => [p.hero, Math.min(p.vp, 80)])));
+  patch($("marks"), A.boardMarks(g.players.map((p) => [p.hero, p.vp])));
   patchParts($("zones"), zonesHtml(g));
   patchParts($("top3"), topHtml(g));
   patchParts($("side"), sideHtml(st, g, vs));
@@ -106,6 +106,7 @@ export function renderTable(root, st) {
   mapDynamic(st, g);
   patch($("popwrap"), travelPop(g));
   patch($("rail"), railHtml(g));
+  patch($("mzoom"), A.sv(S.ui.mapzoom ? "zoomout" : "zoomin", 22, "#f0d58a"));
   const tbl = $("tbl");
   tbl.classList.toggle("watching", mySeat() == null);
   tbl.dataset.tab = S.ui.chat ? "log" : S.ui.tab || "map";
@@ -340,7 +341,7 @@ function heldChips(p, seat) {
 }
 
 /** Good fortune cards another hero has in play (Bodyguard, a Dwarven Armorer…): open, with their markers. */
-const openCards = (p) => p.gfup.map((x) => `<span class="hchip gfch" data-a="zoom|${x.id}" title="${esc(card(x.id).title)}: ${x.ch} left">${A.sv("crown", 13, "#f0c860")}<i>${x.ch}</i></span>`).join("");
+const openCards = (p) => p.gfup.map((x) => `<span class="hchip gfch" data-a="zoom|${x.id}|${x.ch}" title="${esc(card(x.id).title)}: ${x.ch} left">${A.sv("crown", 13, "#f0c860")}<i>${x.ch}</i></span>`).join("");
 
 function autoBtn(st, seat) {
   const s = st.seats[seat];
@@ -442,8 +443,8 @@ const gfTile = (g, p, vsMine) => {
     .map((x, i) => {
       const c = card(x.id);
       const can = vsMine && uses.some((a) => a.i === i);
-      const ch = c.keep ? `<span class="gch">${x.ch ?? c.keep}</span>` : "";
-      return `<div class="gf6${can ? " go" : ""}" data-key="gf-${i}-${x.id}" data-a="${can ? "usecard|gf|" + i : "zoom|" + x.id}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><span class="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
+      const ch = x.ch != null ? `<span class="gch">${x.ch}</span>` : ""; // in play, open to all, with its markers
+      return `<div class="gf6${can ? " go" : ""}${ch ? " keep" : ""}" data-key="gf-${i}-${x.id}" data-a="${can ? "usecard|gf|" + i : `zoom|${x.id}${x.ch == null ? "" : "|" + x.ch}`}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><span class="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
     })
     .join("");
 };
@@ -476,7 +477,7 @@ function trayHtml(st, g, vs) {
     const done = p.quest.sq[i];
     const can = mine && lg("sq").some((a) => a.i === i);
     const what = s.kind === "go" ? `${A.sv("flag", 14, can ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${s.arg}</span>` : s.kind === "defeat" ? `${A.sv("monster", 15, "#9fb0c8")}<span class="pl">Defeat</span>` : s.kind === "gold" ? `<b>${s.arg}</b>${A.sv("coin", 16)}` : costIcons(s.arg, 18);
-    const body = done ? `<span class="pl" style="color:#7fe0a6">${A.sv("check", 14, "#7fe0a6")} done</span>` : `${what}<i>→</i><b>+${s.vp}</b>${A.sv("vp", 14, "#f0d58a")}`;
+    const body = done ? `${A.sv("check", 14, "#7fe0a6")}<span class="pl" style="color:#7fe0a6">done</span>` : `${what}<i>→</i><b>+${s.vp}</b>${A.sv("vp", 14, "#f0d58a")}`;
     return opTile(`Side quest ${i + 1}`, body, can, { t: "sq", i }, true).replace('class="op5 ', `class="op5${S.ui.ask?.i === i ? " wait" : ""} `);
   });
   const canMain = mine && lg("main").length > 0;
@@ -505,6 +506,18 @@ export function tableClick(name, arg) {
     if (S.ui.chat) S.ui.unread = 0;
     else S.ui.tab = arg;
     S.hooks.render();
+    return true;
+  }
+  if (name === "mapzoom") {
+    S.ui.mapzoom = !S.ui.mapzoom;
+    S.hooks.render();
+    const me = game()?.players[viewSeat(game())];
+    const board = document.querySelector(".board");
+    const L = me && A.LOC[me.loc];
+    if (S.ui.mapzoom && L) {
+      const k = Number(getComputedStyle($("vp")).getPropertyValue("--bk")); // the hero in the middle of what is left visible
+      board.scrollTo((MAPK.x0 + L.x * MAPK.k) * k - board.clientWidth / 2, (MAPK.y0 + L.y * MAPK.k) * k - board.clientHeight / 2);
+    } else board.scrollTo(0, 0);
     return true;
   }
   if (name === "goto") {

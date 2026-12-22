@@ -407,10 +407,10 @@ def test_dodge_and_sword_make_a_shield():
 def test_hero_dice_roll_decides_success():
     g = ready(("triss", "geralt"))
     force_dice(g, ["ritual"])  # Triss's die
-    exec_ops(g, [("roll", 1, [("gold", 3)], [], [], [])], 0)
+    exec_ops(g, [("roll", 1, [("gold", 3)], [], [])], 0)
     assert g.P[0]["gold"] == D.HEROES["triss"]["gold"] + 3
     force_dice(g, ["dodge"])
-    exec_ops(g, [("roll", 1, [("gold", 3)], [], [], [])], 0)
+    exec_ops(g, [("roll", 1, [("gold", 3)], [], [])], 0)
     assert g.P[0]["gold"] == D.HEROES["triss"]["gold"] + 3
 
 

@@ -6,36 +6,39 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
-from witcher.game.text import ability_text, battle_text, clause_text, cost_text, describe
+from witcher.game.lore import LORE
+from witcher.game.text import ability_text, battle_text, clause_lines, cost_text, describe, effect_text
 
 
-def _enemy_lines(card: dict[str, Any]) -> list[str]:
-    out = []
-    for key, label in (
-        ("before", "Before rolling"),
-        ("swok", "Successful {sw}"),
-        ("swbad", "Failed {sw}"),
-        ("shok", "Successful {sh}"),
-        ("shbad", "Failed {sh}"),
-        ("spok", "Successful {sp}"),
-        ("spbad", "Failed {sp}"),
-    ):
-        if card["clauses"].get(key):
-            out.append(f"{label}: {clause_text(key, card['clauses'][key])}")
-    return out
+def _enemy(stats: dict[str, int], clauses: dict[str, Any]) -> dict[str, Any]:
+    """An enemy to fight: its numbers and its outcome clauses (`keys`: which clause each line is, for highlighting)."""
+    found = clause_lines(clauses)
+    out: dict[str, Any] = {k: stats[k] for k in ("att", "def", "sp")}
+    return {**out, "lines": [text for _, text in found], "keys": [key for key, _ in found]}
+
+
+def battle_of(ops: Any) -> dict[str, Any] | None:
+    """The enemy a card makes you fight, wherever in its program the battle stands."""
+    if isinstance(ops, (list, tuple)):
+        if len(ops) == 3 and ops[0] == "battle":
+            return _enemy(ops[1], ops[2])
+        return next((e for e in map(battle_of, ops) if e), None)
+    return None
 
 
 def _abil(c: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for a in c["abil"]:
-        alts = a["give"] if isinstance(a["give"], list) else None
+        gives = a["give"] if isinstance(a["give"], list) else [a["give"]] if a["give"] else []
+        effect = effect_text(a)
         out.append(
             {
                 "when": a["when"],
                 "text": ability_text(a),
                 "cost": cost_text(a["cost"]),
                 "plus": cost_text(a["plus"][0]) if a["plus"] else None,
-                "alts": [" ".join(("{" + k + "}") * n for k, n in alt.items()) for alt in alts] if alts else None,
+                "give": [" ".join(("{" + k + "}") * n for k, n in alt.items()) for alt in gives],  # one, or a choice
+                "effect": effect[:1].upper() + effect[1:],
             }
         )
     return out
@@ -68,7 +71,9 @@ def cards_public() -> dict[str, Any]:
                 }
                 for vp, kind, arg in q["sides"]
             ],
+            "enemy": battle_of([q["fight"], q["cons"]]),
             "sup": q["sup"],
+            "lore": LORE[cid],
             "sup_text": cost_text(q["sup"]),
         }
     for cid, c in C.INV.items():
@@ -79,9 +84,15 @@ def cards_public() -> dict[str, Any]:
             "setback": c["setback"],
             "trait": c["trait"],
             "text": describe(c["ops"]),
+            "enemy": battle_of(c["ops"]),
         }
     for cid, c in C.FATE.items():
-        out[cid] = {"kind": "fate", "title": c["title"], "text": describe(c["ops"]) or "Nothing happens."}
+        out[cid] = {
+            "kind": "fate",
+            "title": c["title"],
+            "text": describe(c["ops"]) or "Nothing happens.",
+            "enemy": battle_of(c["ops"]),
+        }
     for cid, c in C.GOOD.items():
         out[cid] = {
             "kind": "good",
@@ -95,10 +106,7 @@ def cards_public() -> dict[str, Any]:
             "kind": "monster",
             "title": c["title"],
             "tier": c["tier"],
-            "att": c["att"],
-            "def": c["def"],
-            "sp": c["sp"],
-            "lines": _enemy_lines(c),
+            **_enemy(c, c["clauses"]),
         }
     for cid, c in C.DEV.items():
         out[cid] = {

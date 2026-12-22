@@ -127,10 +127,6 @@ def travel(routes: tuple[int, ...] = (1, 2)) -> Op:
     return ("travel", routes)
 
 
-def act(row: str) -> Op:
-    return ("act", row)
-
-
 # ---- flow
 def battle(att: int = 0, de: int = 0, sp: int = 0, **clauses: Any) -> Op:
     """Fight an enemy with those stats. Clauses: before, swok, swbad, shok, shbad, spok, spbad (lists of ops)."""
@@ -142,10 +138,9 @@ def roll(
     ok: list[Op] | None = None,
     bad: list[Op] | None = None,
     none: list[Op] | None = None,
-    atleast: list[Op] | None = None,
 ) -> Op:
     """Roll your hero dice `times` times: each success runs `ok`, each failure `bad`; with no success at all `none`."""
-    return ("roll", times, ok or [], bad or [], none or [], atleast or [])
+    return ("roll", times, ok or [], bad or [], none or [])
 
 
 def choose(*options: list[Op]) -> Op:
@@ -166,11 +161,6 @@ def ifhero(hero: str, *ops: Op) -> Op:
     return ("ifhero", hero, tuple(ops))
 
 
-def iff(flag: str, *ops: Op) -> Op:
-    """Run the ops when the context flag is set (e.g. 'fail_sw': a sword failed in the battle just fought)."""
-    return ("iff", flag, tuple(ops))
-
-
 def each_hero(*ops: Op, region: bool = False) -> Op:
     """Every hero (or: every hero in your region), in turn order starting with you, resolves the ops."""
     return ("each_hero", tuple(ops), region)
@@ -187,7 +177,7 @@ def custom(name: str, *args: Any) -> Op:
 # ---- cards that stay
 def task(kind: str, arg: Any, *reward: Op) -> Op:
     """Keep the card until the task is done: kind go (arg: place) | act (arg: row, or 'travel2') | defeat (arg:
-    tier or 'any') | discard_vi | rest_pay. The reward runs once."""
+    tier or 'any') | discard_vi. The reward runs once."""
     return ("task", kind, arg, tuple(reward))
 
 
@@ -201,10 +191,6 @@ def discard_inv(n: int = 1) -> Op:
 
 def discard_dev(n: int = 1, first: str | None = None) -> Op:
     return ("discard_dev", n, first)
-
-
-def discard_gf(n: int = 1) -> Op:
-    return ("discard_gf", n)
 
 
 def hold(kind: str, *ops: Op) -> Op:

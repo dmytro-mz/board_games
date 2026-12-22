@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .btn{cursor:pointer;user-select:none}.btn.off{opacity:.4;pointer-events:none;filter:grayscale(.5)}.btn.sm{padding:6px 14px;font-size:12px}
 .seg{display:flex;border:1px solid #5d4426;border-radius:12px;overflow:hidden;margin:14px 0}.seg div{flex:1;text-align:center;padding:12px;font:700 17px Cinzel;color:#b9a888;cursor:pointer}.seg .on{background:linear-gradient(#e6c673,#b98d33);color:#1b1306}
 .seg.mini{margin:0;border-radius:9px}.seg.mini div{padding:6px 10px;font:600 12px Inter}
-.tg{cursor:pointer}.v-lobby .hc{cursor:pointer}.v-lobby .slot.add,.v-lobby .slot.me{cursor:pointer}.v-lobby .seatr .x,.v-lobby .slot .x{cursor:pointer;padding:0 4px}
+.tg{cursor:pointer}.v-lobby .hc{cursor:pointer}.v-lobby .slot.add,.v-lobby .slot.me{cursor:pointer}.v-lobby .seatr .x,.v-lobby .slot .x{cursor:pointer;display:inline-grid;place-items:center;min-width:28px;min-height:28px;border-radius:8px}.v-lobby .seatr .x:hover,.v-lobby .slot .x:hover{background:#3a2c1a;color:#f3e3b4}
 .v-lobby .seatr.addb{cursor:pointer}.v-lobby .btn.pri.off{opacity:.45}
 #pnl{position:absolute;inset:0;pointer-events:none;z-index:40}#pnl>div>*{pointer-events:auto}#pnl .dim{z-index:50}
 /* menu */
@@ -31,11 +31,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .dock .opts.two{display:grid;grid-template-columns:1fr 1fr}.dock .otx{display:block;margin-top:3px;font:500 12.5px/1.35 Inter;color:#b9c6d8}
 .dock .opt .ol{flex:1;font:500 14px/1.35 Inter;color:#f3e3b4}.dock .rdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .dock .cols{display:flex;gap:14px;justify-content:center}.dock .colb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 22px;border-radius:14px;border:1px solid #8a6c34;background:linear-gradient(#2e2614,#221c0e);cursor:pointer;font:600 13px Inter;color:#f3e3b4}.dock .colb:hover{box-shadow:0 0 20px #d6b25e55;border-color:#f0d58a}
-.dock .stepper{display:flex;align-items:center;justify-content:center;gap:24px}.dock .stepper b{font:700 34px Cinzel;color:#f6dc92;width:60px;text-align:center}
+.btn.wide{display:flex;justify-content:center;margin-top:12px;padding:12px}.dock .stepper{display:flex;align-items:center;justify-content:center;gap:24px}.dock .stepper b{font:700 34px Cinzel;color:#f6dc92;width:60px;text-align:center}
 .dock .tr{display:flex;align-items:center;gap:20px;justify-content:center}.dock .tr small{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px}.tchip{display:inline-flex;align-items:center;gap:4px;margin-right:8px;font:700 14px Inter}
 .dock.wait{width:auto;left:50%;transform:translateX(-50%);bottom:216px;padding:9px 22px;border-radius:99px;font:600 13px Inter;color:#cfd8e6;border-color:#4a5870;box-shadow:0 10px 26px #000b;display:flex;gap:10px;align-items:center;animation:none}
 .dots{width:14px;height:14px;border-radius:50%;border:2.5px solid #5d4426;border-top-color:#f0d58a;animation:spin 1s linear infinite;display:inline-block}@keyframes spin{to{transform:rotate(360deg)}}
-.ti{vertical-align:-3px;display:inline-block;margin:0 1px}.opt .ti,.dock .ti{vertical-align:-4px}
+svg.tk5{vertical-align:-.3em}.ti{vertical-align:-3px;display:inline-block;margin:0 1px}.opt .ti,.dock .ti{vertical-align:-4px}
 /* what you can click glows */
 .arow5{cursor:default;border-radius:8px}.arow5.go,.arow5.pickrow{cursor:pointer;background:linear-gradient(90deg,#efbf4ee8,#f2cd6a70 70%,#f2cd6a30);box-shadow:inset 4px 0 0 #8a5a12,inset 0 0 0 1px #a8741e}.arow5.go:hover,.arow5.pickrow:hover{background:linear-gradient(90deg,#ffd666,#f6d880a0)}
 /* the actions you can take now pulse: only the opacity of a glow layer animates */
@@ -46,6 +46,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 @keyframes glowo{50%{opacity:1}}
 .op5.go{cursor:pointer}.op5.go:hover{filter:brightness(1.15)}.dev.go,.gf6.go{cursor:pointer;outline:2px solid #f0d58a;outline-offset:-2px;box-shadow:0 0 16px #f0d58a88}.dev,.gf6,.qcard{cursor:pointer}
 .dev .tx{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}.gf6{position:relative}.gf6 .gch{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:#3a2410;color:#ffe9a8;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;font:700 11px Inter}
+.of .ic{display:block}
 /* a full hand: only the development cards give way. They slide under each other (the title stays), then they scroll */
 .tray .sheet,.tray .qcard{flex:none}.devs{display:flex;padding-left:2px;min-width:0;flex:1 1 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .dvs{flex:0 1 87px;min-width:43px}.dvs:last-child{flex:none}.dvs .dev{flex:none;margin-left:0}.dvs:hover .dev{z-index:3}
@@ -67,7 +68,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 #revealw{position:absolute;inset:0;pointer-events:none;z-index:45}#pnl #revealw>*{pointer-events:none}
 #pnl #revealw>.reveal{pointer-events:auto}
 .reveal{position:absolute;left:1203px;top:66px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;animation:revin .3s ease-out}
-.reveal .rface{zoom:.76}.reveal.out{animation:revout .26s ease-in forwards}.reveal .rcap{padding:7px 18px;border-radius:99px;background:#0b0907e6;border:1px solid #c79a52;font:600 13px Inter;color:#f3e3b4;box-shadow:0 8px 24px #000b}
+.reveal .rface{zoom:.76}.rcards{display:flex;gap:10px;justify-content:center}.reveal.many{left:483px;top:74px}.reveal.many .rcards:has(:nth-child(4)) .rface{zoom:.56}.reveal.many .rface{zoom:.72;animation-fill-mode:both}.reveal.out{animation:revout .26s ease-in forwards}.reveal .rcap{padding:7px 18px;border-radius:99px;background:#0b0907e6;border:1px solid #c79a52;font:600 13px Inter;color:#f3e3b4;box-shadow:0 8px 24px #000b}
 .rcard{perspective:900px}.rface{transform-origin:center;animation:flip .6s cubic-bezier(.3,.7,.3,1)}
 @keyframes flip{0%{transform:rotateY(180deg) scale(.7);opacity:0}50%{opacity:1}100%{transform:rotateY(0) scale(1)}}
 @keyframes revin{from{opacity:0;transform:translate(-50%,18px)}}@keyframes revout{to{opacity:0;transform:translate(-50%,-10px) scale(.95)}}
@@ -77,19 +78,51 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .dcell{display:inline-block}.dcell.rolling{animation:tumble .9s cubic-bezier(.3,.6,.4,1) both}.dcell.pickable{cursor:pointer;filter:brightness(.8)}.dcell.pick{filter:none;outline:3px solid #f0d58a;border-radius:12px;transform:translateY(-6px)}
 @keyframes tumble{0%{transform:translateY(-120px) rotate(-420deg) scale(.6);opacity:0}45%{opacity:1}70%{transform:translateY(8px) rotate(30deg) scale(1.05)}100%{transform:none}}
 /* totals, card choices and the prompt that follows wait for the dice to land (fx.js landing) */
-.v-battle .cmp,.v-battle #opts>*{transition:opacity .3s}.v-battle.landing .cmp,.v-battle.landing #opts>*{opacity:0;transition:none}#dockw.landing .dock:not(.wait){visibility:hidden}
-/* the result of a battle no dialog showed (fx.js nextFight) */
-#pnl>.bres{position:absolute;left:483px;top:74px;transform:translateX(-50%);z-index:75;min-width:430px;max-width:640px;padding:14px 22px 15px;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;cursor:pointer;pointer-events:auto;text-align:center;animation:bresin .25s ease-out}
+.v-battle .cmp,.v-battle #opts>*{transition:opacity .3s}#modal.landing .v-battle :is(.cmp,#opts>*){opacity:0;transition:none}#modal.landing .v-battle .ln{opacity:1!important;background:none!important}
+#modal.wait>*,#dockw.landing .dock:not(.wait){visibility:hidden}
+/* the result of a battle no dialog showed, or of a roll of the hero dice (fx.js nextFight): over the board, under every question and dialog */
+#pnl>.bres{position:absolute;left:483px;top:74px;transform:translateX(-50%);z-index:46;min-width:430px;max-width:860px;padding:14px 22px 15px;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;cursor:pointer;pointer-events:auto;text-align:center;animation:bresin .25s ease-out}
 #pnl>.bres.mine{border-color:#f0d58a;box-shadow:0 20px 50px #000d,0 0 34px #d6b25e33}#pnl>.bres.out{animation:bresout .22s ease-in forwards}@keyframes bresin{from{opacity:0;transform:translate(-50%,-14px)}}@keyframes bresout{to{opacity:0;transform:translate(-50%,-10px)}}
 .brh{display:flex;align-items:center;justify-content:center;gap:9px;font:500 14px Inter;color:#9fb0c8}.brh b{font:700 17px Cinzel;color:#f3e3b4}.brd{display:flex;justify-content:center;gap:9px;margin:11px 0 10px}.brd .dcell svg{display:block}
 .brr{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;animation:bresfade .3s ease-out both}@keyframes bresfade{from{opacity:0}}
+.rgrps{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:10px}.rgrp{padding:0 14px 10px;border-radius:12px;background:#0b1018;border:1px solid #2a3547}.rgrp small{display:block;margin-top:8px;font:600 12px Inter;color:#9fb0c8}.rgrp .brd{margin:11px 0 8px}
+.rok{display:inline-flex;align-items:center;gap:5px;font:700 15px Cinzel}.rok.ok{color:#7fe0a6}.rok.bad{color:#ff9aa6}.rgrps+.brr .brg{margin-top:10px}
 .brs{display:flex;gap:14px}.bst{display:flex;align-items:center;gap:5px}.bst b{font:700 22px Cinzel}.bst small{font:600 13px Inter;color:#8e9bb0}.bst.ok b{color:#7fe0a6}.bst.bad b{color:#ff9aa6}
 .bre{font:700 15px Cinzel;color:#e8c56a}.bre.ok{color:#7fe0a6}.brg{display:flex;align-items:center;gap:9px;font:600 14px Inter;color:#e4e9f1}.brg span{display:inline-flex;align-items:center;gap:3px}.brg:empty{display:none}
-.v-battle .opt .mini2{flex:none}.v-battle .opt .btn.sm{white-space:nowrap}
-.v-pick{left:80px;top:50px;width:1280px;padding-bottom:10px}.v-pick .pickrow{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;max-height:690px;overflow:auto}.pickc{cursor:pointer;transition:transform .15s}.pickc:hover{transform:translateY(-8px) scale(1.02)}.zoomc{zoom:1}.v-pick .pickc .zoomc{zoom:1.2}
+/* the battle dialog never outgrows the table: only the list of cards scrolls, "Resolve" keeps its place */
+.v-battle{left:92px;top:66px;width:1256px;max-height:800px;display:flex;flex-direction:column}.v-battle>.mh{flex:none}
+.v-battle .body{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}.v-battle #mon{display:flex;justify-content:center;align-items:flex-start}
+.v-battle .bmid{display:flex;flex-direction:column;gap:16px;min-height:0}.v-battle #dice{gap:16px}.v-battle .dsep{width:1px;height:78px;background:#3a4a64;margin:0 8px}.v-battle .dwait{color:#9fb0c8;padding:20px 6px;font:500 14px Inter}
+.v-battle #opts{flex:0 1 auto;min-height:226px;overflow-y:auto;scrollbar-width:thin;padding:12px 14px;box-sizing:border-box}.v-battle .bend{display:flex;flex-direction:column}.v-battle .bend .cmp:first-child{margin-top:4px}
+.v-battle .bend .btn{justify-content:center;padding:14px;font-size:14px;flex:none}.v-battle .cmp.ok .n{color:#7fe0a6}
+.v-battle .opt{margin:0 0 8px;padding:9px 12px;gap:12px;min-height:58px;box-sizing:border-box}.v-battle .opt:last-child{margin-bottom:0}.v-battle .opt.dis{opacity:.42}
+.v-battle .opt .mini2{flex:none;width:32px;height:42px}.v-battle .mini2.plain{border-color:#4a5870;background:#1b2231}.v-battle .on{flex:0 0 178px;font:600 13px/1.2 Cinzel;color:#f3ecd8}.v-battle .chn{display:inline-flex;align-items:center;gap:2px;margin-left:8px;font:600 12px Inter;color:#9fc6e8;white-space:nowrap}
+.v-battle .form{flex:1;gap:8px;min-width:0}.v-battle .form i{font-style:normal;color:#8a7a5a}.v-battle .eff{font:500 13.5px/1.35 Inter;color:#e4e9f1}.v-battle .obtn{display:flex;gap:7px;align-items:center}.v-battle .obtn small{color:#8a95a8}
+.v-battle .opt .btn.sm{white-space:nowrap;min-height:32px;box-sizing:border-box;justify-content:center;align-items:center;gap:2px;min-width:46px}.v-battle .opt .btn .ti{filter:brightness(.45) saturate(1.6)}
+.v-battle #opts.many .opt{min-height:50px;padding:5px 12px;margin-bottom:6px}.v-battle #opts.many .mini2{width:28px;height:36px}
+/* the clause that applies to the roll stands out, the others step back */
+.m3tx .ln{transition:opacity .3s,background .3s}.m3tx .ln.good{background:#2e8a5a45}.m3tx .ln.now{background:#d6a93e45}
+.m3tx .ln.soft{opacity:.5}
+/* the enemy a card makes you fight: a parchment token rimmed in the colour of its deck; long clauses are set smaller */
+.m3red{background:var(--grain),linear-gradient(165deg,#d06a6a,#8c2a32 40%,#4a1016 74%,#a8444c)}.m3blue{background:var(--grain),linear-gradient(165deg,#86b8e0,#2f6fae 40%,#16375e 74%,#4f8fc8)}
+.m3purple{background:var(--grain),linear-gradient(165deg,#b79ae0,#6b45a6 40%,#33205a 74%,#8a62c4)}.m3fate{background:var(--grain),linear-gradient(165deg,#8e8a9a,#4a4652 40%,#1c1a24 74%,#6a6676)}
+.m3:has(.long) :is(.m3l,.m3r){top:74px}.m3c{position:absolute;left:50%;top:138px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;z-index:2}.m3c .m3disc{width:36px;height:36px}.m3c .m3disc svg{width:22px;height:22px}.m3c .m3n{width:32px;height:32px;font-size:17px}
+.locname{font-size:21px}.mzoom{display:none}
+.m3tx{overflow:hidden}.m3tx.long{font-size:12.4px;line-height:1.1;height:122px;padding:5px 7px;box-sizing:content-box}
+.v-pick{left:80px;top:50px;width:1280px;max-height:800px;display:flex;flex-direction:column}.v-pick>*{flex:none}.v-pick .pickrow{flex:0 1 auto;min-height:0;display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;overflow:auto}
+.pickc{position:relative}.pch{display:none}.pickwhy{padding:11px 24px 0;font:500 13.5px/1.45 Inter;color:#b9c6d8;text-align:center}.pickwhy b{margin-right:10px;font:700 14px Cinzel;color:#e8c56a}.pickend{display:flex;justify-content:center;padding:2px 24px 20px}.pickend .btn{padding:12px 26px;font-size:14px}
+.v-pick.n4 .pickc .zoomc{zoom:.95}.v-pick.n5 .pickrow{gap:16px}.v-pick.n5 .pickc .zoomc{zoom:.75}.v-pick.n6 .pickrow{gap:14px}.v-pick.n6 .pickc .zoomc{zoom:.62}
+/* a question that stepped aside while its player looks at the board */
+.dock.pill{left:483px;bottom:214px;transform:translateX(-50%);width:auto;padding:8px;border-radius:99px;animation:none}.dock.pill .btn{border-radius:99px;padding:11px 26px;font-size:14px}.dock.pill+.dock{bottom:284px}
+/* what the player opened goes over the prompts; in a battle the prompt leaves the enemy's words in view */
+#pnl.own .dock,#pnl.own .ask{z-index:48}#pnl.fight .dock:not(.wait){left:418px;width:584px;box-sizing:border-box}
+/* obstacles to choose from: numbers and effects */
+.dock .opts{max-height:510px;overflow-y:auto;scrollbar-width:thin}.dock .foes .opt{align-items:flex-start}.dock .foes .otx{font-size:12px}.fsts{float:right;display:inline-flex;gap:9px;margin-left:8px}.fst{font:700 14px Cinzel;color:#f6dc92;white-space:nowrap}
+.dock .foes.peek{padding:9px 14px;margin-bottom:10px;border-radius:12px;border:1px solid #3a4a64;background:#141d2b}.dock .foes.peek b{font:700 14px Cinzel;color:#f3e3b4}
+.dock h3 .left{margin-left:8px;font:600 12px Inter;color:#9fb0c8}.pickc{cursor:pointer;transition:transform .15s}.pickc:hover{transform:translateY(-8px) scale(1.02)}.zoomc{zoom:1}.v-pick .pickc .zoomc{zoom:1.2}
 .v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);background:none;border:0;box-shadow:none;cursor:zoom-out}.zoomc.big{zoom:1.5;filter:drop-shadow(0 30px 50px #000d)}
 .v-hero .cardrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-.v-trade .trow{display:flex;align-items:center;gap:10px;padding:5px 0}.v-trade .trow b{width:26px;text-align:center;font:700 18px Cinzel}.v-trade small.cap{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}.v-trade .trow small{color:#8a95a8;margin-left:4px}
+.v-trade .tic{width:26px;display:grid;place-items:center}.v-trade .sub2{color:#9fb0c8;font-size:13px}.v-trade .trow{display:flex;align-items:center;gap:10px;padding:5px 0}.v-trade .trow b{width:26px;text-align:center;font:700 18px Cinzel}.v-trade small.cap{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}.v-trade .trow small{color:#8a95a8;margin-left:4px}
 .v-over .seatr{display:flex;align-items:center;gap:13px;padding:11px 0;border-bottom:1px solid #2a2216}
 /* the monsters of a region */
 .monc{zoom:1.1}.mdown{width:230px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;border:1.5px dashed #6a5b34;background:#0f141c;color:#9fb0c8;text-align:center;padding:16px;box-sizing:border-box}.mdown b{font:700 17px Cinzel;color:#e8c56a}
@@ -102,12 +135,12 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .ti,.k3tx .ic,.k3body .ic,.k3big .ic,.opt .ic,.floater .ic,.menu .ic,.pop .ic,.msg .ic,.m3tx .ic{display:inline-block;vertical-align:-3px}.k3tx .ti,.k3body .ti{vertical-align:-4px}
 .autob{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid #6a5b34;background:#1d1910;font:600 10.5px Inter;color:#e8c56a;cursor:pointer}.autob.on{background:#3a2c10}
 .chip#timer{margin-left:10px}.chip#timer.low{border-color:#c8404f;color:#ffb0b8}
-.fightln{display:block;font:600 12.5px/1.25 "Crimson Pro",serif;margin:0 0 3px;color:#3a2410}
+.fightln{display:block;font:600 .97em/1.18 "Crimson Pro",serif;margin:1px 0 0;color:#2a1a0c}
 .tk5{animation:dropin .45s cubic-bezier(.3,1.5,.5,1)}@keyframes dropin{from{transform:translateY(-14px) scale(1.5);opacity:0}}
 .mrk{animation:dropin .4s}
 
 /* card words: an icon keeps its full stop; markers and rituals drawn dark on parchment */
-.tp{white-space:nowrap}.tp>.ti,.tp>svg{margin-right:0}.tp>span.ti:not(.mrk){margin-right:-2px}
+.tp{white-space:nowrap}.tp>.ti,.tp>svg{margin-right:0}.tp>span.ti:not(.mrk){margin-right:0}
 .mrk.dk{background:radial-gradient(circle at 35% 30%,#9fd2f5,#1f5f96);border-color:#0e2a44;box-shadow:0 0 0 .5px #0e2a4480}
 /* quest cards carry no flavour text: no empty band under the title (zoom, pick, hero sheet) */
 .k3q .k3fl:empty{display:none}.k3q .k3hd{min-height:56px}.k3q .k3m{padding-left:38px}.k3q .k3vp{top:76px}
@@ -144,17 +177,18 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 /* card texts fill their cards: quests a size up, short texts printed larger (cards.js sizeCls) */
 .k3q{font-size:14.4px;line-height:1.2}.k3q .k3s{padding-top:3px;padding-bottom:5px}.k3q .k3s h6{font-size:15.5px}
 .k3q .k3hd{min-height:0;padding-right:8px;margin-bottom:8px}.k3q .k3fl{font-size:13.6px;line-height:1.18;margin-top:5px}.k3q .k3vp{top:118px}
-.k3q.k3tight{font-size:13.8px}.k3q .k3m{padding-left:38px;padding-right:34px}.k3q .k3loc{margin-bottom:3px}.k3q .k3li{padding-left:14px;text-indent:-14px;margin-bottom:2px}
+.k3q.k3mid{font-size:13.3px;line-height:1.16}.k3q.k3tight{font-size:12.2px;line-height:1.13}.k3mid .k3fl{font-size:12.6px;line-height:1.14}.k3tight .k3fl{font-size:11.9px;line-height:1.12}
+.k3tight .k3s{padding-top:2px!important;padding-bottom:3px!important}.k3tight .k3s h6{font-size:14px!important}.k3tight .k3vp{top:104px!important}.k3mid .fightln{font-size:1em}.k3q .k3m{padding-left:44px;padding-right:32px}.k3q .k3tx .tp>svg{vertical-align:-.28em}.k3q .k3loc{margin-bottom:3px}.k3q .k3li{padding-left:14px;text-indent:-14px;margin-bottom:2px}
 .k3body.k3s1{font-size:19.5px}.k3body.k3s2{font-size:17px}.k3big.k3s1{font-size:21px}.k3big.k3s2{font-size:18px}
 /* the proofs a quest needs sit in the heading row, clear of the location below */
-.k3q .k3pr{top:-23px;right:-26px;height:21px;align-items:center}.k3q .k3pr svg{width:22px;height:22px}
+.k3q .k3pr{top:-17px;right:-27px;height:20px;align-items:center}.k3q .k3pr svg{width:20px;height:20px}
 /* the hero sheet dialog shows the printed three columns: action token, foul fate, wound */
 .sheet.s3 .sh5,.sheet.s3 .arow5{grid-template-columns:26px 26px 26px 1fr}
 .sheet.s3 .sp.tk{background:radial-gradient(circle at 50% 40%,#3a3226,#120e0a)}.sheet.s3 .sp.ac.rest{background:none;box-shadow:none;border:2px dashed #7c6a4399}
 .v-hero .g.hs{grid-template-columns:560px 1fr}.v-hero .sheet.s3{width:372px}
 .v-hero .hdev .hc{zoom:.72}.v-hero .hdev .k3big.k3s1{font-size:25px}.v-hero .hdev .k3big.k3s2{font-size:21.5px}.v-hero .hdev .k3big{font-size:19px}.v-hero .hsmall .k3body.k3s1{font-size:28px}.v-hero .hsmall .k3body.k3s2{font-size:25px}
-/* battle: a 0 shield is not shown; once the dice are rolled, "before rolling" is behind us */
-.m3r[hidden]{display:none}.v-battle.rolled .m3tx .ln.br{text-decoration:line-through;opacity:.45}
+/* a kept card's marker count has a place of its own beside the title */
+.gf6.keep{padding-right:26px}.gf6.keep .gft{font-size:11.5px}
 /* your turn: where to look */
 .btn.big.off.hint{opacity:.95;filter:none;color:#f0d58a;border:1px dashed #8a6c34;background:#1c170e}
 .chip.watch{gap:6px;color:#b9c6d8;border-color:#4a5870}
@@ -182,13 +216,17 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 #vp.cmp .menu{position:fixed;top:44px;right:6px}#vp.cmp .menu>div{padding:12px 14px}
 #vp.cmp .board,#vp.cmp .side,#vp.cmp .tray{grid-column:2;grid-row:2;display:none;min-width:0;min-height:0}
 #vp.cmp #tbl[data-tab=map] .board,#vp.cmp #tbl[data-tab=log] .board{display:block;border:0}
-#vp.cmp .bscale{width:966px;height:644px;transform-origin:0 0;transform:translateX(var(--bx)) scale(var(--bk))}
+#vp.cmp .bscale{width:966px;height:644px;transform-origin:0 0;transform:translate(var(--bx),var(--by)) scale(var(--bk))}
+#vp.cmp.sd :is(.board,.side,.tray){margin-right:var(--sd)}#vp.cmp.sd .dock .ol{white-space:nowrap}#vp.cmp.sd .dock :is(.foes .ol,.otx){white-space:normal}#vp.cmp.mz .board{overflow:auto;scrollbar-width:none}
+/* the names of the places: bigger letters instead of the small ornaments beside them, on a bigger ribbon */
+#vp.cmp .lsym{display:none}#vp.cmp .locname{font-size:30px;transform:translateY(2px)}#vp.cmp .lrib{transform-box:fill-box;transform-origin:50% 35%;transform:scale(1.25)}
+#vp.cmp .mzoom{display:grid;place-items:center;position:fixed;left:74px;bottom:10px;z-index:20;width:44px;height:44px;border-radius:50%;background:#171310f0;border:1.5px solid #c79a52;box-shadow:0 6px 16px #000a;cursor:pointer}
 #vp.cmp .pop{position:fixed;left:auto!important;right:0;top:auto!important;bottom:0;width:min(380px,calc(100% - 64px));box-sizing:border-box;max-height:calc(100% - 44px);overflow:auto;border-radius:16px 16px 0 0;z-index:60;font-size:14px}
-#vp.cmp .pop:before{display:none}#vp.cmp .pop .btn{min-height:38px;box-sizing:border-box;font-size:14px}#vp.cmp .pop .l{font-size:14px}
+#tbl:has(#pnl.own) #popwrap{display:none}#vp.cmp.sd .pop{width:var(--sd);max-height:calc(100% - 100px)}#vp.cmp .pop:before{display:none}#vp.cmp .pop .btn{min-height:38px;box-sizing:border-box;font-size:14px}#vp.cmp .pop .l{font-size:14px}
 #vp.cmp #tbl[data-tab=players] .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px;align-content:start;overflow:auto;padding:8px;border:0}
 #vp.cmp .side .hero{margin:0;flex:none;min-height:96px}#vp.cmp .hchip{min-width:32px;min-height:32px;box-sizing:border-box}#vp.cmp .supq{min-height:32px;box-sizing:border-box;display:inline-flex;align-items:center;gap:2px}
 #vp.cmp .hero .av{width:52px;height:52px;display:grid;place-items:center}
-#vp.cmp #tbl[data-tab=me] .tray{display:flex;height:auto;flex-wrap:wrap;gap:12px;overflow:auto;align-content:flex-start;align-items:flex-start;border:0;padding:10px}
+#vp.cmp #tbl[data-tab=me] .tray{padding-bottom:calc(10px + var(--dh,0px))!important;display:flex;height:auto;flex-wrap:wrap;gap:12px;overflow:auto;align-content:flex-start;align-items:flex-start;border:0;padding:10px}
 #vp.cmp .tray .sheet{width:340px;flex:none}#vp.cmp .tray .arow5{height:34px}#vp.cmp .tray .sh5{height:16px}#vp.cmp .tray .rows{gap:2px}
 #vp.cmp .tray .qcard{width:150px;flex:none}#vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}#vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}#vp.cmp .dvs{flex:none}
 #vp.cmp .tray .dev .tx{font-size:13px}#vp.cmp .tray .ledger5{flex:1 1 300px;min-width:0}#vp.cmp .tray .xb{min-height:32px;min-width:40px;box-sizing:border-box;justify-content:center}
@@ -198,13 +236,16 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 #vp.cmp .dock{position:fixed;left:64px;right:0;bottom:0;top:auto;width:auto;max-height:72%;overflow:auto;box-sizing:border-box;border-radius:16px 16px 0 0;transform:none}
 #vp.cmp .dock .opt{min-height:44px;box-sizing:border-box}#vp.cmp .dock .btn{min-height:38px}
 #vp.cmp .dock.slim{top:44px;bottom:auto;max-width:none;border-radius:0 0 14px 14px;padding:6px 14px}
+#vp.cmp.sd .dock:not(.wait):not(.pill){left:auto;right:0;top:44px;bottom:0;width:var(--sd);max-height:none;border-radius:0;border-width:0 0 0 1.5px;padding:12px 14px}#vp.cmp.sd .dock.slim{display:block;bottom:auto}#vp.cmp.sd .dock.slim :is(h3,.sub2){white-space:normal}#vp.cmp.sd .dock .opts.row .opt{flex:1 1 40%;padding:8px 10px}
+#vp.cmp .dock.pill{left:calc(50% + 32px);right:auto;bottom:10px;width:auto;transform:translateX(-50%);border-radius:99px;overflow:visible}#vp.cmp .dock .opts{max-height:none}
+#vp.cmp #pnl.fight .dock:not(.wait){left:228px;width:auto;border-radius:16px 0 0 0}#vp.cmp #pnl.own .dock:not(.wait){display:none}
 #vp.cmp .dock.wait{left:calc(50% + 32px);right:auto;bottom:10px;transform:translateX(-50%);border-radius:99px;max-width:calc(100% - 84px)}
 #vp.cmp .ask{position:fixed;left:64px!important;right:0!important;bottom:0!important;top:auto!important;width:auto;box-sizing:border-box;border-radius:16px 16px 0 0}#vp.cmp .ask:before,#vp.cmp .ask:after{display:none}
 #vp.cmp .ask .btn{min-height:40px}
 #vp.cmp #modal .modal{position:fixed;left:0!important;top:0!important;width:calc(100vw / var(--mk))!important;height:auto!important;max-height:calc(100vh / var(--mk));overflow:auto;box-sizing:border-box;transform:scale(var(--mk));transform-origin:0 0;border-radius:0;border-width:0 0 2px}
 #vp.cmp #modal .modal.v-zoom{height:calc(100vh / var(--mk))!important;display:grid;place-items:center}#vp.cmp .zoomc.big{zoom:1}
-#vp.cmp .v-pick .pickc .zoomc{zoom:1}#vp.cmp .v-pick .pickrow{max-height:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:14px}
-#vp.cmp .v-battle .body{grid-template-columns:272px minmax(0,1fr) 230px;gap:16px;padding:16px}#vp.cmp .v-battle #dice{flex-wrap:wrap}
+#vp.cmp #modal .v-pick{display:flex;overflow:hidden}#vp.cmp .v-pick .mh{padding:10px 18px}#vp.cmp .v-pick .pickc .zoomc{zoom:.92}#vp.cmp .v-pick .pickrow{flex-wrap:nowrap;justify-content:safe center;overflow:auto;padding:12px 14px}#vp.cmp .pickend{padding:4px 14px 12px}
+#vp.cmp #modal .v-battle{height:calc(100vh / var(--mk))!important;overflow:hidden}#vp.cmp .v-battle .mh{padding:10px 18px}#vp.cmp .v-battle .body{grid-template-columns:272px minmax(0,1fr) 220px;gap:14px;padding:16px 18px}#vp.cmp .v-battle .tray2{padding:12px 14px}#vp.cmp .v-battle .bmid{gap:10px}#vp.cmp .v-battle #dice{gap:9px}#vp.cmp .v-battle .dcell svg{width:78px;height:78px}#vp.cmp .v-battle #opts{min-height:0;flex:1}#vp.cmp .v-battle .on{flex-basis:148px}#vp.cmp .v-battle .cmp{margin-top:10px}#vp.cmp .v-battle .opt .btn.sm{min-height:40px;min-width:52px}
 #vp.cmp .v-hero .g.hs{height:auto}#vp.cmp .v-hero .hl,#vp.cmp .v-hero .hr{overflow:visible}#vp.cmp .v-hero .hr{flex-wrap:wrap}
 #vp.cmp #pnl>.bres{position:fixed;left:calc(50% + 32px);top:50px;min-width:0;width:max-content;max-width:calc(100% - 90px);padding:8px 16px 10px;box-sizing:border-box}#vp.cmp .brd{margin:6px 0}#vp.cmp .brd svg{width:44px;height:44px}#vp.cmp .brh>svg{width:30px;height:30px}
-#vp.cmp .reveal{left:calc(50% + 32px);top:50px}#vp.cmp .reveal .rface{zoom:.5}
+#vp.cmp .reveal{left:calc(50% + 32px);top:50px}#vp.cmp .reveal .rface{zoom:.5}#vp.cmp .reveal.many .rface{zoom:.62}#vp.cmp .reveal.many .rcards:has(:nth-child(4)) .rface{zoom:.42}#vp.cmp .pch{display:inline-flex;align-items:center;gap:2px;position:absolute;right:10px;top:10px;padding:3px 9px;border-radius:99px;background:#0c1118;border:1px solid #c79a52;font:700 14px Inter;color:#cfe6f8}#vp.cmp .rgrps{margin-top:4px;gap:8px}

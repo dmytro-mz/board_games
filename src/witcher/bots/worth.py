@@ -8,16 +8,19 @@ from __future__ import annotations
 import random
 from collections import Counter
 from collections.abc import Callable
-from functools import cache
+from functools import cache, cached_property
 from typing import Any
 
+from witcher.bots.last import FATE_CARD, LastTurn, price
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.engine import Game
 
 VP = 1.7  # a victory point
+SILVER = 0.85  # a coin for a hero with Silver Tongue
 GOLD, DEV_CARD, GF_CARD = 0.65, 2.6, 2.6
 NEEDED, SIDE, SPARE = 1.5, 1.3, 0.5  # a lead the main quest needs, one a side quest asks for, any other
+AID = 1.0  # a lead the support quest of another hero asks for (6 VP for three)
 DELAY, WAR, FF_TOKEN = -2.6, -0.5, -1.1  # a lost action, the war track moving, a foul fate token on the sheet
 STATS = (("att", "sw"), ("def", "sh"), ("sp", "sp"))
 RES = ("sw", "sh", "sp", "sign", "dg")
@@ -41,13 +44,14 @@ def distance(a: str, b: str) -> int:
 
 
 @cache
-def dice_samples(hero: str, dice: int, n: int) -> tuple[tuple[Res, int], ...]:
-    """n rolls of the battle dice and the hero's first `dice` dice, always the same ones: (result, how often)."""
-    rng = random.Random(f"{hero}{dice}")
+def dice_samples(hero: str, dice: tuple[int, ...], n: int) -> tuple[tuple[Res, int], ...]:
+    """n rolls of the battle dice and these of the hero's dice, always the same ones: (result, how often)."""
+    own = D.HEROES[hero]["dice"]
+    rng = random.Random(f"{hero}{len(dice)}")
     out = []
     for _ in range(n):
         r = dict.fromkeys(RES, 0)
-        for die in (*D.BATTLE_DICE, *D.HEROES[hero]["dice"][:dice]):
+        for die in (*D.BATTLE_DICE, *(own[i] for i in dice)):
             for k, v in D.FACE_RES[rng.choice(die)].items():
                 r[k] += v
         out.append(tuple(r[k] for k in RES))
@@ -65,30 +69,50 @@ def success_chance(hero: str) -> float:
 
 
 class Worth:
-    def __init__(self, g: Game, seat: int, tempo: float, pace: float, known: dict[Any, float] | None = None) -> None:
+    def __init__(
+        self, g: Game, seat: int, tempo: float, pace: float, known: dict[Any, float] | None = None, aid: float = AID
+    ) -> None:
         self.g = g
         self.seat = seat
         self.p = g.P[seat]
         self.tempo = tempo  # what a round is worth
         self.pace = pace  # leads a hero gathers in a round
+        self.aid = aid  # a lead somebody's support quest asks for
         self.quest = g.quest_card(seat)
+        self.last = g.final_by is not None  # the game ends with this hero's coming (or running) turn
         self.need = self.missing()
-        self.lead = self.lead_weights()
         self.zones: dict[str, float] = {}
         self.fights: dict[Any, float] = {}
         self.known: dict[Any, float] = {} if known is None else known  # monsters and decks, while `state` holds
         self.uses: list[dict[str, Any]] | None = None
         self.no_w = False  # minor wounds are prevented in the battle being weighed
+        self.lead = dict.fromkeys(D.COLS, 0.0) if self.last else self.lead_weights()
+        self.end: LastTurn | None = None
+        if self.last:
+            plan = LastTurn(self, VP)
+            self.lead = {c: plan.gain(price({c: 1})) for c in D.COLS}
+            self.end = plan
 
     @staticmethod
     def state(g: Game, seat: int) -> str:
         """Everything the worth of a monster or a deck depends on."""
         p = g.P[seat]
+        others = [(o["quest"]["id"], o["quest"]["sup"]) for i, o in enumerate(g.P) if i != seat and o["quest"]]
         rows = [(r["ff"], r["wd"]) for r in p["rows"].values()]
         rest = ("armor", "dev", "gf", "lead", "proof", "gold", "quest", "held", "loc", "delayed", "vp")
-        return repr([rows, *(p[k] for k in rest)])
+        return repr([rows, others, g.final_by is None, *(p[k] for k in rest)])
 
     # ------------------------------------------------------------------------------------------ what the quest needs
+    @cached_property
+    def success(self) -> float:
+        """The odds of a success with the hero dice."""
+        return success_chance(self.p["hero"])
+
+    def odds(self, k: int, need: int) -> float:
+        """How often a plain roll shows at least `need` of the k-th result (swords, shields, rituals)."""
+        rolls = dice_samples(self.p["hero"], self.dice(), 32)
+        return sum(n for r, n in rolls if r[k] >= need) / 32
+
     def missing(self) -> dict[str, int]:
         """Leads still missing per colour for the current main quest (gold counts as 'g')."""
         out = {"r": 0, "b": 0, "p": 0, "g": 0}
@@ -108,6 +132,17 @@ class Worth:
                         out[c] += n
         return out
 
+    @cached_property
+    def asked(self) -> dict[str, int]:
+        """What the open support quests of the others ask for, at most, per colour and in gold."""
+        out = {"r": 0, "b": 0, "p": 0, "g": 0}
+        for s in self.g.order_from(self.seat)[1:]:
+            q = self.g.P[s]["quest"]
+            if q and not q["sup"]:
+                for c, n in C.QUEST[q["id"]]["sup"].items():
+                    out[c] = max(out[c], n)
+        return out
+
     def lead_weights(self) -> dict[str, float]:
         side = self.side_cost()
         rate = D.HEROES[self.p["hero"]]["rates"]
@@ -115,12 +150,19 @@ class Worth:
         for c in D.COLS:
             req = self.quest["req"].get(c, 0) if self.quest else 0
             spare = self.p["lead"][c] - max(0, req - self.p["proof"][c]) * rate[c]
-            out[c] = NEEDED if self.need[c] else SIDE if side[c] > spare else SPARE
+            aid = self.aid if self.asked[c] > spare - side[c] else SPARE
+            out[c] = NEEDED if self.need[c] else max(SIDE, aid) if side[c] > spare else aid
         return out
 
     def gold_worth(self) -> float:
+        if self.last:
+            return self.end.gain(price({"g": 1})) if self.end else 0.0
         if self.need["g"]:
             return 1.1
+        if self.need["p"] and any(d["id"] == "XPDC_14" for d in self.p["dev"]):
+            return SILVER  # five coins buy a purple proof
+        if self.asked["g"] > self.p["gold"] - self.side_cost()["g"]:
+            return max(GOLD, self.aid * 0.7)
         return GOLD if self.p["gold"] < 6 + self.side_cost()["g"] else GOLD / 2
 
     def way(self, loc: str, missing: float) -> float:
@@ -154,6 +196,8 @@ class Worth:
         spaces = [where] if where else self.g.spaces_open(self.seat)
         if not spaces:
             return -2 * VP
+        if self.last:
+            return 0.0  # it hurts nobody any more
         base = self.sheet(now)
         return max(self.sheet({**now, s: 2 if severe else 1}) for s in spaces) - base
 
@@ -182,15 +226,50 @@ class Worth:
 
     def suffer_fate(self) -> float:
         spaces = self.g.fate_spaces(self.seat)
+        if self.last and spaces:
+            return 0.0
         return max((self.token(r) for r in spaces), default=-2 * VP)
 
     # ------------------------------------------------------------------------------------------ effects
     def ops(self, ops: Any, short: int = 1) -> float:
         """What a list of effect ops is worth to this hero (a rough number)."""
+        if self.last:
+            return self.last_ops(ops, short)
         total = 0.0
         for op in ops or ():
             fn = getattr(self, "w_" + op[0], None)
             total += fn(op, short) if fn else FLAT.get(op[0], 0.0)
+        return total
+
+    def last_ops(self, ops: Any, short: int) -> float:
+        """The same on the last turn: points, what the hands full of leads and gold can still buy, nothing else."""
+        total, purse = 0.0, {"r": 0, "b": 0, "p": 0, "g": 0}
+        for op in ops or ():
+            k = op[0]
+            if k == "lead":
+                for slot in op[1]:
+                    purse[max(slot, key=lambda c: self.lead[c])] += 1
+            elif k == "gold":
+                purse["g"] += op[1]
+            elif k == "spend":
+                for c, n in op[1].items():
+                    purse[min(D.COLS, key=lambda x: self.lead[x]) if c == "any" else c] -= n
+            elif k == "ffcard":
+                total += FATE_CARD * op[1]
+            elif k == "delay":
+                total += self.end.lost_action if self.end else 0.0
+            elif k in ("hurt", "fate"):  # only what finds no room on the sheet costs points
+                many = (op[1] + op[2] if k == "hurt" else op[1]) * (short if op[-1] else 1)
+                room = self.g.spaces_open(self.seat) if k == "hurt" else self.g.fate_spaces(self.seat)
+                total -= 2 * VP * max(0, many - len(room))
+            elif k == "custom" and op[1] in LAST_CUSTOM:
+                total += self.w_custom(op, short)
+            elif k == "custom" and op[1] in LAST_LUCK:
+                total += LAST_LUCK[op[1]]
+            elif k in LAST_OPS:
+                total += getattr(self, "w_" + k)(op, short)
+        if self.end and any(purse.values()):
+            total += self.end.gain(price(purse))
         return total
 
     def w_lead(self, op: Any, _s: int) -> float:
@@ -207,6 +286,9 @@ class Worth:
 
     def w_proof(self, op: Any, _s: int) -> float:
         c = op[1]
+        if self.last:  # as good as the leads it stands for, when the quest asks for one more
+            rate = D.HEROES[self.p["hero"]]["rates"][c]
+            return self.end.gain(price({c: rate})) if self.end and self.need[c] else 0.0
         return min(self.need[c], D.HEROES[self.p["hero"]]["rates"][c]) * NEEDED + 0.5
 
     def w_spend(self, op: Any, _s: int) -> float:
@@ -278,9 +360,22 @@ class Worth:
     def w_place(self, op: Any, _s: int) -> float:
         return -0.3 * op[3] if op[2] == "mine" else -0.1
 
+    def marker(self, cid: str, ch: int) -> float:
+        """One more marker on a development card that has `ch` of them: the first ones are worth most."""
+        if not C.DEV[cid]["chargeable"] or ch >= 3:
+            return 0.0
+        value = MARKER.get(cid, 0.9)
+        if cid in ("XPTC_2", "XPDC_9"):  # against foul fate on the sheet
+            value *= 0.5 + 0.5 * len(self.g.fate_rows(self.seat))
+        elif cid in ("XPDC_10", "XPYC_9"):  # against wounds
+            value *= 0.6 + 0.5 * len(self.wounds())
+        return value * (1.0, 0.6, 0.35)[ch]
+
     def w_charge(self, op: Any, _s: int) -> float:
-        room = [3 - d["ch"] for d in self.p["dev"] if C.DEV[d["id"]]["chargeable"] and d["ch"] < 3]
-        return 0.9 * sum(min(op[1], r) for r in sorted(room, reverse=True)[: op[2]])
+        gain = sorted(
+            (sum(self.marker(d["id"], d["ch"] + k) for k in range(op[1])) for d in self.p["dev"]), reverse=True
+        )
+        return sum(gain[: op[2]])
 
     def w_battle(self, op: Any, _s: int) -> float:
         return self.battle(op[1], op[2])
@@ -358,9 +453,19 @@ class Worth:
             return -0.7 * min(sum(d["ch"] for d in self.p["dev"]), op[2][0] * (short if len(op[2]) > 1 else 1))
         if name in ("lose_most_vp", "blackmail"):
             return (-2 * VP if name == "lose_most_vp" else FF_TOKEN) if self.seat in self.g.leaders() else 0.8
+        if name == "bernie":
+            return max((self.support_gain(s) for s in self.g.support_targets(self.seat, region=True)), default=0.0)
+        if name == "swap3":
+            return 3 * (max(self.lead.values()) - min(self.lead.values()))
         if name == "betrayal":
             return -1.5 if self.p["gf"] else self.suffer_fate()
         return CUSTOM.get(name, 0.0)
+
+    def support_gain(self, s: int) -> float:
+        """Helping another hero: 6 VP for us, 3 for them, and what it costs."""
+        cost = self.ops([("spend", C.QUEST[self.g.P[s]["quest"]["id"]]["sup"])])
+        ahead = max(0, self.g.P[s]["vp"] - self.p["vp"])  # their three points hurt most when they are winning
+        return 6 * VP - 3 * VP * min(1.0, 1 / self.g.n + ahead / 40) + cost
 
     # ------------------------------------------------------------------------------------------ battle
     def battle_uses(self, used: list[str] = ()) -> list[dict[str, Any]]:  # type: ignore[assignment]
@@ -374,7 +479,7 @@ class Worth:
                         continue
                     if ab["once"] and f"{src}:{inst['id']}:{j}" in used:
                         continue
-                    ch = inst["ch"] if inst["ch"] is not None else card.get("keep", 0)
+                    ch = inst["ch"] or 0  # a card to keep must have been played first
                     left = ch // ab["cost"]["ch"] if ab["cost"].get("ch") else 3
                     if not left:
                         continue
@@ -396,6 +501,8 @@ class Worth:
     def price(self, card: dict[str, Any], ab: dict[str, Any], inst: dict[str, Any]) -> float:
         cost = ab["cost"]
         out = 0.05
+        if self.last:
+            return 0.01
         if cost.get("ch"):
             out += 1.2 if card.get("trait") == "Spell" else 0.6
         if cost.get("ff"):
@@ -463,17 +570,30 @@ class Worth:
 
         return go(res, (0,) * len(slot))
 
-    def battle(self, enemy: dict[str, int], cl: Clauses, bonus: float = 0.0, extra: Res = NONE, n: int = 32) -> float:
+    def dice(self) -> tuple[int, ...]:
+        """The hero dice that will be rolled: a card may keep one on the table, the hero leaves out the weakest."""
+        own = D.HEROES[self.p["hero"]]["dice"]
+        cut = len(self.g.held_of(self.seat, "sore_joints")) + len(self.g.held_of(self.seat, "bad_luck"))
+        return tuple(range(min(cut, len(own)), len(own)))
+
+    def battle(
+        self,
+        enemy: dict[str, int],
+        cl: Clauses,
+        bonus: float = 0.0,
+        extra: Res = NONE,
+        n: int = 32,
+        dice: tuple[int, ...] | None = None,
+    ) -> float:
         """The expected worth of a battle, playing cards as well as `best_uses` does (extra: results added to every
-        roll, n: how many rolls to look at)."""
-        key = (tuple(enemy.values()), id(cl), bonus, extra, self.no_w)
+        roll, n: how many rolls to look at, dice: the hero dice to roll)."""
+        dice = self.dice() if dice is None else dice
+        key = (tuple(enemy.values()), id(cl), bonus, extra, self.no_w, dice)
         if key not in self.fights:
             self.fights[key] = 0.0  # a battle inside its own clauses
             if self.uses is None:
                 self.uses = self.battle_uses()
-            hero = self.p["hero"]
-            cut = len(self.g.held_of(self.seat, "sore_joints")) + len(self.g.held_of(self.seat, "bad_luck"))
-            rolls = dice_samples(hero, max(0, len(D.HEROES[hero]["dice"]) - cut), n)
+            rolls = dice_samples(self.p["hero"], dice, n)
             value = self.clause_values(enemy, cl, bonus)
             memo: Any = {}
             total = 0.0
@@ -516,18 +636,28 @@ class Worth:
         """The obstacle the hero would meet there at the end of the turn (they pick the mildest)."""
         if reg not in self.zones:
             z = self.g.Z[reg]
-            found = ([-1.2] if z["ff"] else []) + [self.obstacle(m) for m in z["mon"]]
-            self.zones[reg] = max(found) if found else WAR
+            found = ([FATE_CARD if self.last else -1.2] if z["ff"] else []) + [self.obstacle(m) for m in z["mon"]]
+            self.zones[reg] = max(found) if found else 0.0 if self.last else WAR
         return self.zones[reg]
 
     def inv_deck(self, col: str) -> float:
         """An average card of that investigation deck."""
+        if self.end:
+            return self.end.draw(col, self.end.gain)
         if col not in self.known:
             ids = C.DECK_IDS["inv"][col]
             self.known[col] = sum(self.ops(C.INV[c]["ops"]) for c in ids) / len(ids)
         return self.known[col]
 
 
+# on the last turn only these can still bring or cost points
+LAST_OPS = ("vp", "losevp", "proof", "battle", "roll", "choose", "times", "ifhero", "each_hero", "goldfor")
+LAST_CUSTOM = ("ally", "chronicles", "bernie", "swap3", "lead_same", "lose_most_vp", "yannic", "ignore_all")
+LAST_LUCK = {"iorveth": 0.8, "iorveth_all": 1.4, "codringher": 0.5, "shani": 0.2, "shani_plus": 0.4}  # more cards drawn
+LAST_CUSTOM += ("ignore_monsters", "ignore_ff", "broker")
+# a marker on a development card without one, where it is not the usual 0.9
+MARKER = {"XPTC_1": 1.8, "XPTC_2": 1.0, "XPTC_3": 2.2, "XPTC_4": 2.4, "XPTC_5": 2.0, "XPTC_6": 0.9, "XPTC_7": 1.6}
+MARKER |= {"XPTC_8": 0.8, "XPTC_9": 0.3, "XPDC_1": 1.0, "XPDC_3": 1.1, "XPDC_4": 1.5, "XPDC_7": 0.8, "XPDC_10": 0.9}
 FLAT = {"keep_trait": 1.6, "dvi": -1.0, "reveal": 3.0, "discard_gf": -1.8, "travel": 0.8}
 HOLD = {
     "sore_joints": -1.2,

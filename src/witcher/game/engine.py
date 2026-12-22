@@ -19,6 +19,7 @@ from witcher.game import data as D
 from witcher.game.abil import Abil
 from witcher.game.effects import Effects
 from witcher.game.fight import Fight
+from witcher.game.text import amounts
 
 GOAL = {False: 3, True: 5}  # completed main quests that end the game (Epic Adventuring: 5)
 
@@ -68,6 +69,7 @@ class Game(Effects, Fight, Abil):
         self.cont: tuple[Any, ...] | None = None
         self.events: list[dict[str, Any]] = []
         self.lines: list[tuple[str, int | None]] = []
+        self.tally: list[tuple[int, bool, dict[str, int]]] = []  # leads, proof and gold not yet told in the log
         self.phase = "setup"
         self.over = False
         self.winner: int | None = None
@@ -115,7 +117,21 @@ class Game(Effects, Fight, Abil):
 
     # ------------------------------------------------------------------------------------------ small helpers
     def say(self, text: str, seat: int | None = None) -> None:
+        self.tell_tally()
         self.lines.append((text, seat))
+
+    def note(self, seat: int, key: str, n: int) -> None:
+        """Remember what a hero got or spent: one log line for all that came together."""
+        up = n > 0
+        if not self.tally or self.tally[-1][:2] != (seat, up):
+            self.tally.append((seat, up, {}))
+        got = self.tally[-1][2]
+        got[key] = got.get(key, 0) + abs(n)
+
+    def tell_tally(self) -> None:
+        for seat, up, got in self.tally:
+            self.lines.append((f"{self.name(seat)} {'receives' if up else 'spends'} {amounts(got)}", seat))
+        self.tally = []
 
     def ev(self, kind: str, **kw: Any) -> None:
         self.events.append({"e": kind, **kw})
@@ -133,9 +149,6 @@ class Game(Effects, Fight, Abil):
     def order_from(self, seat: int) -> list[int]:
         return [(seat + i) % self.n for i in range(self.n)]
 
-    def heroes_in_region(self, reg: str) -> list[int]:
-        return [i for i in self.order_from(self.active) if self.region(i) == reg]
-
     @property
     def goal(self) -> int:
         return GOAL[self.epic]
@@ -148,26 +161,32 @@ class Game(Effects, Fight, Abil):
             self.ev("vp", s=seat, n=p["vp"] - before)
             self.say(f"{self.name(seat)} {'receives' if n > 0 else 'loses'} {abs(p['vp'] - before)} VP", seat)
 
-    def add_gold(self, seat: int, n: int) -> None:
+    def add_gold(self, seat: int, n: int, tell: bool = True) -> None:
         p = self.P[seat]
         n = max(n, -p["gold"])
         if n:
             p["gold"] += n
             self.ev("gold", s=seat, n=n)
+            if tell:
+                self.note(seat, "g", n)
 
-    def add_lead(self, seat: int, col: str, n: int = 1) -> None:
+    def add_lead(self, seat: int, col: str, n: int = 1, tell: bool = True) -> None:
         p = self.P[seat]
         n = max(n, -p["lead"][col])
         if n:
             p["lead"][col] += n
             self.ev("lead", s=seat, c=col, n=n)
+            if tell:
+                self.note(seat, col, n)
 
-    def add_proof(self, seat: int, col: str, n: int = 1) -> None:
+    def add_proof(self, seat: int, col: str, n: int = 1, tell: bool = True) -> None:
         p = self.P[seat]
         n = max(n, -p["proof"][col])
         if n:
             p["proof"][col] += n
             self.ev("proof", s=seat, c=col, n=n)
+            if tell:
+                self.note(seat, col + "p", n)
 
     # ------------------------------------------------------------------------------------------ the interpreter
     def push(self, ops: Any, ctx: dict[str, Any]) -> None:
@@ -198,6 +217,7 @@ class Game(Effects, Fight, Abil):
                 getattr(self, "op_" + op[0])(fr[2], *op[1:])
             else:
                 self.flow()
+        self.tell_tally()
 
     # ------------------------------------------------------------------------------------------ the flow of the game
     def flow(self) -> None:
@@ -278,7 +298,7 @@ class Game(Effects, Fight, Abil):
     def _menu(self) -> None:
         seat = self.active
         self.pending = {"kind": "turn", "who": seat}
-        self.cont = ("menu",)
+        self.cont = ("menu",)  # answered by `_menu_do`
 
     def can_pay(self, seat: int, cost: dict[str, int]) -> bool:
         p = self.P[seat]
@@ -329,16 +349,16 @@ class Game(Effects, Fight, Abil):
                 return False
         return True
 
-    def support_targets(self, seat: int) -> list[int]:
-        p = self.P[seat]
+    def support_targets(self, seat: int, region: bool = False) -> list[int]:
+        """The heroes whose support quest `seat` can complete now: those at the same place, or (`region`: Bernie
+        Hofmeier) those elsewhere in the region."""
+        here = self.P[seat]["loc"]
         out = []
-        region_ok = "bernie" in self.turn["flags"]  # Bernie Hofmeier was used this turn
         for q in self.order_from(seat)[1:]:
             o = self.P[q]
-            if not o["quest"] or o["quest"]["sup"]:
+            if not o["quest"] or o["quest"]["sup"] or not self.can_pay(seat, C.QUEST[o["quest"]["id"]]["sup"]):
                 continue
-            same = o["loc"] == p["loc"] or (region_ok and self.region(q) == self.region(seat))
-            if same and self.can_pay(seat, C.QUEST[o["quest"]["id"]]["sup"]):
+            if (o["loc"] != here and self.region(q) == self.region(seat)) if region else o["loc"] == here:
                 out.append(q)
         return out
 
@@ -391,7 +411,7 @@ class Game(Effects, Fight, Abil):
     # ------------------------------------------------------------------------------------------ player input
     def legal_actions(self, seat: int) -> list[Action]:
         pd = self.pending
-        if pd is None or self.over or (pd["who"] != seat and pd["kind"] != "setup"):
+        if pd is None or self.over or pd["who"] != seat:
             return []
         return self._legal(seat, pd)
 
@@ -434,8 +454,11 @@ class Game(Effects, Fight, Abil):
             raise IllegalMove("not your decision")
         if pd["kind"] == "turn" and action.get("t") == "trade":
             self._check_trade(seat, action)
-        elif action not in self._legal(seat, pd):
-            raise IllegalMove(f"illegal action {action}")
+        else:
+            legal = next((a for a in self._legal(seat, pd) if a == action), None)
+            if legal is None:
+                raise IllegalMove(f"illegal action {action}")
+            action = legal  # the engine's own copy: no look-alikes such as 1.0 or true for 1
         self.events = []
         self.lines = []
         self.apply(seat, action)
@@ -476,8 +499,8 @@ class Game(Effects, Fight, Abil):
         if t == "ex":
             c = a["c"]
             rate = D.HEROES[p["hero"]]["rates"][c]
-            self.add_lead(seat, c, -rate)
-            self.add_proof(seat, c, 1)
+            self.add_lead(seat, c, -rate, tell=False)
+            self.add_proof(seat, c, 1, tell=False)
             self.say(f"{self.name(seat)} turns {rate} {D.COL_NAMES[c]} leads into a proof", seat)
             return
         if t == "sq":
@@ -489,7 +512,7 @@ class Game(Effects, Fight, Abil):
         if t == "trade":
             return self.start_trade(seat, a)
         if t == "bribe":
-            self.add_gold(seat, -1)
+            self.add_gold(seat, -1, tell=False)
             p["dev"][a["i"]]["ch"] += 1
             self.ev("charge", s=seat, card=p["dev"][a["i"]]["id"], n=1)
             self.say(f"{self.name(seat)} bribes {C.DEV[p['dev'][a['i']]['id']]['title']}", seat)
@@ -555,12 +578,12 @@ class Game(Effects, Fight, Abil):
     # ------------------------------------------------------------------------------------------ trade
     def _check_trade(self, seat: int, a: Action) -> None:
         o = a.get("s")
-        if not isinstance(o, int) or not 0 <= o < self.n or o == seat or self.P[o]["loc"] != self.P[seat]["loc"]:
+        if type(o) is not int or not 0 <= o < self.n or o == seat or self.P[o]["loc"] != self.P[seat]["loc"]:
             raise IllegalMove("nobody to trade with")
         for side in ("give", "get"):
             offer = a.get(side)
             if not isinstance(offer, dict) or any(
-                k not in ("r", "b", "p", "g") or not isinstance(v, int) or v < 0 for k, v in offer.items()
+                k not in ("r", "b", "p", "g") or type(v) is not int or v < 0 for k, v in offer.items()
             ):
                 raise IllegalMove("bad offer")
         if not (sum(a["give"].values()) + sum(a["get"].values())):
@@ -582,7 +605,8 @@ class Game(Effects, Fight, Abil):
             "give": {k: v for k, v in a["give"].items() if v},
             "get": {k: v for k, v in a["get"].items() if v},
         }
-        self.say(f"{self.name(seat)} offers {self.name(o)} a trade", seat)
+        what = f"{amounts(offer['give'])} for {amounts(offer['get'])}"
+        self.say(f"{self.name(seat)} offers {self.name(o)} a trade: {what}", seat)
         self.ev("offer", s=seat, o=o)
         self.turn["offered"].append(o)
         self.ask("trade", o, ("trade", seat, o, offer), offer=offer)
@@ -597,16 +621,14 @@ class Game(Effects, Fight, Abil):
         for src, dst, what in ((seat, o, offer["give"]), (o, seat, offer["get"])):
             for k, v in what.items():
                 if k == "g":
-                    self.add_gold(src, -v)
-                    self.add_gold(dst, v)
+                    self.add_gold(src, -v, tell=False)
+                    self.add_gold(dst, v, tell=False)
                 else:
-                    self.add_lead(src, k, -v)
-                    self.add_lead(dst, k, v)
-        self.say(f"{self.name(seat)} and {self.name(o)} trade", seat)
+                    self.add_lead(src, k, -v, tell=False)
+                    self.add_lead(dst, k, v, tell=False)
+        gave, got = amounts(offer["give"]), amounts(offer["get"])
+        self.say(f"{self.name(seat)} gives {self.name(o)} {gave} and gets {got}", seat)
         self.ev("traded", s=seat, o=o)
-
-    def c_menu(self, a: Action) -> None:  # never reached: the turn menu is applied directly
-        raise AssertionError
 
     # ------------------------------------------------------------------------------------------ views
     def check(self) -> None:
@@ -654,8 +676,6 @@ class Game(Effects, Fight, Abil):
         for fr in self.stack:
             for cid in fr[2].get("hold", ()):
                 see(cid)
-        if self.bt and self.bt.get("hold"):
-            see(self.bt["hold"])
         dupes = [c for c, k in seen.items() if k > 1]
         assert not dupes, f"cards in two places: {dupes}"
 
@@ -756,7 +776,8 @@ class Game(Effects, Fight, Abil):
     def view(self, seat: int, rng: random.Random) -> Game:
         """A copy for a bot in `seat`: everything it cannot know is dealt again at random."""
         g = self.clone()
-        g.rng = random.Random(rng.random())
+        g.seed, g.rng = 0, random.Random(rng.random())
+        g.events, g.lines, g._pd = [], [], {}  # they name cards other heroes drew or turned down
         for deck in (
             *g.qdeck.values(),
             *g.idecks.values(),
