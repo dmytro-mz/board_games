@@ -239,7 +239,6 @@ class Room(Table):
         if len(self.seats) < 2:
             raise RoomError("At least two heroes are needed: invite someone or add a bot")
         s = self.settings
-        free = [h for h in D.HERO_ORDER if h not in self._taken()]
         if any(seat.hero is None for seat in self.seats) and not s.random_heroes:
             raise RoomError("Everyone needs a hero first")
         if s.random_heroes:
@@ -249,8 +248,6 @@ class Room(Table):
                 seat.hero = hero
                 if seat.is_bot:
                     seat.name = D.HEROES[hero]["name"]
-        else:
-            del free
         if s.random_seats:
             self.rng.shuffle(self.seats)  # seat 0 takes the first turn
         for seat in self.seats:

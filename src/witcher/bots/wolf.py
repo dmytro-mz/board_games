@@ -414,7 +414,6 @@ class Wolf(Bot):
     def k_cards(self, g: Game, seat: int, pd: dict[str, Any], acts: list[Action]) -> Action:
         cards = pd["cards"]
         why = pd.get("why")
-        g.P[seat]
         if why == "quest":
             i = max(range(len(cards)), key=lambda k: self.quest_score(g, seat, cards[k]))
         elif why == "keep":
@@ -551,7 +550,6 @@ class Wolf(Bot):
         if {"t": "bconv"} in acts and need["sh"] and res["sw"] - 1 >= e["att"]:
             return {"t": "bconv"}
         best, bv = None, 0.0
-        g.P[seat]
         for a in acts:
             if a["t"] == "brr":
                 bv, best = max((bv, best), (0.4, a), key=lambda t: t[0])
@@ -564,9 +562,6 @@ class Wolf(Bot):
             if ab["give"]:
                 give = ab["give"][a["alt"]] if isinstance(ab["give"], list) else ab["give"]
                 v = sum(min(need[k], give.get(k, 0)) for k in need) + 0.15 * sum(give.values())
-                sum(ab["cost"].get(k, 0) for k in ("sp", "sign", "dg"))
-                if ab["cost"].get("sp") and e["sp"] == 0:
-                    v -= 0  # a ritual result is rarely useful against plain monsters
                 v -= 0.3 * ab["cost"].get("ch", 0) + 1.2 * ab["cost"].get("w", 0) + 1.0 * ab["cost"].get("ff", 0)
             elif ab["mod"] in ("dbl_sh", "dbl_sw", "sh_sw"):
                 key = "sh" if ab["mod"] == "dbl_sh" else "sw"

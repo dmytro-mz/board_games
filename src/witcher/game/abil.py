@@ -65,6 +65,8 @@ class Abil:
     def ab_useful(self, seat: int, ab: Ab, plus: int, ctx: dict[str, Any] | None) -> bool:
         """Do not offer an ability that would do nothing."""
         p = self.P[seat]
+        if ab["mod"] == "prevent":  # only meant for a wound being suffered (see Fight.prevent_wound)
+            return False
         ops = ab["plus"][1] if plus and ab["plus"] and ab["plus"][2] else ab["ops"]
         if not ops:
             return True

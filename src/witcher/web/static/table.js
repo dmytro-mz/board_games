@@ -2,14 +2,14 @@
 import { morph } from "/static/shared/dom.js";
 import * as A from "./art.js";
 import { DEV_COL, costIcons, shapeOf } from "./cards.js";
-import { COLS, fmt } from "./text.js";
-import { S, card, game, hero, isHost, mySeat } from "./state.js";
+import { fmt } from "./text.js";
+import { S, card, game, hero, isHost, keyable, mySeat } from "./state.js";
 import { menuHtml } from "./panels.js";
 
 export const html = (s) => {
   const t = document.createElement("template");
   t.innerHTML = s.trim();
-  return [...t.content.childNodes];
+  return keyable([...t.content.childNodes]);
 };
 /** Patch `el` to the html string `s`; when the string is the one it was patched to last time, nothing is done. */
 export function patch(el, s) {
@@ -86,11 +86,11 @@ const viewSeat = (g) => mySeat() ?? g.turn.seat;
 export function buildTable(root) {
   const base = new URL("map.avif", import.meta.url).href;
   root.innerHTML = `<div id="tbl"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="sprites"></defs></svg><header class="top" id="hdr"></header>
-<section class="board"><div class="mapwin"><div id="map"><div class="mapstack"><img class="terr" src="${base}" alt="" decoding="async">
+<section class="board"><div class="bscale"><div class="mapwin"><div id="map"><div class="mapstack"><img class="terr" src="${base}" alt="" decoding="async">
 ${A.mapOverlay({ heroes: [], reach: [], lines: true })}
 <svg class="ovl dyn" id="dyn" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${A.mdefs().replace(/^<defs>|<\/defs>$/g, "")}</defs><g id="reach"></g><g id="heroes"></g></svg></div></div></div>
-<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div><div id="popwrap"></div></section>
-<aside class="side" id="side"></aside><footer class="tray" id="tray"></footer></div>`;
+<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div></section>
+<aside class="side" id="side"></aside><footer class="tray" id="tray"></footer><nav class="rail" id="rail" aria-label="Parts of the table"></nav></div>`;
 }
 
 export function renderTable(root, st) {
@@ -105,7 +105,25 @@ export function renderTable(root, st) {
   patchParts($("tray"), trayHtml(st, g, vs));
   mapDynamic(st, g);
   patch($("popwrap"), travelPop(g));
-  document.getElementById("tbl").classList.toggle("watching", mySeat() == null);
+  patch($("rail"), railHtml(g));
+  const tbl = $("tbl");
+  tbl.classList.toggle("watching", mySeat() == null);
+  tbl.dataset.tab = S.ui.chat ? "log" : S.ui.tab || "map";
+}
+
+// ------------------------------------------------------------------ the compact table (a phone): a rail of tabs, one part of the table at a time
+const TABS = [
+  ["map", "Map", "boot"],
+  ["me", "Me", "scroll"],
+  ["players", "Players", "crown"],
+  ["log", "Log", "book"],
+];
+function railHtml(g) {
+  const on = S.ui.chat ? "log" : S.ui.tab || "map";
+  const pd = g.pending;
+  const mine = pd && pd.who === mySeat() && !g.over;
+  const need = { map: mine && (pd.kind === "move" || pd.kind === "region"), me: mine && (pd.kind === "turn" || pd.kind === "row"), log: !!S.ui.unread && !S.ui.chat };
+  return TABS.map(([k, label, ic]) => `<div class="rt${k === on ? " on" : ""}${need[k] && k !== on ? " need" : ""}" data-a="tab|${k}" aria-pressed="${k === on}">${A.sv(ic, 20, k === on ? "#2a1c06" : "#cfd8e6")}<span>${label}</span></div>`).join("");
 }
 
 // ------------------------------------------------------------------ header
@@ -123,7 +141,7 @@ function headerHtml(st, g, vs) {
   const timer = g.time_left != null ? `<div class="chip" id="timer" data-total="${g.time_total}" data-left="${g.time_left}">⏱ ${Math.floor(g.time_left / 60)}:${String(Math.floor(g.time_left % 60)).padStart(2, "0")}</div>` : "";
   return `<div class="who">${avatar(ap.hero, 44, 25, true)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
 <div style="width:1px;height:30px;background:var(--line)"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
-<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div>${timer}
+<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div>${timer}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}
 <div class="spacer"></div><div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
 <div class="btn" id="b1" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menuHtml()}`;
 }
@@ -164,6 +182,54 @@ function placeOf(loc) {
   return { x: L.x, y: L.y };
 }
 
+// A hero who travels walks the drawn road (one route, or two through the place between) instead of a straight line.
+const MOVES = new Map(); // seat -> the move event of the state being rendered
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+export function noteMoves(events) {
+  MOVES.clear();
+  for (const e of events) if (e.e === "move") MOVES.set(e.s, e);
+}
+/** The course of the road from a to b in map units, through a junction where the drawing has one; null: no road. */
+function road(a, b) {
+  for (const [x, y, pts] of A.RT) {
+    if (x === a && y === b) return pts;
+    if (x === b && y === a) return [...pts].reverse();
+  }
+  const ends = (p) => A.RT.filter(([x, y]) => x === p || y === p).map(([x, y, pts]) => (x === p ? [y, pts] : [x, [...pts].reverse()]));
+  for (const [j, p1] of ends(a)) {
+    if (A.LOC[j]) continue; // only through a junction
+    const p2 = ends(b).find(([k]) => k === j);
+    if (p2) return [...p1, ...[...p2[1]].reverse()];
+  }
+  return null;
+}
+function coursePoints(e) {
+  if (e.n === 1) return road(e.a, e.b);
+  for (const [x, y] of S.cfg.routes) {
+    const m = x === e.a ? y : y === e.a ? x : null;
+    if (!m || m === e.b) continue;
+    const r1 = road(e.a, m);
+    const r2 = r1 && road(m, e.b);
+    if (r2) return [...r1, [A.LOC[m].x, A.LOC[m].y - 34], ...r2];
+  }
+  return null;
+}
+function walk(el, from, to, e) {
+  const pts = coursePoints(e);
+  if (!pts || calm.matches) return false;
+  const P = [from, ...pts.map(([x, y]) => [x, y - 20]), to];
+  const cum = [0];
+  for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const len = cum[cum.length - 1] || 1;
+  el.style.transition = "none";
+  const anim = el.animate(
+    P.map(([x, y], i) => ({ transform: `translate(${x}px, ${y}px)`, offset: cum[i] / len })),
+    { duration: Math.max(700, Math.min(1700, len * 1.6)), easing: "ease-in-out" },
+  );
+  anim.onfinish = anim.oncancel = () => (el.style.transition = "");
+  return true;
+}
+
 function mapDynamic(st, g) {
   const heroesG = $("heroes");
   const byLoc = {};
@@ -192,7 +258,11 @@ function mapDynamic(st, g) {
         el.dataset.sig = sig;
         el.innerHTML = A.B4.standee(p.hero, 0, 0, s === g.turn.seat, r) + (p.delayed ? `<g transform="translate(0 -${48 + r}) rotate(-6)"><text y="-${r + 14}" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="22" fill="#e8c56a" stroke="#000" stroke-width="4" paint-order="stroke">zZz</text></g>` : "");
       }
+      const mv = MOVES.get(s);
+      if (mv && el.dataset.at === mv.a && loc === mv.b && el._xy) walk(el, el._xy, [x, y], mv);
+      MOVES.delete(s);
       el.dataset.at = loc;
+      el._xy = [x, y];
       el.style.transform = `translate(${x}px, ${y}px)`;
     });
   }
@@ -206,7 +276,7 @@ function mapDynamic(st, g) {
       const L = A.LOC[name];
       const hw = Math.max(118, Math.max(158, name.length * 16 + 70) / 2 + 30);
       const on = S.ui.sel?.go === name;
-      reach += `<g class="reach${on ? " on" : ""}" data-a="goto|${esc(name)}" style="cursor:pointer"><rect x="${L.x - hw}" y="${L.y - 175}" width="${hw * 2}" height="255" rx="64" fill="#ffe08a" opacity="${on ? 0.22 : 0.12}" pointer-events="all"/><rect x="${L.x - hw}" y="${L.y - 175}" width="${hw * 2}" height="255" rx="64" fill="none" stroke="#ffe9a8" stroke-width="${on ? 7 : 5}" ${on ? "" : 'stroke-dasharray="11 9"'}/></g>`;
+      reach += `<g class="reach${on ? " on" : ""}" data-a="goto|${esc(name)}" tabindex="0" role="button" aria-label="${esc(name)}" style="cursor:pointer"><rect x="${L.x - hw}" y="${L.y - 175}" width="${hw * 2}" height="255" rx="64" fill="#ffe08a" opacity="${on ? 0.22 : 0.12}" pointer-events="all"/><rect x="${L.x - hw}" y="${L.y - 175}" width="${hw * 2}" height="255" rx="64" fill="none" stroke="#ffe9a8" stroke-width="${on ? 7 : 5}" ${on ? "" : 'stroke-dasharray="11 9"'}/></g>`;
     }
   }
   const rg = $("reach");
@@ -235,7 +305,7 @@ function travelPop(g) {
   return `<div class="pop${flip ? " flip" : ""}" style="left:${left}px;top:${top}px"><h3>${name}</h3><div class="s">${REGN[reg]} region · ${obst ? obst + " obstacle" + (obst > 1 ? "s" : "") + " waiting" : "no obstacles"}</div>
 <div class="l">${A.sv("coin", 18)}<span>Leads on arrival</span><span style="margin-left:auto;display:flex;gap:4px">${arrive}</span></div>${heal}
 ${opts.map((o) => `<div class="l"><span>${A.sv("boot", 18, "#cfd8e6")}</span><span>${o.n} route${o.n > 1 ? "s" : ""}${o.gold ? ` · ${o.gold} gold` : ""}${o.n > 1 ? " · 1 foul fate card" : ""}</span><span style="margin-left:auto" class="btn pri sm" data-a="act|${aj({ t: "go", to: name, n: o.n })}">Go</span></div>`).join("")}
-${pd.skip ? "" : ""}<div style="display:flex;gap:8px;margin-top:10px"><div class="btn" style="flex:1;justify-content:center" data-a="goto|">Cancel</div></div></div>`;
+<div style="display:flex;gap:8px;margin-top:10px"><div class="btn" style="flex:1;justify-content:center" data-a="goto|">Cancel</div></div></div>`;
 }
 
 // ------------------------------------------------------------------ the player column
@@ -306,28 +376,32 @@ function sideHtml(st, g, vs) {
 }
 
 
-export function sheetBlock(g, p, mine, extra = "") {
+/** The hero sheet. The tray shows two columns (an action token sits on the wound space); `three` (the hero sheet
+ * dialog) shows the printed three: action token, foul fate, wound. */
+export function sheetBlock(g, p, mine, extra = "", three = false) {
   const hd = hero(p.hero);
-  const lg = legalOf;
-  const vs = g.players.indexOf(p);
-  const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine)).join("");
+  const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine, three)).join("");
   const rates = Object.entries(hd.rates).sort((a, b) => a[1] - b[1]);
   const foot = rates.map(([c, n]) => `<span class="ex">${ds(c, 17)}<b>${n}</b>→${sh(c)}</span>`).join("");
   const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? wTok(w === 2) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
-  return `<div class="sheet"><div class="sport">${avatar(p.hero, 62, 27)}<div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${A.sv("coin", 16)}${p.gold}</div>${armor}</div>
-<div class="rows"><div class="sh5"><span>${A.sv("skull", 12, "#6a5535")}</span><span>${A.sv("heart", 12, "#6a5535")}</span></div>${rows}</div>
+  const head = `${three ? `<span>${A.sv("flame", 12, "#6a5535")}</span>` : ""}<span>${A.sv("skull", 12, "#6a5535")}</span><span>${A.sv("heart", 12, "#6a5535")}</span>`;
+  return `<div class="sheet${three ? " s3" : ""}"><div class="sport">${avatar(p.hero, 62, 27)}<div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${A.sv("coin", 16)}${p.gold}</div>${armor}</div>
+<div class="rows"><div class="sh5">${head}</div>${rows}</div>
 <div class="sheetfoot">${foot}${extra}</div></div>`;
 }
 
 // ------------------------------------------------------------------ your tray
-function arow(g, p, key, vsMine) {
+function arow(g, p, key, vsMine, three = false) {
   const cell = p.rows[key];
   const [name, ic] = key === "special" ? SPECIAL[hero(p.hero).special] : [ROWNAME[key], ROWICON[key]];
   const go = vsMine && legalOf("act").some((a) => a.r === key);
   const pickRow = g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes(key);
-  const used = cell.tok ? `<div class="tok act">${A.sv(ic, 13, "#3a2a08")}</div>` : cell.wd ? wTok(cell.wd === 2) : "";
+  const tok = cell.tok ? `<div class="tok act">${A.sv(ic, 13, "#3a2a08")}</div>` : "";
+  const wound = cell.wd ? wTok(cell.wd === 2) : "";
   const a = go ? `data-a="act|${aj({ t: "act", r: key })}"` : pickRow ? `data-a="act|${aj({ t: "row", r: key })}"` : "";
-  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}><div class="sp ff">${cell.ff ? fTok() : ""}</div><div class="sp ac${key === "rest" ? " rest" : ""}">${used}</div><div class="an">${name}</div></div>`;
+  const ff = `<div class="sp ff">${cell.ff ? fTok() : ""}</div>`;
+  const ac = `<div class="sp ac${key === "rest" ? " rest" : ""}">${three ? wound : tok || wound}</div>`;
+  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}>${three ? `<div class="sp tk">${tok}</div>` : ""}${ff}${ac}<div class="an">${name}</div></div>`;
 }
 
 function devHtml(g, p, vsMine) {
@@ -338,7 +412,7 @@ function devHtml(g, p, vsMine) {
       const mine = vsMine && uses.some((a) => a.i === i);
       const m = c.chargeable ? Array.from({ length: 3 }, (_, k) => `<span class="mrk${k < d.ch ? "" : " e"}"></span>`).join("") : "";
       const sig = c.text.split(/\. (?=[A-Z])/)[0];
-      return `<div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}" data-key="dv-${i}-${d.id}" data-a="${mine ? "usecard|dev|" + i : "zoom|" + d.id + "|" + d.ch}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx">${fmt(c.text)}</div><div class="mk2">${m}</div></div>`;
+      return `<div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}" data-key="dv-${i}-${d.id}" data-a="${mine ? "usecard|dev|" + i : "zoom|" + d.id + "|" + d.ch}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx">${fmt(c.text, true)}</div><div class="mk2">${m}</div></div>`;
     })
     .join("");
 }
@@ -380,16 +454,12 @@ function trayHtml(st, g, vs) {
   const hd = hero(p.hero);
   const mine = vs === mySeat();
   const lg = legalOf;
-  const [spName, spIc] = SPECIAL[hd.special];
-  const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine)).join("");
   const rates = Object.entries(hd.rates).sort((a, b) => a[1] - b[1]);
-  const foot = rates.map(([c, n]) => `<span class="ex">${ds(c, 17)}<b>${n}</b>→${sh(c)}</span>`).join("");
-  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map((w, i) => `<div class="sp ac pickarm${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? " go" : ""}" ${g.pending?.kind === "row" && g.pending.who === mySeat() && g.pending.rows.includes("armor" + i) ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? wTok(w === 2) : A.sv("shield", 13, "#6a5535")}</div>`).join("")}</div>` : "";
   const eye = `<span class="ex eye" data-a="sheet|${vs}" style="cursor:pointer;margin-left:auto" title="The whole hero sheet"><span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:5px;background:linear-gradient(145deg,#2b6fb2,#0e2c4d)">${A.sv("ritual", 16, "#bfe0ff")}</span></span>`;
   const sheet = sheetBlock(g, p, mine, eye);
   // ledger
   const exs = lg("ex");
-  const cols = rates.map(([c, n]) => [c, n]).sort((a, b) => "rbp".indexOf(a[0]) - "rbp".indexOf(b[0]));
+  const cols = [...rates].sort((a, b) => "rbp".indexOf(a[0]) - "rbp".indexOf(b[0]));
   const lcols = cols.map(([c, rate]) => {
     const can = mine && exs.some((a) => a.c === c);
     return `<div class="lc"><span class="cnt">${ds(c, 18)}${p.lead[c]}</span><span class="xb${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "ex", c })}"` : ""} title="Exchange ${rate} leads for 1 proof"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1v7M1.5 5L5 8.5 8.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>${rate}</span><span class="cnt pf">${sh(c, 18)}${p.proof[c]}</span></div>`;
@@ -412,13 +482,28 @@ function trayHtml(st, g, vs) {
   const tradeBody = trades.length ? `<span class="pl">with ${trades.map((a) => hero(g.players[a.s].hero).name).join(", ")}</span>` : `<span class="pl">nobody here</span>`;
   const ops = `<div class="ops5">${sqs.join("")}${opTile("Main quest", mainBody, canMain, { t: "main" }, true)}
 <div class="op5 ${trades.length ? "go" : "dis"}" ${trades.length ? `data-a="trade"` : ""}><div class="oc">Trade</div><div class="of">${tradeBody}</div></div>
-${mine && lg("end").length ? `<div class="btn pri big" data-a="act|${aj({ t: "end" })}">End turn</div>` : mine && lg("stand").length ? `<div class="btn pri big" data-a="act|${aj({ t: "stand" })}">Get up (lose this action)</div>` : `<div class="btn big off">${mine && g.turn.seat === vs && g.pending?.kind === "turn" ? "Take your actions" : "End turn"}</div>`}</div>`;
+${bigBtn(g, vs, mine)}</div>`;
   const devs = `<div class="devs" id="devs">${devHtml(g, p, mine)}</div>`;
   return [sheet, questMini(g, p), devs, `<div class="ledger5"><div class="lg5"><div class="lcols">${lcols}</div><div class="gfs">${gfs}</div></div>${ops}</div>`];
 }
 
+function bigBtn(g, vs, mine) {
+  if (mySeat() == null) return ""; // a spectator ends nobody's turn
+  if (mine && legalOf("end").length) return `<div class="btn pri big" data-a="act|${aj({ t: "end" })}">End turn</div>`;
+  if (mine && legalOf("stand").length) return `<div class="btn pri big" data-a="act|${aj({ t: "stand" })}">Get up (lose this action)</div>`;
+  if (mine && g.turn.seat === vs && g.pending?.kind === "turn") return `<div class="btn big off hint"><svg width="18" height="12" viewBox="0 0 18 12"><path d="M17 6H2M6.5 1.5 2 6l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Choose an action on your sheet</div>`;
+  return `<div class="btn big off">End turn</div>`;
+}
+
 // ------------------------------------------------------------------ clicks that belong to the table
 export function tableClick(name, arg) {
+  if (name === "tab") {
+    S.ui.chat = arg === "log";
+    if (S.ui.chat) S.ui.unread = 0;
+    else S.ui.tab = arg;
+    S.hooks.render();
+    return true;
+  }
   if (name === "goto") {
     S.ui.sel = arg ? { go: arg } : null;
     S.hooks.render();

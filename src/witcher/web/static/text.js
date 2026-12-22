@@ -4,21 +4,22 @@ import * as A from "./art.js";
 const lead = (k, s = 16) => `<svg class="ti" width="${s}" height="${s}" viewBox="-14 -14 28 28">${A.leadDisc(k, 13)}</svg>`;
 const proof = (c, s = 17) => `<svg class="ti" width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`;
 // the glyph drawings leave a margin inside their 32-unit box: crop it so an icon sits as close to its words as a letter
-const glyph = (k, c = "#f6dc92", s = 16, bold = false) => {
-  const svg = A.glyph(k, c, s).replace('viewBox="0 0 32 32"', 'viewBox="2.5 2.5 27 27"');
-  return `<span class="ti">${bold ? svg.replace('stroke-width="2"', 'stroke-width="2.7"') : svg}</span>`;
-};
-const INK = { sw: "#8a1f2c", sh: "#1f4f86", sp: "#3d1474", sign: "#8a2a3a", dg: "#3a4a66" };
+const glyph = (k, c = "#f6dc92", s = 16) => `<span class="ti">${A.glyph(k, c, s).replace('viewBox="0 0 32 32"', 'viewBox="2.5 2.5 27 27"')}</span>`;
+// on parchment (`dark`) the battle glyphs are drawn at full colour over a dark outline, like the printed icons
+const GL = { sword: A.I.sword, shield: A.I.shield, ritual: A.I.ritual, sign: A.I.sign, dodge: A.I.dodge };
+const INK = { sword: "#d0394a", shield: "#2f86d6", ritual: "#8b4fe2", sign: "#d8485a", dodge: "#7f93b6" };
+const inked = (k, s = 18) => `<span class="ti tio"><svg width="${s}" height="${s}" viewBox="1.5 1.5 29 29"><g class="ol">${GL[k]("#1a120a")}</g>${GL[k](INK[k])}</svg></span>`;
 
 export const ICONS = {
-  r: () => lead("r"), b: () => lead("b"), p: () => lead("p"), L: () => lead("rbp"),
-  rp: () => proof("r"), bp: () => proof("b"), pp: () => proof("p"),
-  gold: () => A.sv("coin", 15), vp: () => A.sv("vp", 14, "#f0d58a"),
-  sw: (d) => glyph("sword", d ? INK.sw : "#f08b95"), sh: (d) => glyph("shield", d ? INK.sh : "#8cc3f2"), sp: (d) => glyph("ritual", d ? INK.sp : "#c9a8ff", 16, d),
-  sign: (d) => glyph("sign", d ? INK.sign : "#ff9aa6"), dg: (d) => glyph("dodge", d ? INK.dg : "#b7c6dd"),
-  w: () => A.woundTok(0, 17), ws: () => A.woundTok(1, 17), ff: () => A.fateTok(17),
-  ch: (d) => `<span class="mrk ti${d ? " dk" : ""}" style="width:13px;height:13px"></span>`,
-  en: () => A.sv("monster", 15, "#d9a96a"),
+  r: (d) => lead("r", d ? 17 : 16), b: (d) => lead("b", d ? 17 : 16), p: (d) => lead("p", d ? 17 : 16), L: (d) => lead("rbp", d ? 17 : 16),
+  rp: (d) => proof("r", d ? 19 : 17), bp: (d) => proof("b", d ? 19 : 17), pp: (d) => proof("p", d ? 19 : 17),
+  gold: (d) => A.sv("coin", d ? 17 : 15), vp: (d) => A.sv("vp", d ? 16 : 14, d ? "#b8862a" : "#f0d58a"),
+  sw: (d) => (d ? inked("sword") : glyph("sword", "#f08b95")), sh: (d) => (d ? inked("shield") : glyph("shield", "#8cc3f2")),
+  sp: (d) => (d ? inked("ritual") : glyph("ritual", "#c9a8ff")), sign: (d) => (d ? inked("sign") : glyph("sign", "#ff9aa6")),
+  dg: (d) => (d ? inked("dodge") : glyph("dodge", "#b7c6dd")),
+  w: (d) => A.woundTok(0, d ? 18 : 17), ws: (d) => A.woundTok(1, d ? 18 : 17), ff: (d) => A.fateTok(d ? 18 : 17),
+  ch: (d) => `<span class="mrk ti${d ? " dk" : ""}" style="width:14px;height:14px"></span>`,
+  en: (d) => A.sv("monster", d ? 17 : 15, d ? "#6a3c12" : "#d9a96a"),
 }; // fmt: skip
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -30,8 +31,3 @@ export function fmt(text, dark = false) {
     return stop ? `<span class="tp">${ICONS[k](dark)}${stop}</span>` : ICONS[k](dark);
   });
 }
-
-export const COLS = { r: "red", b: "blue", p: "purple" };
-export const COL_HEX = { r: "#c8404f", b: "#3f93d8", p: "#8a5bd0" };
-export const lc = (k, s = 18) => lead(k, s);
-export const pf = (c, s = 18) => proof(c, s);

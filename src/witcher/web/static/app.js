@@ -1,10 +1,9 @@
-import { gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
-import { copyText, h, morph, openDialog, toast } from "/static/shared/dom.js";
-import { S, act, fail, game, isHost, mySeat, send } from "./state.js";
-import { sfx, unlockAudio, isMuted, getVolume, setMuted, setVolume } from "./sound.js";
-import { frameLoop } from "/static/shared/platform.js";
+import { NAME_KEY, frameLoop, gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
+import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
+import { S, act, fail, game, send } from "./state.js";
+import { sfx, unlockAudio, isMuted, setMuted, setVolume } from "./sound.js";
 import { renderLobby } from "./lobby.js";
-import { buildTable, renderTable, tableClick } from "./table.js";
+import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
 import { clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
 import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
@@ -16,8 +15,32 @@ const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 export const reducedMotion = () => calm.matches;
 
 // ------------------------------------------------------------------ the 1440x900 stage, scaled to the window
+// A phone (a low or narrow window) gets the compact table instead: one part at a time at a readable size, picked on a
+// tab rail (map, your sheet, the players, the log); only the board is scaled, dialogs a little.
+let scale = 1;
+export const stageScale = () => scale;
+export const isCompact = () => vp.classList.contains("cmp");
+const RAIL = 64;
+const HEAD = 44;
 function fit() {
+  const compact = mode === "table" && (innerHeight < 520 || innerWidth < 900);
+  vp.classList.toggle("cmp", compact);
+  if (compact) {
+    scale = 1;
+    stage.style.transform = "";
+    stage.style.left = stage.style.top = "0px";
+    vp.classList.remove("lk");
+    const bw = innerWidth - RAIL;
+    const bh = innerHeight - HEAD;
+    const bk = Math.min(bw / 966, bh / 644);
+    vp.style.setProperty("--k", 1);
+    vp.style.setProperty("--bk", bk.toFixed(4));
+    vp.style.setProperty("--bx", `${Math.max(0, (bw - 966 * bk) / 2)}px`);
+    vp.style.setProperty("--mk", Math.min(1, Math.max(innerWidth / 1125, innerHeight / 520)).toFixed(4));
+    return;
+  }
   const k = Math.min(innerWidth / 1440, innerHeight / 900);
+  scale = k;
   stage.style.transform = `scale(${k})`;
   vp.style.setProperty("--k", k);
   // a small window makes the place names tiny: their ribbons grow back by up to a third
@@ -26,7 +49,10 @@ function fit() {
   stage.style.left = `${Math.max(0, (innerWidth - 1440 * k) / 2)}px`;
   stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
 }
-addEventListener("resize", fit);
+addEventListener("resize", () => {
+  fit();
+  render();
+});
 fit();
 
 // ------------------------------------------------------------------ a phone held upright shows the landscape table tiny: ask to turn it
@@ -132,6 +158,8 @@ function applyState(next) {
   timerEnd = next.game?.time_left != null ? performance.now() + next.game.time_left * 1000 : 0;
   const events = next.event?.events || [];
   if (next.event?.kind === "game_start") closeAllPanels();
+  if (!document.hidden) noteMoves(events);
+  followPrompt(prev, next);
   render();
   // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
   const pg = prev?.game;
@@ -145,6 +173,18 @@ function applyState(next) {
   const mine = g?.pending && g.pending.who === next.you.seat;
   if (mine && g.pending.kind === "turn" && !(wasMine && prev.game.pending.kind === "turn") && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
+}
+/** On the compact table a prompt of yours brings up the part it is about: the map to travel, your sheet for your turn. */
+function followPrompt(prev, next) {
+  if (!isCompact() || !next.game) return;
+  const pd = next.game.pending;
+  const was = prev?.game?.pending;
+  if (!pd || pd.who !== next.you.seat || (was && was.who === pd.who && was.kind === pd.kind)) return;
+  const tab = pd.kind === "move" || pd.kind === "region" ? "map" : pd.kind === "turn" || pd.kind === "row" ? "me" : null;
+  if (tab) {
+    S.ui.tab = tab;
+    S.ui.chat = false;
+  }
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && S.code) document.title = `The Witcher Adventure Game · ${S.code}`;
@@ -165,6 +205,11 @@ const tickTimer = frameLoop(
 );
 
 // ------------------------------------------------------------------ rendering
+// where keyboard focus goes when the control that had it is gone: the prompt that just opened, else the table
+let keyboard = false; // the player is using the keyboard (a pointer press turns this off): only then focus is restored
+addEventListener("keydown", () => (keyboard = true), true);
+addEventListener("pointerdown", () => (keyboard = false), true);
+const NEXTFOCUS = ".modal [data-a]:not(.dim), .dock [data-a], .ask [data-a], g.reach, #tray [data-a]";
 export function render() {
   const st = S.state;
   if (!st) return;
@@ -174,11 +219,18 @@ export function render() {
     stage.replaceChildren();
     stage.className = want === "lobby" ? "v-lobby" : "v-table";
     if (want === "table") buildTable(stage);
+    fit();
   }
+  // keyboard focus survives a re-render: patched controls keep it; a control drawn anew gets it back by its action
+  const focused = keyboard && document.activeElement?.getAttribute?.("data-a");
   if (mode === "lobby") renderLobby(stage, st);
   else {
     renderTable(stage, st);
     renderPanels(stage, st);
+  }
+  if (focused && (document.activeElement === document.body || !document.activeElement)) {
+    const back = document.querySelector(`[data-a="${CSS.escape(focused)}"]`) || document.querySelector(NEXTFOCUS);
+    back?.focus({ preventScroll: true });
   }
   tickTimer();
 }
@@ -221,14 +273,40 @@ document.addEventListener("click", (e) => {
   }
   if (name === "send") return send(JSON.parse(arg));
   if (name === "rename") return renamePrompt();
-  if (name === "end_game") {
-    if (confirm("End the current game for everyone?")) send({ type: "to_lobby" });
+  if (name === "end_game") return endGameDialog();
+  if (!panelClick(name, arg, e)) tableClick(name, arg, e);
+});
+
+function endGameDialog() {
+  S.ui.menu = false;
+  render();
+  let close = null;
+  const yes = h("button", { class: "btn pri", onclick: () => (close(), send({ type: "to_lobby" })) }, "End the game");
+  const box = h("div", { class: "modal2", role: "alertdialog", "aria-label": "End the game" }, h("h2", {}, "End the game?"), h("p", { class: "sub" }, "The game ends for everyone and the table goes back to the lobby. This cannot be undone."), h("div", { class: "actions" }, h("button", { class: "btn", onclick: () => close() }, "Keep playing"), yes));
+  close = openDialog(box);
+  yes.focus();
+}
+
+// ------------------------------------------------------------------ keyboard play: Enter or Space presses the focused control, 1-9 pick a prompt's option
+const KEYOPTS = ".dock:not(.wait) .opt.go, .dock .colb, .v-pick .pickc";
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (e.altKey || e.ctrlKey || e.metaKey || t.closest?.("input, textarea, select, .backdrop")) return;
+  if ((e.key === "Enter" || e.key === " ") && t.getAttribute?.("data-a")) {
+    e.preventDefault();
+    t.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return;
   }
-  if (!panelClick(name, arg, e) && !tableClick(name, arg, e)) lobbyClick(name, arg);
+  if (/^[1-9]$/.test(e.key) && mode === "table") {
+    const opt = document.querySelectorAll(KEYOPTS)[Number(e.key) - 1];
+    if (opt) {
+      e.preventDefault();
+      opt.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }
+  }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || document.querySelector(".backdrop")) return;
   const u = S.ui;
   if (u.zoom) u.zoom = null;
   else if (u.view) u.view = null;
@@ -249,7 +327,6 @@ document.addEventListener("input", (e) => {
     setMuted(Number(e.target.value) === 0);
   }
 });
-import { lobbyClick } from "./lobby.js";
 
 export function leaveTable() {
   S.ws?.close();
@@ -274,7 +351,11 @@ export function askName(title, dismissable = false) {
       e?.preventDefault();
       const name = (input.value || suggestion).trim().slice(0, 20);
       S.name = name;
-      localStorage.setItem("bg.name", name);
+      try {
+        localStorage.setItem(NAME_KEY, name);
+      } catch {
+        /* storage blocked (private mode): the name lasts for this visit */
+      }
       close();
       resolve(name);
     };

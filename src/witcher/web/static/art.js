@@ -795,4 +795,4 @@ const F5 = (() => {
 /* the dice everywhere use the new faces */
 function die(face, hero, s = 66) { return `<div class="die5" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
 
-export { B4, C, F5, HERO, I, LOC, REG, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, sv, vpDisc, woundTok };
+export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, sv, vpDisc, woundTok };

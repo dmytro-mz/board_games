@@ -36,7 +36,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .dots{width:14px;height:14px;border-radius:50%;border:2.5px solid #5d4426;border-top-color:#f0d58a;animation:spin 1s linear infinite;display:inline-block}@keyframes spin{to{transform:rotate(360deg)}}
 .ti{vertical-align:-3px;display:inline-block;margin:0 1px}.opt .ti,.dock .ti{vertical-align:-4px}
 /* what you can click glows */
-.arow5{cursor:default;border-radius:8px}.arow5.go,.arow5.pickrow{cursor:pointer;background:linear-gradient(90deg,#f0d58a55,#f0d58a00);box-shadow:inset 3px 0 0 #b98d33}.arow5.go:hover,.arow5.pickrow:hover{background:linear-gradient(90deg,#f0d58a99,#f0d58a11)}
+.arow5{cursor:default;border-radius:8px}.arow5.go,.arow5.pickrow{cursor:pointer;background:linear-gradient(90deg,#efbf4ee8,#f2cd6a70 70%,#f2cd6a30);box-shadow:inset 4px 0 0 #8a5a12,inset 0 0 0 1px #a8741e}.arow5.go:hover,.arow5.pickrow:hover{background:linear-gradient(90deg,#ffd666,#f6d880a0)}
+/* the actions you can take now pulse: only the opacity of a glow layer animates */
+.arow5.go,.arow5.pickrow{position:relative}.arow5.go:after,.arow5.pickrow:after{content:"";position:absolute;inset:0 -2px;border-radius:8px;border:2px solid #fff1b0;box-shadow:0 0 12px 2px #ffe08acc,inset 0 0 10px #ffe08a88;pointer-events:none;opacity:.3;animation:rowglow 1.4s ease-in-out infinite}@keyframes rowglow{50%{opacity:1}}
 .arow5.go .an{color:#6a4300}
 /* a waiting pulse: only the opacity of a glow layer animates (runs on the compositor) */
 .xb.go,.hchip.go{position:relative}.xb.go:after,.hchip.go:after{content:"";position:absolute;inset:-2px;border-radius:inherit;box-shadow:0 0 10px 2px #ffe08acc;pointer-events:none;opacity:0;animation:glowo 1.6s ease-in-out infinite}
@@ -55,7 +57,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .armor{display:flex;gap:5px;margin-top:2px}.armor .sp{width:22px;height:22px}.armor .sp.go{outline:2px solid #f0d58a;cursor:pointer}
 .wt4.pulse{animation:warp 1.1s}@keyframes warp{30%{filter:drop-shadow(0 0 16px #ff5a3a) brightness(1.3);transform:scale(1.06)}}
 /* the floating numbers, reveals and banners */
-.floater{position:absolute;z-index:70;pointer-events:none;transform:translate(-50%,-50%);font:700 20px Cinzel;color:#f6dc92;text-shadow:0 2px 6px #000,0 0 12px #000;display:flex;gap:5px;align-items:center;animation:floatup 1.4s ease-out forwards;white-space:nowrap}
+.floater{position:absolute;z-index:39;pointer-events:none;transform:translate(-50%,-50%);font:700 20px Cinzel;color:#f6dc92;text-shadow:0 2px 6px #000,0 0 12px #000;display:flex;gap:5px;align-items:center;animation:floatup 1.4s ease-out forwards;white-space:nowrap}
 .floater.down{color:#ff9aa6}.floater.up.vp{font-size:26px;color:#ffe9a8}.floater.emoji{animation-duration:1.8s}
 @keyframes floatup{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}15%{opacity:1;transform:translate(-50%,-70%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
 /* reveals: over the player column, under the docks and dialogs (z 50+), dismissed by a click */
@@ -72,7 +74,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .dcell{display:inline-block}.dcell.rolling{animation:tumble .9s cubic-bezier(.3,.6,.4,1) both}.dcell.pickable{cursor:pointer;filter:brightness(.8)}.dcell.pick{filter:none;outline:3px solid #f0d58a;border-radius:12px;transform:translateY(-6px)}
 @keyframes tumble{0%{transform:translateY(-120px) rotate(-420deg) scale(.6);opacity:0}45%{opacity:1}70%{transform:translateY(8px) rotate(30deg) scale(1.05)}100%{transform:none}}
 .v-battle .opt .mini2{flex:none}.v-battle .opt .btn.sm{white-space:nowrap}
-.v-pick{left:80px;top:90px;width:1280px;padding-bottom:10px}.v-pick .pickrow{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;max-height:640px;overflow:auto}.pickc{cursor:pointer;transition:transform .15s}.pickc:hover{transform:translateY(-8px) scale(1.02)}.pickc .zoomc,.zoomc{zoom:1}
+.v-pick{left:80px;top:50px;width:1280px;padding-bottom:10px}.v-pick .pickrow{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;max-height:690px;overflow:auto}.pickc{cursor:pointer;transition:transform .15s}.pickc:hover{transform:translateY(-8px) scale(1.02)}.zoomc{zoom:1}.v-pick .pickc .zoomc{zoom:1.2}
 .v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);background:none;border:0;box-shadow:none;cursor:zoom-out}.zoomc.big{zoom:1.5;filter:drop-shadow(0 30px 50px #000d)}
 .v-hero .cardrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .v-trade .trow{display:flex;align-items:center;gap:10px;padding:5px 0}.v-trade .trow b{width:26px;text-align:center;font:700 18px Cinzel}.v-trade small.cap{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}.v-trade .trow small{color:#8a95a8;margin-left:4px}
@@ -87,7 +89,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .chip#timer{margin-left:10px}.chip#timer.low{border-color:#c8404f;color:#ffb0b8}
 .fightln{display:block;font:600 12.5px/1.25 "Crimson Pro",serif;margin:0 0 3px;color:#3a2410}
 .tk5{animation:dropin .45s cubic-bezier(.3,1.5,.5,1)}@keyframes dropin{from{transform:translateY(-14px) scale(1.5);opacity:0}}
-.mrk{animation:dropin .4s}.tok.act{animation:dropin .35s}
+.mrk{animation:dropin .4s}
 
 /* card words: an icon keeps its full stop; markers and rituals drawn dark on parchment */
 .tp{white-space:nowrap}.tp>.ti,.tp>svg{margin-right:0}.tp>span.ti:not(.mrk){margin-right:-2px}
@@ -118,3 +120,73 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .rot-ph{transform-origin:48px 46px;animation:turnph 1.4s ease-in-out .4s 2 both}@keyframes turnph{0%,15%{transform:none}60%,100%{transform:rotate(90deg)}}
 /* small windows: the place-name ribbons on the map grow (set by fit() in app.js) */
 #vp.lk .lrib{transform-box:fill-box;transform-origin:50% 35%;transform:scale(var(--lk))}
+
+/* card words on parchment: the battle glyphs in full colour over a dark outline */
+.tio .ol,.tio .ol *{stroke:#1a120a;stroke-width:4.4px;fill:#1a120a;fill-opacity:1;stroke-opacity:1;opacity:1;stroke-linejoin:round;stroke-linecap:round}
+.k3 .tio,.dev .tio,.m3tx .tio{vertical-align:-4px}
+/* icons in card words grow with the words (a card is shown at many sizes) */
+:is(.k3body,.k3tx,.m3tx,.dev .tx) :is(svg.ti,.ti>svg,svg.tk5,svg.ic){width:1.2em;height:1.2em}.dev .tx :is(svg.ti,.ti>svg,svg.tk5,svg.ic){width:1.3em;height:1.3em}:is(.k3body,.k3tx,.m3tx,.dev .tx) .mrk.ti{width:.9em!important;height:.9em!important}
+/* card texts fill their cards: quests a size up, short texts printed larger (cards.js sizeCls) */
+.k3q{font-size:14.4px;line-height:1.2}.k3q .k3s{padding-top:3px;padding-bottom:5px}.k3q .k3s h6{font-size:15.5px}
+.k3q .k3hd{min-height:0;padding-right:8px;margin-bottom:8px}.k3q .k3fl{font-size:13.6px;line-height:1.18;margin-top:5px}.k3q .k3vp{top:118px}
+.k3q.k3tight{font-size:13.8px}.k3q .k3m{padding-left:38px;padding-right:34px}.k3q .k3loc{margin-bottom:3px}.k3q .k3li{padding-left:14px;text-indent:-14px;margin-bottom:2px}
+.k3body.k3s1{font-size:19.5px}.k3body.k3s2{font-size:17px}.k3big.k3s1{font-size:21px}.k3big.k3s2{font-size:18px}
+/* the hero sheet dialog shows the printed three columns: action token, foul fate, wound */
+.sheet.s3 .sh5,.sheet.s3 .arow5{grid-template-columns:26px 26px 26px 1fr}
+.sheet.s3 .sp.tk{background:radial-gradient(circle at 50% 40%,#3a3226,#120e0a)}.sheet.s3 .sp.ac.rest{background:none;box-shadow:none;border:2px dashed #7c6a4399}
+.v-hero .g.hs{grid-template-columns:560px 1fr}.v-hero .sheet.s3{width:372px}
+.v-hero .hdev .hc{zoom:.72}.v-hero .hdev .k3big.k3s1{font-size:25px}.v-hero .hdev .k3big.k3s2{font-size:21.5px}.v-hero .hdev .k3big{font-size:19px}.v-hero .hsmall .k3body.k3s1{font-size:28px}.v-hero .hsmall .k3body.k3s2{font-size:25px}
+/* battle: a 0 shield is not shown; once the dice are rolled, "before rolling" is behind us */
+.m3r[hidden]{display:none}.v-battle.rolled .m3tx .ln.br{text-decoration:line-through;opacity:.45}
+/* your turn: where to look */
+.btn.big.off.hint{opacity:.95;filter:none;color:#f0d58a;border:1px dashed #8a6c34;background:#1c170e}
+.chip.watch{gap:6px;color:#b9c6d8;border-color:#4a5870}
+/* the investigation decks by name */
+.deckl{display:flex;align-items:center;gap:12px}.deckl small{display:block;color:#9fb0c8;font:500 12px Inter;margin-top:2px}.deckl .dcol{color:#c9b48a;font-weight:500}
+/* keyboard: a visible focus ring, the number keys of a prompt's options */
+[data-a]:focus{outline:none}[data-a]:focus-visible{outline:2.5px solid #ffe08a;outline-offset:2px}g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
+.dock .okey{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;border:1px solid #5d4c2a;font:700 10.5px Inter;color:#b9a888}
+.dock .colb{position:relative}.dock .colb .okey{position:absolute;left:6px;top:6px}
+@media (hover:none){.dock .okey{display:none}}
+/* a new monster flies in from the war track */
+.flyer{position:absolute;z-index:46;pointer-events:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;transform:translate(-50%,-50%);background:radial-gradient(circle at 35% 30%,#7a4a2a,#2a140a);border:2px solid #e8b878;box-shadow:0 6px 16px #000a}
+
+/* ------------------------------------------------------------------ the compact table (a phone; set by fit() in app.js) */
+.rail{display:none}.bscale{position:absolute;left:0;top:0;width:100%;height:100%}
+#vp.cmp #app{width:100%;height:100%;transform:none}
+#vp.cmp #tbl{width:100%;height:100%;grid-template-columns:64px minmax(0,1fr);grid-template-rows:44px minmax(0,1fr)}
+#vp.cmp .rail{display:flex;flex-direction:column;grid-column:1;grid-row:1/3;padding:6px;gap:6px;background:linear-gradient(#1a140e,#0c0906);border-right:1.5px solid #5d4426}
+#vp.cmp .rt{flex:1;max-height:88px;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;border:1px solid #3b2d1b;background:#171310;color:#cfd8e6;font:600 11px Inter;cursor:pointer;position:relative}
+#vp.cmp .rt.on{background:linear-gradient(#e6c673,#b98d33);color:#1b1306;border-color:#f0d58a}
+#vp.cmp .rt.need:after{content:"";position:absolute;right:7px;top:7px;width:9px;height:9px;border-radius:50%;background:#ffe08a;box-shadow:0 0 8px #ffe08a}
+#vp.cmp .top{grid-column:2;grid-row:1;gap:12px;padding:0 8px 0 10px;min-width:0}
+#vp.cmp .top .who{gap:8px}#vp.cmp .top .who>svg{width:34px;height:34px}#vp.cmp .who .t{font-size:15px}#vp.cmp .who .s{font-size:11px}
+#vp.cmp .top>div[style*="width:1px"]{display:none}#vp.cmp #b1{font-size:0;gap:0}#vp.cmp .top .btn{min-height:34px;min-width:38px;justify-content:center;box-sizing:border-box}
+#vp.cmp .menu{position:fixed;top:44px;right:6px}#vp.cmp .menu>div{padding:12px 14px}
+#vp.cmp .board,#vp.cmp .side,#vp.cmp .tray{grid-column:2;grid-row:2;display:none;min-width:0;min-height:0}
+#vp.cmp #tbl[data-tab=map] .board,#vp.cmp #tbl[data-tab=log] .board{display:block;border:0}
+#vp.cmp .bscale{width:966px;height:644px;transform-origin:0 0;transform:translateX(var(--bx)) scale(var(--bk))}
+#vp.cmp .pop{position:fixed;left:auto!important;right:0;top:auto!important;bottom:0;width:min(380px,calc(100% - 64px));box-sizing:border-box;max-height:calc(100% - 44px);overflow:auto;border-radius:16px 16px 0 0;z-index:60;font-size:14px}
+#vp.cmp .pop:before{display:none}#vp.cmp .pop .btn{min-height:38px;box-sizing:border-box;font-size:14px}#vp.cmp .pop .l{font-size:14px}
+#vp.cmp #tbl[data-tab=players] .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px;align-content:start;overflow:auto;padding:8px;border:0}
+#vp.cmp .side .hero{margin:0;flex:none;min-height:96px}#vp.cmp .hchip{min-width:32px;min-height:32px;box-sizing:border-box}#vp.cmp .supq{min-height:32px;box-sizing:border-box;display:inline-flex;align-items:center;gap:2px}
+#vp.cmp .hero .av{width:52px;height:52px;display:grid;place-items:center}
+#vp.cmp #tbl[data-tab=me] .tray{display:flex;height:auto;flex-wrap:wrap;gap:12px;overflow:auto;align-content:flex-start;align-items:flex-start;border:0;padding:10px}
+#vp.cmp .tray .sheet{width:340px;flex:none}#vp.cmp .tray .arow5{height:34px}#vp.cmp .tray .sh5{height:16px}#vp.cmp .tray .rows{gap:2px}
+#vp.cmp .tray .qcard{width:150px;flex:none}#vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}#vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}
+#vp.cmp .tray .dev .tx{font-size:13px}#vp.cmp .tray .ledger5{flex:1 1 300px;min-width:0}#vp.cmp .tray .xb{min-height:32px;min-width:40px;box-sizing:border-box;justify-content:center}
+#vp.cmp .tray .op5{min-height:44px;box-sizing:border-box}#vp.cmp .tray .gf6{min-height:40px}#vp.cmp .tray .ex.eye{min-width:34px;min-height:34px;justify-content:center}
+#vp.cmp .drawer{position:fixed;left:64px;top:44px;right:0;bottom:0;width:auto;height:auto;border-left:0}
+#vp.cmp .drawer .emo span{min-width:34px;min-height:34px;display:inline-grid;place-items:center}#vp.cmp .drawer .x{min-width:34px;min-height:34px;display:inline-grid;place-items:center}
+#vp.cmp .dock{position:fixed;left:64px;right:0;bottom:0;top:auto;width:auto;max-height:72%;overflow:auto;box-sizing:border-box;border-radius:16px 16px 0 0;transform:none}
+#vp.cmp .dock .opt{min-height:44px;box-sizing:border-box}#vp.cmp .dock .btn{min-height:38px}
+#vp.cmp .dock.slim{top:44px;bottom:auto;max-width:none;border-radius:0 0 14px 14px;padding:6px 14px}
+#vp.cmp .dock.wait{left:calc(50% + 32px);right:auto;bottom:10px;transform:translateX(-50%);border-radius:99px;max-width:calc(100% - 84px)}
+#vp.cmp .ask{position:fixed;left:64px!important;right:0!important;bottom:0!important;top:auto!important;width:auto;box-sizing:border-box;border-radius:16px 16px 0 0}#vp.cmp .ask:before,#vp.cmp .ask:after{display:none}
+#vp.cmp .ask .btn{min-height:40px}
+#vp.cmp #modal .modal{position:fixed;left:0!important;top:0!important;width:calc(100vw / var(--mk))!important;height:auto!important;max-height:calc(100vh / var(--mk));overflow:auto;box-sizing:border-box;transform:scale(var(--mk));transform-origin:0 0;border-radius:0;border-width:0 0 2px}
+#vp.cmp #modal .modal.v-zoom{height:calc(100vh / var(--mk))!important;display:grid;place-items:center}#vp.cmp .zoomc.big{zoom:1}
+#vp.cmp .v-pick .pickc .zoomc{zoom:1}#vp.cmp .v-pick .pickrow{max-height:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:14px}
+#vp.cmp .v-battle .body{grid-template-columns:272px minmax(0,1fr) 230px;gap:16px;padding:16px}#vp.cmp .v-battle #dice{flex-wrap:wrap}
+#vp.cmp .v-hero .g.hs{height:auto}#vp.cmp .v-hero .hl,#vp.cmp .v-hero .hr{overflow:visible}#vp.cmp .v-hero .hr{flex-wrap:wrap}
+#vp.cmp .reveal{left:calc(50% + 32px);top:50px}#vp.cmp .reveal .rface{zoom:.5}

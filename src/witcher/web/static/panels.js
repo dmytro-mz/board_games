@@ -1,8 +1,8 @@
 // Everything that opens over the table: the prompt dock, battle, hero sheets, card zoom, trade, chat, game over.
-import { h } from "/static/shared/dom.js";
+import { h, openDialog } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { cardFace, costIcons, monsterFace } from "./cards.js";
-import { fmt, lc } from "./text.js";
+import { cardFace, monsterFace } from "./cards.js";
+import { fmt } from "./text.js";
 import { S, act, card, game, hero, isHost, mySeat, send } from "./state.js";
 import { isMuted, getVolume, sfx } from "./sound.js";
 import { aj, avatar, ds, esc, patch, sh, sheetBlock } from "./table.js";
@@ -32,19 +32,32 @@ const WHY = {
   vi: "How many cards do you discard?", who: "Choose a hero", heal: "What do you heal?", broker: "The broker's deal", peek: "Which deck do you look at?",
 }; // fmt: skip
 
+// "Draw from the {r} deck": the investigation decks by name, with what is left in them
+const DECKS = { r: ["Combat", "red"], b: ["Magic", "blue"], p: ["Diplomacy", "purple"] };
+function deckLabel(g, text) {
+  const c = /\{([rbp])\}/.exec(text)?.[1];
+  if (!c) return `<span class="ol">${fmt(text)}</span>`;
+  const [name, col] = DECKS[c];
+  const n = g.piles.inv?.[c] ?? 0;
+  const d = g.piles.invd?.[c] ?? 0;
+  const left = n ? `${n} card${n === 1 ? "" : "s"} left` : d ? `empty: the ${d} discarded are shuffled back` : "empty";
+  return `<span class="ol deckl">${ds(c, 26)}<span><b>${name}</b> <span class="dcol">(${col})</span><small>${left}</small></span></span>`;
+}
+
 function dockBody(g, pd) {
   const k = pd.kind;
   const title = WHY[pd.why] || "Your choice";
   const src = pd.src && card(pd.src) ? `<div class="srcc">${esc(card(pd.src).title)}</div>` : "";
   if (k === "choose") {
-    return `${src}<h3>${title}</h3><div class="opts">${pd.opts.map((o, i) => `<div class="opt${o.ok ? " go" : " dis"}" ${o.ok ? `data-a="act|${aj({ t: "pick", i })}"` : ""}><span class="ol">${fmt(o.label)}</span></div>`).join("")}</div>`;
+    const label = pd.why === "deck" ? (o) => deckLabel(g, o.label) : (o) => `<span class="ol">${fmt(o.label)}</span>`;
+    return `${src}<h3>${title}</h3><div class="opts">${pd.opts.map((o, i) => `<div class="opt${o.ok ? " go" : " dis"}" ${o.ok ? `data-a="act|${aj({ t: "pick", i })}"` : ""}><span class="okey">${i + 1}</span>${label(o)}</div>`).join("")}</div>`;
   }
-  if (k === "colour") return `${src}<h3>${title}</h3><div class="cols">${pd.cols.map((c) => `<div class="colb" data-a="act|${aj({ t: "col", c })}">${ds(c, 46)}<span>${{ r: "Red", b: "Blue", p: "Purple" }[c]}</span></div>`).join("")}</div>`;
+  if (k === "colour") return `${src}<h3>${title}</h3><div class="cols">${pd.cols.map((c, i) => `<div class="colb" data-a="act|${aj({ t: "col", c })}"><span class="okey">${i + 1}</span>${ds(c, 46)}<span>${{ r: "Red", b: "Blue", p: "Purple" }[c]}</span></div>`).join("")}</div>`;
   if (k === "row") {
     const names = { travel: "Travel", investigate: "Investigate", develop: "Develop", special: "Hero action", rest: "Rest", armor0: "Armor", armor1: "Armor" };
-    return `${src}<h3>${title}</h3><div class="sub2">Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}"><span class="ol">${names[r]}</span></div>`).join("")}</div>`;
+    return `${src}<h3>${title}</h3><div class="sub2">Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}"><span class="okey">${i + 1}</span><span class="ol">${names[r]}</span></div>`).join("")}</div>`;
   }
-  if (k === "region") return `${src}<h3>${title}</h3><div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}"><span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
+  if (k === "region") return `${src}<h3>${title}</h3><div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}"><span class="okey">${i + 1}</span><span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
   if (k === "move") return `${src}<h3>Where do you go?</h3><div class="sub2">Click a glowing place on the map.</div>`;
   if (k === "count") {
     const n = S.ui.count ?? Math.min(pd.max, pd.min ?? 0);
@@ -71,7 +84,7 @@ function useMenu(g) {
   const uses = legalOf("use").filter((a) => a.src === u.src && a.i === u.i);
   if (!uses.length) return "";
   const label = (a) => (a.p ? `Also spend ${fmt(c.abil[a.a].plus)}` : c.abil[a.a].alts ? `Produce ${fmt(c.abil[a.a].alts[a.alt])}` : fmt(c.abil[a.a].text.replace(/^[^:]+: /, "")));
-  return `<div class="dock"><div class="srcc">${esc(c.title)}</div><h3>How do you use it?</h3><div class="opts">${uses.map((a) => `<div class="opt go" data-a="act|${aj(a)}"><span class="ol">${label(a)}</span></div>`).join("")}<div class="opt go" data-a="usex"><span class="ol">Cancel</span></div></div></div>`;
+  return `<div class="dock"><div class="srcc">${esc(c.title)}</div><h3>How do you use it?</h3><div class="opts">${uses.map((a, i) => `<div class="opt go" data-a="act|${aj(a)}"><span class="okey">${i + 1}</span><span class="ol">${label(a)}</span></div>`).join("")}<div class="opt go" data-a="usex"><span class="ol">Cancel</span></div></div></div>`;
 }
 
 /** Ending the turn with a free "go to" side quest still waiting asks once. */
@@ -134,7 +147,7 @@ function sheetModal(g) {
   const gf = me ? p.gf.map((x) => small(x.id)).join("") : p.gfn ? `<div class="hgfn">${p.gfn} good fortune card${p.gfn > 1 ? "s" : ""} in hand</div>` : "";
   const done = p.done.map((id) => `<div class="hdone" data-a="zoom|${id}" title="${esc(card(id).title)}">${A.sv("check", 30, "#2e7d4f")}</div>`).join("");
   return `<div class="dim" data-a="sheetx"></div><div class="modal v-hero" style="left:20px;top:28px;width:1400px;height:844px"><div class="mh">${avatar(p.hero, 46, 25, true)}<h2>${hd.title}</h2><span class="sub">${p.vp} VP · ${p.loc}</span><span style="flex:1"></span><div class="btn" data-a="sheetx">✕</div></div>
-<div class="g hs"><div class="hl"><div class="hsheet">${sheetBlock(g, p, false)}</div>
+<div class="g hs"><div class="hl"><div class="hsheet">${sheetBlock(g, p, false, "", true)}</div>
 <div class="hleads"><div>${["r", "b", "p"].map((c) => cn(c, p.lead[c])).join("")}</div><i></i><div>${["r", "b", "p"].map((c) => pf(c, p.proof[c])).join("")}</div></div>
 <div class="hsmall">${done}${gf}${held}</div></div>
 <div class="hr">${quest}<div class="hdev">${devs}</div></div></div></div>`;
@@ -172,11 +185,11 @@ function battleModal(st, g) {
       opts += `<div class="opt go"><div class="row" style="flex:1"><span>Click the dice to reroll${need === 1 ? " (one)" : ""}</span></div><div class="btn pri sm${S.ui.picks.length && pd.subsets.some((s) => s.length === S.ui.picks.length && s.every((x) => S.ui.picks.includes(x))) ? "" : " off"}" data-a="rrgo">Reroll</div></div>`;
     }
   }
-  const resolveBtn = actor && pd.kind !== "dice" ? `<div class="btn pri" style="justify-content:center;padding:14px;font-size:14px" data-a="act|${aj({ t: pd.kind === "btstart" ? "bgo" : "bgo" })}">${pd.kind === "btstart" ? "Fight!" : "Resolve"}</div>` : `<div class="btn off" style="justify-content:center;padding:14px">${actor ? "…" : `${heroName(bt.who)} is fighting`}</div>`;
-  return `<div class="dim"></div><div class="modal v-battle" style="left:92px;top:78px;width:1256px;height:${opts ? 640 : 600}px"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span></div>
+  const resolveBtn = actor && pd.kind !== "dice" ? `<div class="btn pri" style="justify-content:center;padding:14px;font-size:14px" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Fight!" : "Resolve"}</div>` : `<div class="btn off" style="justify-content:center;padding:14px">${actor ? "…" : `${heroName(bt.who)} is fighting`}</div>`;
+  return `<div class="dim"></div><div class="modal v-battle${bt.dice.length ? " rolled" : ""}" style="left:92px;top:78px;width:1256px"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span></div>
 <div class="body"><div id="mon" style="display:flex;justify-content:center">${mon}</div>
 <div style="display:flex;flex-direction:column;gap:16px"><div class="tray2"><div class="row" style="gap:16px" id="dice">${dice}</div></div><div class="tray2" style="flex:1" id="opts">${opts || `<div style="color:#8a95a8;padding:8px 2px">${bt.dice.length ? "Nothing more to play." : ""}</div>`}</div></div>
-<div class="tray2" style="display:flex;flex-direction:column">${stats.join("")}<div style="flex:1"></div>${resolveBtn}</div></div></div>`;
+<div class="tray2" style="display:flex;flex-direction:column">${stats.join("")}<div style="flex:1;min-height:18px"></div>${resolveBtn}</div></div></div>`;
 }
 
 let wolfArt = null; // drawn once: its element ids are fresh on every call
@@ -235,7 +248,7 @@ function overModal(st, g) {
 }
 
 // ------------------------------------------------------------------ chat and log drawer
-const LOGICON = [[/travel|taken to/i, "boot", "#e8c56a"], [/defeat|fights|rolls/i, "monster", "#d9a96a"], [/VP/i, "vp", "#f0d58a"], [/gold|coin/i, "coin"], [/quest/i, "flag", "#c9b48a"], [/wound|suffer/i, "heart", "#f05866"], [/foul fate/i, "skull", "#c9b48a"], [/delayed/i, "hour", "#9fb0c8"], [/war/i, "monster", "#d9a96a"], [/turn/i, "crown", "#d6b25e"]]; // fmt: skip
+const LOGICON = [[/travel|taken to/i, "boot", "#e8c56a"], [/defeat|fights|rolls/i, "monster", "#d9a96a"], [/VP/i, "vp", "#f0d58a"], [/gold|coin/i, "coin"], [/quest/i, "flag", "#c9b48a"], [/foul fate/i, "skull", "#c9b48a"], [/wound|suffer/i, "heart", "#f05866"], [/delayed/i, "hour", "#9fb0c8"], [/war/i, "monster", "#d9a96a"], [/turn/i, "crown", "#d6b25e"]]; // fmt: skip
 function logIcon(text) {
   for (const [re, ic, col] of LOGICON) if (re.test(text)) return A.sv(ic, 16, col);
   return A.sv("scroll", 16, "#9fb0c8");
@@ -445,11 +458,11 @@ export function panelClick(name, arg) {
 export function rulesDialog() {
   const body = h("div", { class: "modal2 rules" }, h("h2", {}, "How to play"));
   body.insertAdjacentHTML("beforeend", RULES);
-  const back = h("div", { class: "backdrop" }, body);
-  const close = () => back.remove();
-  back.addEventListener("click", (e) => e.target === back && close());
-  body.append(h("div", { class: "actions" }, h("button", { class: "btn pri", onclick: close }, "Got it")));
-  document.body.append(back);
+  let close = null;
+  const ok = h("button", { class: "btn pri", onclick: () => close() }, "Got it");
+  body.append(h("div", { class: "actions" }, ok));
+  close = openDialog(body);
+  ok.focus();
 }
 const RULES = `<p class="sub">Be the hero with the most victory points after someone finishes their ${"third"} quest (the fifth in Epic Adventuring); everyone else takes one more turn.</p>
 <h3>Your turn</h3><ol><li><b>Operations</b> any time, as often as you like: exchange leads for proof, complete side quests, help another hero's support quest, complete your main quest, trade with a hero at your place, use cards.</li>

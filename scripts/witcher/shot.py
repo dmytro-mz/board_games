@@ -1,4 +1,5 @@
-"""Screenshots of the overlays of a pre-played table: hero sheet, card zoom, chat, menu, rules, game over.
+"""Screenshots of the overlays of a pre-played table: hero sheet, card zoom, chat, menu, rules; keyboard focus; then
+the compact phone table (844x390): each tab and the hero sheet.
 
 uv run python scripts/witcher/shot.py [--turns 9] [--size 1440x900] [--out shots/witcher/views]
 """
@@ -72,6 +73,21 @@ async def main() -> None:
         await page.click("#b1")
         await snap("rules")
         await page.click(".backdrop .btn")
+        # keyboard: a focused control shows its ring, Enter presses it
+        await page.focus("#tray .arow5.go")
+        await page.keyboard.press("Enter")
+        await snap("keyboard")
+        if not await page.locator(".dock").count():
+            errors.append("keyboard: Enter on an action row opened no prompt")
+        await page.keyboard.press("Escape")
+        # the phone table: one part at a time, picked on the rail
+        await page.set_viewport_size({"width": 844, "height": 390})
+        for tab in ("map", "me", "players", "log"):
+            await page.click(f"[data-a='tab|{tab}']")
+            await snap(f"phone-{tab}")
+        await page.click("[data-a='tab|players']")
+        await page.click(".hero.me .av")
+        await snap("phone-sheet")
         await browser.close()
     print("errors:", errors or "none")
 

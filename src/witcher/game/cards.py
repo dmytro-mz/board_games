@@ -232,6 +232,7 @@ _q(
     [gfcard(), charge(1, 2)],
     [_pay(3, b=2), _pay(3, p=2)],
     R3,
+    battle(5, 3, shbad=[hurt(1, per=True)]),
 )
 _q(
     "QCC_12",
@@ -740,7 +741,7 @@ _i("TDD_18", "Elven Mobilization", [lead("p"), task("go", "Dol Blathanna", lead(
 _i("TDD_19", "Foltest's Man", [lead("p"), task("go", "Wyzima", lead("r", "p"))])
 _i("TDD_20", "An Eastern Accent", [lead("p"), task("go", "Ard Carraigh", lead("p"), gfcard())])
 _i("TDD_21", "Crispin the Pawnbroker", [lead("p"), choose([spend(g=2), gfcard()], [dvi(1), anyl(3)], [])])
-_i("TDD_22", "A Deal with the Enemy", [lead("p"), choose([war(), custom("swap3")], [dvi(1), gold(5)], [])])
+_i("TDD_22", "A Deal with the Enemy", [lead("p"), choose([war(), custom("swap3")], [war(), dvi(1), gold(5)], [])])
 _i(
     "TDD_23",
     "A Visit to the Market",
