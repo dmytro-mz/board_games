@@ -94,17 +94,23 @@ svg.tk5{vertical-align:-.3em}
 .op5.go{cursor:pointer}
 .op5.go:hover{filter:brightness(1.15)}
 .dev.go,.gf6.go{cursor:pointer;outline:2px solid #f0d58a;outline-offset:-2px;box-shadow:0 0 16px #f0d58a88}
-.dev,.gf6,.qcard{cursor:pointer}
+.gf6,.qcard{cursor:pointer}
 .gf6{position:relative}
 .gf6 .gch{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:#3a2410;color:#ffe9a8;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;font:700 11px Inter}
 .of .ic{display:block}
 /* a full hand: only the development cards give way. They slide under each other (the title stays), then they scroll */
 .tray .sheet,.tray .qcard{flex:none}
 .devs{display:flex;padding-left:2px;min-width:0;flex:1 1 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.dvs{flex:0 1 96px;min-width:43px} /* side by side with a gap; more cards than there is room for overlap */
-.dvs:last-child{flex:none}
+/* side by side with a gap; more cards than there is room for overlap. A card is hit where it shows: on its strip (.dvs) */
+.dvs{flex:0 1 96px;min-width:43px;position:relative;container-type:inline-size;cursor:pointer}
+.dvs:last-child{flex:none;width:92px}
+.dvs:has(>.comps){flex:none;width:96px}
 .dvs .dev{flex:none;margin-left:0}
-.dvs:hover .dev{z-index:3}
+.dvs>.dev:not(.comps){pointer-events:none}
+.dvs .bribe{pointer-events:auto}
+.dvs:is(:hover,:focus-visible,:focus-within){z-index:3}
+@container (max-width:84px){.dvs .bribe{width:calc(100cqw - 9px);box-sizing:border-box;justify-content:center;gap:1px;margin:0 0 5px 4px;padding:4px 0;font-size:10px}}
+@container (max-width:66px){.bw{display:none}}
 .zone4{position:relative}
 .zone4.look{cursor:pointer}
 .zone4.look:hover{filter:brightness(1.15)}
@@ -133,6 +139,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 @keyframes warp{30%{filter:drop-shadow(0 0 16px #ff5a3a) brightness(1.3);transform:scale(1.06)}}
 /* the floating numbers, reveals and banners */
 .floater{position:absolute;z-index:39;pointer-events:none;transform:translate(-50%,-50%);font:700 20px Cinzel;color:#f6dc92;text-shadow:0 2px 6px #000,0 0 12px #000;display:flex;gap:5px;align-items:center;animation:floatup 1.4s ease-out forwards;white-space:nowrap}
+.floater small{font:600 13px Inter;color:#cfd8e6}
 .floater.down{color:#ff9aa6}
 .floater.up.vp{font-size:26px;color:#ffe9a8}
 .floater.emoji{animation-duration:1.8s}
@@ -160,6 +167,11 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 @keyframes ban{0%{opacity:0;letter-spacing:.3em}18%,78%{opacity:1;letter-spacing:.08em}100%{opacity:0}}
 /* battle */
 .dcell{display:inline-block}
+/* a row of dice always fits its box: they are as large as there is room for */
+.v-battle #dice>.dcell{flex:0 1 auto;width:92px;min-width:0}
+.brd>.dcell{flex:0 1 auto;width:54px;min-width:0}
+:is(.v-battle #dice,.brd) .die5{width:auto!important;height:auto!important}
+:is(.v-battle #dice,.brd) .die5 svg{display:block;width:100%;height:auto}
 .dcell.rolling{animation:tumble .9s cubic-bezier(.3,.6,.4,1) both}
 .dcell.pickable{cursor:pointer;filter:brightness(.8)}
 .dcell.pick{filter:none;outline:3px solid #f0d58a;border-radius:12px;transform:translateY(-6px)}
@@ -178,7 +190,6 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .brh{display:flex;align-items:center;justify-content:center;gap:9px;font:500 14px Inter;color:#9fb0c8}
 .brh b{font:700 17px Cinzel;color:#f3e3b4}
 .brd{display:flex;justify-content:center;gap:9px;margin:11px 0 10px}
-.brd .dcell svg{display:block}
 .brr{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;animation:bresfade .3s ease-out both}
 @keyframes bresfade{from{opacity:0}}
 .rgrps{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:10px}
@@ -206,8 +217,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-battle .body{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
 .v-battle #mon{display:flex;justify-content:center;align-items:flex-start}
 .v-battle .bmid{display:flex;flex-direction:column;gap:16px;min-height:0}
-.v-battle #dice{gap:16px}
-.v-battle .dsep{width:1px;height:78px;background:#3a4a64;margin:0 8px}
+.v-battle #dice{gap:clamp(6px,2%,16px)}
+.v-battle .dsep{flex:none;width:1px;height:78px;background:#3a4a64;margin:0 clamp(1px,1%,8px)}
 .v-battle .dwait{color:#9fb0c8;padding:20px 6px;font:500 14px Inter}
 .v-battle #opts{flex:0 1 auto;min-height:226px;overflow-y:auto;scrollbar-width:thin;padding:12px 14px;box-sizing:border-box}
 .v-battle .bend{display:flex;flex-direction:column}
@@ -220,7 +231,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-battle .opt.dis{opacity:.42}
 .v-battle .opt .mini2{flex:none;width:32px;height:42px}
 .v-battle .mini2.plain{border-color:#4a5870;background:#1b2231}
-.v-battle .on{flex:0 0 178px;font:600 13px/1.2 Cinzel;color:#f3ecd8}
+.v-battle .on{flex:0 0 150px;font:600 13px/1.2 Cinzel;color:#f3ecd8}
 .v-battle .chn{display:inline-flex;align-items:center;gap:2px;margin-left:8px;font:600 12px Inter;color:#9fc6e8;white-space:nowrap}
 .v-battle .form{flex:1;gap:8px;min-width:0}
 .v-battle .form i{font-style:normal;color:#8a7a5a}
@@ -259,6 +270,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .pickend{display:flex;justify-content:center;padding:2px 24px 20px}
 .pickend .btn{padding:12px 26px;font-size:14px}
 .v-pick.n4 .pickc .zoomc{zoom:.95}
+.v-pick.pile .pickrow{gap:18px}
+.v-pick.pile .zoomc{zoom:.74}
 .v-pick.n5 .pickrow{gap:16px}
 .v-pick.n5 .pickc .zoomc{zoom:.75}
 .v-pick.n6 .pickrow{gap:14px}
@@ -281,8 +294,14 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .pickc:hover{transform:translateY(-8px) scale(1.02)}
 .zoomc{zoom:1}
 .v-pick .pickc .zoomc{zoom:1.2}
-.v-zoom .bribe{position:relative;width:max-content;margin:18px auto 0;padding:11px 24px;font-size:15px}
-.v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);background:none;border:0;box-shadow:none;cursor:zoom-out}
+.v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:34px;background:none;border:0;box-shadow:none;cursor:zoom-out}
+/* what can be done with the card on show; the painting of a card is cropped from a larger one, whose hidden part must not take the clicks */
+.k3art{pointer-events:none}
+.zact{position:relative;z-index:1;flex:none;width:290px;display:flex;flex-direction:column;gap:12px;cursor:default}
+.zact .btn{justify-content:center;margin:0;padding:12px 18px;font-size:14px}
+.zact .act{flex-direction:column;gap:4px;text-align:center}
+.zact .act b{font:700 18px Cinzel}
+.zact .act span{font:600 13px/1.4 Inter}
 .zoomc.big{zoom:1.5;filter:drop-shadow(0 30px 50px #000d)}
 .v-trade{left:360px;top:130px;width:720px}
 .v-trade .tbody{padding:18px 24px 22px}
@@ -319,6 +338,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .k3tx .ti,.k3body .ti{vertical-align:-4px}
 .autob{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid #6a5b34;background:#1d1910;font:600 10.5px Inter;color:#e8c56a;cursor:pointer}
 .autob.on{background:#3a2c10}
+.autob:not(.act){cursor:default}
+.dock.wait.gone .dots{border-color:#4a3a33;border-top-color:#ffb59a}
 .chip#timer{margin-left:10px}
 .chip#timer.low{border-color:#c8404f;color:#ffb0b8}
 .fightln{display:block;font:600 .97em/1.18 "Crimson Pro",serif;margin:1px 0 0;color:#2a1a0c}
@@ -430,6 +451,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 /* keyboard: a visible focus ring, the number keys of a prompt's options */
 [data-a]:focus{outline:none}
 [data-a]:focus-visible{outline:2.5px solid #ffe08a;outline-offset:2px}
+.dvs:focus-visible{outline:none}
+.dvs:focus-visible>.dev{outline:2.5px solid #ffe08a;outline-offset:-3px}
 g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 .dock .okey{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;border:1px solid #5d4c2a;font:700 10.5px Inter;color:#b9a888}
 .dock .colb .okey{position:absolute;left:6px;top:6px}
@@ -475,7 +498,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .pop:before{display:none}
 #vp.cmp .pop .btn{min-height:38px;box-sizing:border-box;font-size:14px}
 #vp.cmp .pop .l{font-size:14px}
-#vp.cmp #tbl[data-tab=players] .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px;align-content:start;overflow:auto;padding:8px;border:0}
+#vp.cmp #tbl[data-tab=players] .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px;align-content:start;overflow:auto;padding:8px 8px 58px;border:0}
 #vp.cmp .side .hero{margin:0;flex:none;min-height:96px}
 #vp.cmp .hchip{min-width:32px;min-height:32px;box-sizing:border-box}
 #vp.cmp .supq{min-height:32px;box-sizing:border-box;display:inline-flex;align-items:center;gap:2px}
@@ -488,8 +511,9 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .tray .qcard{width:136px;flex:none}
 #vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}
 #vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}
-#vp.cmp .dvs{flex:none}
+#vp.cmp .dvs{flex:none;width:126px}
 #vp.cmp .tray .dev .tx{font-size:13px}
+#vp.cmp .tray .dev .tx.xlng{font-size:12px}
 #vp.cmp .tray .ledger5{flex:1 1 280px;min-width:0;flex-direction:column}
 #vp.cmp .tray .lg5{align-self:stretch;justify-content:center}
 #vp.cmp .tray .ops5{flex:none}
@@ -521,7 +545,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .ask:before,#vp.cmp .ask:after{display:none}
 #vp.cmp .ask .btn{min-height:40px}
 #vp.cmp #modal .modal{position:fixed;left:0!important;top:0!important;width:calc(100vw / var(--mk))!important;height:auto!important;max-height:calc(100vh / var(--mk));overflow:auto;box-sizing:border-box;transform:scale(var(--mk));transform-origin:0 0;border-radius:0;border-width:0 0 2px}
-#vp.cmp #modal .modal.v-zoom{height:calc(100vh / var(--mk))!important;display:grid;place-items:center}
+#vp.cmp #modal .modal.v-zoom{height:calc(100vh / var(--mk))!important;display:flex;align-items:safe center;justify-content:safe center}
 #vp.cmp .zoomc.big{zoom:1}
 #vp.cmp #modal .v-pick{display:flex;overflow:hidden}
 #vp.cmp .v-pick .mh{padding:10px 18px}
@@ -532,9 +556,16 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .v-battle .mh{padding:10px 18px}
 #vp.cmp .v-battle .body{grid-template-columns:272px minmax(0,1fr) 220px;gap:14px;padding:16px 18px}
 #vp.cmp .v-battle .tray2{padding:12px 14px}
+#vp.cmp .v-battle #dice>.dcell{width:78px}
 #vp.cmp .v-battle .bmid{gap:10px}
-#vp.cmp .v-battle #dice{gap:9px}
-#vp.cmp .v-battle .dcell svg{width:78px;height:78px}
+/* a small phone: the enemy and the totals give way to the dice, and what a card does has a line of its own */
+@media (max-width:760px){#vp.cmp:not(.up) .v-battle .body{grid-template-columns:226px minmax(0,1fr) 178px}
+#vp.cmp:not(.up) .v-battle #mon{zoom:.82}
+#vp.cmp:not(.up) .v-battle .cmp .n{width:74px;font-size:28px}
+#vp.cmp .v-battle .opt:has(.form){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 10px}
+#vp.cmp .v-battle .opt>.mini2{grid-row:1/3}
+#vp.cmp .v-battle .form{grid-column:2;grid-row:2;flex-wrap:wrap}
+#vp.cmp .v-battle .obtn{grid-column:3;grid-row:1/3}}
 #vp.cmp .v-battle #opts{min-height:0;flex:1}
 #vp.cmp .v-battle .on{flex-basis:148px}
 #vp.cmp .v-battle .cmp{margin-top:10px}
@@ -544,7 +575,8 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .v-hero .hr{flex-wrap:wrap}
 #vp.cmp #pnl>.bres{position:fixed;left:calc(50% + 32px);top:50px;min-width:0;width:max-content;max-width:calc(100% - 90px);padding:8px 16px 10px;box-sizing:border-box}
 #vp.cmp .brd{margin:6px 0}
-#vp.cmp .brd svg{width:44px;height:44px}
+#vp.cmp .brd{gap:6px}
+#vp.cmp .brd>.dcell{width:44px}
 #vp.cmp .brh>svg{width:30px;height:30px}
 #vp.cmp .reveal{left:calc(50% + 32px);top:50px}
 #vp.cmp .reveal .rface{zoom:.5}
@@ -605,15 +637,13 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .v-battle .bmid>.tray2:first-child{grid-area:dice;padding:9px 8px}
 #vp.up .v-battle #dice{justify-content:center;gap:5px}
 #vp.up .v-battle .dsep{margin:0 2px;height:48px}
-#vp.up .v-battle .dcell :is(svg,.die5){width:52px!important;height:52px!important}
+#vp.up .v-battle #dice>.dcell{width:64px}
 #vp.up .v-battle #opts{grid-area:opts;padding:8px}
 #vp.up .v-battle .bend>.btn{grid-area:go;padding:15px}
-#vp.up .v-battle .opt{flex-wrap:wrap;gap:6px 10px}
-#vp.up .v-battle .on{flex:1 1 60%}
-#vp.up .v-battle .form{flex:1 1 60%;flex-wrap:wrap}
+#vp.up #modal .modal.v-zoom{flex-direction:column;gap:20px}
 #vp.up .mh{flex-wrap:wrap;gap:6px 12px;padding:10px 14px!important}
 #vp.up .mh h2{font-size:19px}
-#vp.up .v-hero .mh .sub{order:5;flex:0 0 100%;margin-top:-8px}
+#vp.up .v-hero .mh .sub{order:5;flex:0 0 calc(100% - 58px);margin:-8px 0 0 58px}
 #vp.up .v-pick .pickrow{scroll-snap-type:x mandatory}
 #vp.up .v-pick :is(.pickc,.zoomc,.monc,.mdown){scroll-snap-align:center;flex:none}
 #vp.up .pickwhy{padding:10px 14px 0}

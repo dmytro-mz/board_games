@@ -1,13 +1,14 @@
 """Screenshots of everything that opens over the table, on a desktop and on a phone held sideways and upright: hero sheet,
 card zoom, chat, menu, rules, keyboard focus, a full hand, the quest card, battles (seven cards to play, a quest's enemy,
 one over in one step), dice rolls, card choices, obstacles, the travel prompt, two to four heroes at one place, the score
-track's second lap, a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
-good fortune cards) and Yarpen in a two-player game (his companions).
+track at its start and in its second lap, a discard pile, a player who is away, a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
+good fortune cards), Yarpen in a two-player game (his companions) and Geralt, who fights with six dice (also on a small phone).
 
 uv run python scripts/witcher/shot.py [--turns 9] [--seed 3] [--size 1440x900] [--out shots/witcher/views]
 
 Every view is set up on its own (`clean`), so no view depends on what the one before it left behind. Fails on any
-JavaScript error and on a control that a player could not press (a battle's "Resolve", "Bribe", a card far down the hand…).
+JavaScript error, on a control that a player could not press (a battle's "Resolve", "Bribe", a card far down the hand…)
+and on anything that does not fit: parts that leave their dialog, lie on each other or are cut off (`fits.py`).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from playwright.async_api import Page, async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from demo import prepare, serving
+from fits import unfit
 
 from boardgames.testing import game_app
 from witcher.game import cards as C
@@ -31,6 +33,7 @@ from witcher.web.room import Room
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PHONES = {"phone-": (844, 390), "upright-": (390, 844)}
+SMALL = {"small-": (667, 375)}
 
 
 def clean(room: Room) -> tuple[Game, int]:
@@ -220,11 +223,83 @@ def seven_cards(room: Room) -> None:
     show(room)
 
 
-def second_lap(room: Room) -> None:
-    g, _ = clean(room)
-    for p, vp in zip(g.P, (95, 101, 80, 151), strict=False):
-        p["vp"] = vp
+def nine_friends(room: Room) -> None:
+    g, s = clean(room)
+    g.P[s]["gold"] = 9
+    g.P[s]["dev"] = [{"id": f"XPDC_{i}", "ch": i % 3} for i in (1, 2, 3, 4, 5, 6, 7, 9, 10)]
     show(room)
+
+
+def signs(*faces_: str, dev: tuple[int, ...] = (1, 2, 3, 4, 5, 6)) -> Callable[[Room], None]:
+    """Geralt fights with six dice and these cards; the dice show these faces."""
+
+    def make(room: Room) -> None:
+        g, s = clean(room)
+        g.P[s]["dev"] = [{"id": f"XPGC_{i}", "ch": 1} for i in dev]
+        faces(g, *faces_)
+        resolve(room, C.INV["TCD_2"]["ops"], s, card="TCD_2")
+
+    return make
+
+
+def reroll(room: Room) -> None:
+    """Brock Potion was used before the roll: Geralt picks the dice he rolls again."""
+    signs("sword", "blank", "shield", "dsword", "sign", "blank", dev=(8,))(room)
+    g = room.game
+    assert g is not None
+    for _ in range(3):
+        legal = {a["t"]: a for a in reversed(g.legal_actions(g.active))}
+        room._apply(g.active, legal.get("use") or legal.get("brr") or legal["bgo"])
+        if g.pending and g.pending["kind"] == "dice":
+            return
+
+
+def six_dice_result(room: Room) -> None:
+    """Nothing can be played: the battle is over in one step and a card shows its six dice."""
+    g, s = clean(room)
+    faces(g, "sword", "shield", "blank", "dsword", "blank", "dsword")
+    resolve(room, C.INV["TCD_1"]["ops"], s, card="TCD_1")
+
+
+def six_times(room: Room) -> None:
+    _g, s = clean(room)
+    resolve(room, [("roll", 3, (("gold", 1),), (), ())], s, card="TCD_19")
+
+
+def points(*vps: int) -> Callable[[Room], None]:
+    def make(room: Room) -> None:
+        g, _ = clean(room)
+        for p, vp in zip(g.P, vps, strict=False):
+            p["vp"] = vp
+        show(room)
+
+    return make
+
+
+def discards(room: Room) -> None:
+    g, _ = clean(room)
+    g.ffdisc += [c for c in g.ffdeck if c not in g.ffdisc][:18]
+    show(room)
+
+
+def away(room: Room) -> None:
+    """Another player at the table has gone, and it is their turn."""
+    g, s = clean(room)
+    seat = (s + 1) % g.n
+    gone = room.join("e" * 32, "Anna of Aedirn")
+    room.seats[seat].member_id, room.seats[seat].name, room.seats[seat].bot = gone.id, gone.name, None
+    g.turn, g.pending = g._new_turn(seat), {"kind": "turn", "who": seat}
+    show(room)
+
+
+def back(room: Room) -> None:
+    for seat in room.seats:
+        if seat.name == "Anna of Aedirn":
+            seat.member_id, seat.bot = None, "wolf"
+
+
+def second_lap(room: Room) -> None:
+    points(95, 101, 80, 151)(room)
 
 
 def the_end(room: Room) -> None:
@@ -250,6 +325,7 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     async def snap(name: str, wait: int = 400) -> None:
         await page.wait_for_timeout(wait)
         await page.screenshot(path=str(out / f"{tag}{name}.png"))
+        errors.extend(f"{tag}{name}: {x}" for x in await unfit(page))
 
     async def need(sel: str, what: str) -> None:
         if not await on_screen(page, sel):
@@ -313,8 +389,23 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     await tab("map")
     scores = [p["vp"] for p in room.game.P]  # type: ignore[union-attr]
     await view("second-lap", second_lap)
+    await view("scores-start", points(0, 0, 0, 0))
+    await view("scores-corners", points(20, 61, 80, 80))
     for p, vp in zip(room.game.P, scores, strict=True):  # type: ignore[union-attr]
         p["vp"] = vp
+    pile = list(room.game.ffdisc)  # type: ignore[union-attr]
+    discards(room)
+    await page.wait_for_timeout(300)
+    await page.click("[data-a='view|ffd']")
+    await snap("discards")
+    room.game.ffdisc[:] = pile  # type: ignore[union-attr]
+    await page.keyboard.press("Escape")
+    await view("away", away)
+    if tag:
+        await page.click("[data-a='tab|players']")
+        await snap("away-players")
+        await tab("map")
+    back(room)
     await view("battle-result", battle_result, 1800)
     await view("over", the_end, 900)
     await page.click("[data-a=aside]")
@@ -333,7 +424,7 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
     app = game_app("witcher", delay_scale=0.0)
     async with serving(app, room, 8792) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
-        for tag, (w, h) in {"": desktop, **PHONES}.items():
+        for tag, (w, h) in {"": desktop, **PHONES, **(SMALL if me == "geralt" else {})}.items():
             page = await browser.new_page(viewport={"width": w, "height": h})
             page.set_default_timeout(6000)
             page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
@@ -343,25 +434,47 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
             if await page.locator(".rot-box .btn").count():
                 await page.click(".rot-box .btn")
 
-            async def snap(name: str, page: Page = page, tag: str = tag) -> None:
-                await page.wait_for_timeout(450)
+            async def snap(name: str, page: Page = page, tag: str = tag, wait: int = 450) -> None:
+                await page.wait_for_timeout(wait)
                 await page.screenshot(path=str(out / f"{tag}{me}-{name}.png"))
+                errors.extend(f"{tag}{me}-{name}: {x}" for x in await unfit(page))
 
             async def need(sel: str, page: Page = page, tag: str = tag) -> None:
                 if not await on_screen(page, sel):
                     errors.append(f"{tag}{me}: {sel} cannot be pressed")
 
             tray = page.locator("[data-a='tab|me']") if tag == "phone-" else None
-            if me == "dandelion":
+            if me == "geralt":
+                many = signs("shield", "sword", "shield", "sign", "dodgeshield", "dsword")
+                for name, make in {
+                    "signs": many,
+                    "few": signs("sword", "blank", "shield", "dsword", "sign", "blank", dev=(4, 14)),
+                    "result": six_dice_result,
+                    "times": six_times,
+                    "potions": signs(dev=(7, 8, 9)),
+                    "reroll": reroll,
+                }.items():
+                    make(room)
+                    await snap(name, wait=2300)
+                    while await page.locator(".bres").count():  # results wait for each other: put them away
+                        await page.keyboard.press("Escape")
+                        await page.wait_for_timeout(300)
+                    if name in ("signs", "few", "potions"):
+                        await need(".v-battle .bend .btn.pri")
+            elif me == "dandelion":
                 friends(room)
                 if tray:
                     await tray.click()
                 await snap("friends")
                 await need("#tray .bribe.go")
-                await page.click("#tray .dev >> nth=0", position={"x": 20, "y": 20})
+                await page.click("#tray .dvs >> nth=0", position={"x": 20, "y": 20})
                 await snap("friend-zoom")
                 await need(".v-zoom .bribe.go")
                 await page.keyboard.press("Escape")
+                nine_friends(room)
+                await snap("nine-friends")
+                for i in range(9):
+                    await need(f"#tray .dvs:nth-child({i + 1}) .bribe.go")
                 seven_cards(room)
                 await snap("seven-cards")
                 await need("#tray .gf6")
@@ -475,9 +588,9 @@ async def main() -> int:
             if not await on_screen(page, ".v-lobby .lgo .btn.pri"):
                 errors.append(f"{tag}lobby: Start cannot be pressed")
         await browser.close()
-    for heroes in (("dandelion", "geralt", "triss"), ("yarpen", "triss")):
+    for heroes in (("dandelion", "geralt", "triss"), ("yarpen", "triss"), ("geralt", "triss")):
         await hero_views(heroes, (w, h), out, errors)
-    print("errors:", errors or "none")
+    print("errors:", "none" if not errors else "\n  " + "\n  ".join(errors))
     return 1 if errors else 0
 
 

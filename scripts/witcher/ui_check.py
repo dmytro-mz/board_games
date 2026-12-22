@@ -24,6 +24,7 @@ from fx_check import quiet
 
 from boardgames.testing import game_app
 from witcher.game import data as D
+from witcher.game.engine import Game
 from witcher.web.room import Room
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -87,7 +88,20 @@ CONTROLS = """() => { const acts = [], other = [];
   return [acts, other]; }"""
 
 
-def has_control(a: dict[str, Any], acts: list[dict[str, Any]], other: set[str]) -> bool:
+def card_of(a: dict[str, Any], game: Game, seat: int) -> str | None:
+    """The card an action belongs to: its large view, opened with `card|<id>`, has the button."""
+    p = game.P[seat]
+    match a["t"]:
+        case "use":
+            return p[a["src"]][a["i"]]["id"]
+        case "task":
+            return p["held"][a["i"]]["id"]
+        case "sup":
+            return game.P[a["s"]]["quest"]["id"]
+    return None
+
+
+def has_control(a: dict[str, Any], acts: list[dict[str, Any]], other: set[str], card: str | None) -> bool:
     match a["t"]:
         case "trade":
             return "trade" in other
@@ -97,8 +111,8 @@ def has_control(a: dict[str, Any], acts: list[dict[str, Any]], other: set[str]) 
             return "cntok" in other
         case "rr":
             return all(f"die|{i}" in other for i in a["dice"])
-        case "use":
-            return a in acts or f"usecard|{a['src']}|{a['i']}" in other
+        case "use" | "task" | "sup":
+            return a in acts or f"card|{card}" in other
     return a in acts
 
 
@@ -112,20 +126,40 @@ async def unreachable(page: Page, room: Room, met: set[str]) -> list[dict[str, A
         step, seat = room._step, next(i for i, s in enumerate(room.seats) if not s.is_bot)
         legal = game.legal_actions(seat)
         acts, other = await page.evaluate(CONTROLS)
-        missing = [a for a in legal if not has_control(a, acts, set(other))]
+        missing = [a for a in legal if not has_control(a, acts, set(other), card_of(a, game, seat))]
         if step == room._step and not missing:
             met |= {a["t"] for a in legal}
             return []
     return missing if step == room._step else []
 
 
-async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path | None) -> str | None:
+async def open_card(page: Page, room: Room, one: Locator) -> str:
+    """Press a card that can be used: its large view opens, with a button for each thing it can do now."""
+    card = (await one.get_attribute("data-a") or "").removeprefix("card|")
+    await tap(one)
+    await page.wait_for_selector(".v-zoom", timeout=3000)
+    game, seat = room.game, next(i for i, s in enumerate(room.seats) if not s.is_bot)
+    assert game is not None
+    acts = await page.locator(".v-zoom [data-a^='act|']").evaluate_all("(l) => l.map((e) => JSON.parse(e.dataset.a.slice(4)))")  # fmt: skip
+    missing = [a for a in game.legal_actions(seat) if card_of(a, game, seat) == card and a not in acts]
+    if missing:
+        raise Covered(f"the large view of {card} lacks {missing}")
+    return "card opened"
+
+
+async def act_once(page: Page, room: Room, rng: random.Random, seen: set[str], shots: Path | None) -> str | None:
     """One click for whatever the page asks; returns what it did, or None when nothing is asked of us."""
     if await page.locator(".v-over").count():
         await shot(page, "over", seen, shots)
         return "over"
     if await page.locator("#modal.wait, #dockw.landing").count():
         return None  # the dice are still rolling: the question that follows is not on the screen yet
+    do = page.locator(".v-zoom .zact [data-a^='act|']")
+    if await do.count():
+        await shot(page, "zoom-actions", seen, shots)
+        if rng.random() < 0.85:
+            await press(do.nth(rng.randrange(await do.count())))
+            return "card: use"
     for sel, name in ((".bres", "result"), (".reveal", "reveal"), (".v-zoom", "zoom")):
         if await page.locator(sel).count():
             await shot(page, name, seen, shots)
@@ -226,14 +260,18 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     ops = page.locator(".op5.go:not([data-a=trade]), .xb.go, .supq.go, .hchip.go")
     if await ops.count() and rng.random() < 0.75:
         await shot(page, "ops", seen, shots)
-        await tap(ops.nth(rng.randrange(await ops.count())))
+        one = ops.nth(rng.randrange(await ops.count()))
+        if (await one.get_attribute("data-a") or "").startswith("card|"):
+            return await open_card(page, room, one)
+        await tap(one)
         return "operation"
-    uses = page.locator(".dev.go, .gf6.go, #tray .bribe.go")
+    uses = page.locator(".dvs.go, .gf6.go, #tray .bribe.go")
     if await uses.count() and rng.random() < 0.3:
         one = uses.nth(rng.randrange(await uses.count()))
-        bribe = "bribe" in (await one.get_attribute("class") or "")
+        if "bribe" not in (await one.get_attribute("class") or ""):
+            return await open_card(page, room, one)
         await tap(one)
-        return "bribe" if bribe else "card use"
+        return "bribe"
     end = page.locator(".btn.big.pri[data-a]")
     acts = page.locator(".arow5.go")
     if await acts.count():
@@ -290,7 +328,7 @@ async def play(args: argparse.Namespace, hero: str) -> int:
                 await page.screenshot(path="shots/witcher/lost.png")
                 break
             try:
-                what = await act_once(page, rng, seen, shots)
+                what = await act_once(page, room, rng, seen, shots)
             except Covered as e:
                 errors.append(f"covered: {e}")
                 await page.screenshot(path="shots/witcher/covered.png")

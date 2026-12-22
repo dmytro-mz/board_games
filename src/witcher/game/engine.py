@@ -25,7 +25,11 @@ GOAL = {False: 3, True: 5}  # completed main quests that end the game (Epic Adve
 
 
 class IllegalMove(Exception):
-    pass
+    """A refused action: the details are for the log; `plain`, where there is something to tell, is for the player."""
+
+    def __init__(self, details: str, plain: str = "") -> None:
+        super().__init__(details)
+        self.plain = plain
 
 
 Action = dict[str, Any]
@@ -454,7 +458,7 @@ class Game(Effects, Fight, Abil):
         if pd is None or self.over:
             raise IllegalMove("nothing to do now")
         if pd["who"] != seat:
-            raise IllegalMove("not your decision")
+            raise IllegalMove("not your decision", "It is not your turn to decide")
         if pd["kind"] == "turn" and action.get("t") == "trade":
             self._check_trade(seat, action)
         else:
@@ -582,7 +586,7 @@ class Game(Effects, Fight, Abil):
     def _check_trade(self, seat: int, a: Action) -> None:
         o = a.get("s")
         if type(o) is not int or not 0 <= o < self.n or o == seat or self.P[o]["loc"] != self.P[seat]["loc"]:
-            raise IllegalMove("nobody to trade with")
+            raise IllegalMove("nobody to trade with", "You can only trade with a hero at your place")
         for side in ("give", "get"):
             offer = a.get(side)
             if not isinstance(offer, dict) or any(
@@ -590,7 +594,7 @@ class Game(Effects, Fight, Abil):
             ):
                 raise IllegalMove("bad offer")
         if not (sum(a["give"].values()) + sum(a["get"].values())):
-            raise IllegalMove("empty offer")
+            raise IllegalMove("empty offer", "Put something into the offer first")
         self._affordable(seat, a["give"])
         self._affordable(o, a["get"])
 
@@ -599,7 +603,7 @@ class Game(Effects, Fight, Abil):
         for k, v in offer.items():
             have = p["gold"] if k == "g" else p["lead"][k]
             if v > have:
-                raise IllegalMove("not enough to trade")
+                raise IllegalMove("not enough to trade", "There are not enough leads or gold for that trade")
 
     def start_trade(self, seat: int, a: Action) -> None:
         o = a["s"]
@@ -747,8 +751,8 @@ class Game(Effects, Fight, Abil):
             "zones": zones,
             "war": self.war,
             "piles": self.pile_sizes(),
-            "ffd": self.ffdisc[-6:],
-            "gfd": self.gfdisc[-6:],
+            "ffd": list(self.ffdisc),  # face up, open to all; the last one lies on top
+            "gfd": list(self.gfdisc),
             "final": self.final_by,
             "pending": self.pending_public(viewer),
             "bt": self.battle_public(),

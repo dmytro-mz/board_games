@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 MAX_SEATS = 4
 BOT_SPEEDS = {"slow": 1.8, "normal": 1.0, "fast": 0.4}
 TURN_TIMERS = (0, 60, 120, 180, 300)
+STALE = "That is no longer possible"  # what a player reads when the engine refuses; the details are in the server log
 PRIVATE_EVENTS = ("gfdraw", "peek")  # the card is only for the hero it concerns (so is any event marked `priv`)
 
 Plan = tuple[float, Callable[[], None]]
@@ -55,7 +56,7 @@ class Settings:
             elif key == "bot_speed" and isinstance(value, str) and value in BOT_SPEEDS:
                 self.bot_speed = value
             else:
-                raise RoomError(f"invalid setting {key}={value!r}")
+                raise RoomError("That setting is not possible")
 
 
 @dataclass
@@ -118,7 +119,7 @@ class Room(Table):
         member = self.members[member_id]
         kind = msg.get("type")
         if not isinstance(kind, str):
-            raise RoomError("invalid request")
+            raise RoomError("The table did not understand that")
         self.last_activity = time.monotonic()
         host_only = {"add_bot", "remove_seat", "settings", "start", "play_again", "to_lobby", "autoplay"}
         if kind in host_only and member_id != self.host_id:
@@ -147,7 +148,7 @@ class Room(Table):
                 self._require_lobby()
                 changes = msg.get("changes")
                 if not isinstance(changes, dict):
-                    raise RoomError("invalid settings")
+                    raise RoomError("That setting is not possible")
                 self.settings.update(changes)
                 self._emit({"kind": "lobby"})
             case "start" | "play_again":
@@ -159,7 +160,7 @@ class Room(Table):
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
             case _:
-                raise RoomError(f"unknown request {kind!r}")
+                raise RoomError("The table did not understand that")
         return None
 
     def _taken(self) -> dict[str, int]:
@@ -314,7 +315,7 @@ class Room(Table):
             raise RoomError("You are watching this game")
         game = self._game()
         if not isinstance(data, dict):
-            raise RoomError("invalid action")
+            raise RoomError(STALE)
         action = {k: v for k, v in data.items() if isinstance(k, str)}
         if self.seats[seat].autoplay:
             self.seats[seat].autoplay = False
@@ -336,7 +337,8 @@ class Room(Table):
         try:
             events = game.step(seat, action)
         except (IllegalMove, KeyError, TypeError, ValueError) as e:
-            raise RoomError(str(e) if isinstance(e, IllegalMove) else "invalid action") from None
+            log.info("table %s: seat %d: refused %.200r: %.200r", self.id, seat, action, e)
+            raise RoomError(getattr(e, "plain", "") or STALE) from None
         self._step += 1
         self._narrate()
         if game.over:
@@ -458,6 +460,7 @@ class Room(Table):
             "event": self._filter_event(event, you),
             "room": self.id,
             "status": self.status,
+            "step": f"{self.game_no}.{self._step}",  # names the open question: a new one after every step of the game
             "host": self.host_id,
             "you": {"member": member_id, "seat": you},
             "settings": dataclasses.asdict(self.settings),

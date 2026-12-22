@@ -23,7 +23,8 @@ ENGINE = "\n".join(f.read_text() for f in Path(witcher.game.__file__).parent.glo
 OFFERED = set(re.findall(r'\{"t": "(\w+)"', ENGINE))
 # the page sends "use" and "sup" as the engine listed them: what shows them is the control
 AS_LISTED = {
-    "use": 'data-a="${mine ? "usecard|dev|"',
+    "use": 'legalOf("use")) if',
+    "sup": 'of legalOf("sup")',
     "task": 'lg("task")',
     "bconv": 'legalOf("bconv")',
     "brr": 'legalOf("brr")',

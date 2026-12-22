@@ -345,7 +345,7 @@ class Effects:
     def mend_one(self, seat: int, key: str, v: int, how: str) -> None:
         eased = how == "heart" and v == 2
         self.set_cell(seat, key, 1 if eased else 0)
-        self.ev("heal", s=seat, r=key)
+        self.ev("heal", s=seat, r=key, sev=int(v == 2), eased=int(eased))
         what = "turns a severe wound into a minor one" if eased else f"removes a {'severe ' if v == 2 else ''}wound"
         self.say(f"{self.name(seat)} {what}", seat)
 
@@ -1668,8 +1668,8 @@ class Effects:
         self.drain(ctx, k - 1)
 
     def cu_rat_king(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        if self.wound_cells(seat):
+        """Every minor wound becomes severe; a hero with no minor one (severe ones do not count) suffers one."""
+        if any(v == 1 for _, v in self.wound_cells(ctx["who"])):
             self.op_flip(ctx, "all")
         else:
             self.push([("hurt", 1, 0, False)], ctx)

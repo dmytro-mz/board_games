@@ -25,6 +25,14 @@ const stored = (key) => {
   }
 };
 
+/** What the player has open, picked or answered at the table, as it is when a game begins. `syncUi` below is the one place
+ * that takes any of it away when the game moves on.
+ * zoom {id, ch, own}: a card in large (own: from my hand or play area) · sheet: a seat · view: a discard pile · mons: a
+ * region · trade: the offer being put together · aside: the question stepped aside · sel {go}: a place on the map · count,
+ * picks: the number and the dice chosen so far · ask: a side quest still waiting at "End turn" · asked: such quests
+ * already answered with "end anyway" (`quest:side`) */
+const atTable = () => ({ zoom: null, sheet: null, view: null, mons: null, trade: null, aside: false, sel: null, count: null, picks: [], ask: null, asked: new Set() });
+
 export const S = {
   cfg: null,
   token: URL_TOKEN || stored(TOKEN_KEY) || newToken(),
@@ -41,7 +49,7 @@ export const S = {
   log: [],
   state: null,
   reacts: {},
-  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, view: null, aside: false, mapzoom: false, usemenu: null, count: null, mons: null, pend: false, sel: null, picks: [], trade: null, ask: null, asked: new Set() },
+  ui: { menu: false, chat: false, unread: 0, mapzoom: false, tab: null, pend: false, ...atTable() },
   hooks: { render() {} },
 };
 try {
@@ -61,6 +69,36 @@ export const asked = (st = S.state) => {
   const g = st?.game;
   return g?.pending && !g.over && g.pending.who === st.you.seat && !timedOut(st.you.seat, st) ? g.pending : null;
 };
+/** Do I hold this card, in my hand or in play? */
+export const holds = (p, id) => !!p && [p.dev, p.gf, p.held].some((list) => Array.isArray(list) && list.some((x) => x.id === id));
+
+const gameNo = (st) => (st?.game ? st.step.split(".")[0] : "");
+/** Names the question this player has to answer: every step of the game opens a new one. "": nothing is asked. */
+const question = (st) => (st?.game?.over ? "over" : asked(st) ? st.step : "");
+
+/** A new state came in: drop everything the player had open, picked or answered that no longer fits it. */
+export function syncUi(prev, next) {
+  const u = S.ui;
+  const g = next.game;
+  u.pend = false;
+  if (!g || gameNo(prev) !== gameNo(next)) {
+    Object.assign(u, atTable()); // another game, or none
+    S.reacts = {};
+    if (!g) return;
+  }
+  // answers to a question die with it: it was answered, the time ran out, or somebody else decides now
+  if (question(prev) !== question(next)) Object.assign(u, { aside: false, sel: null, count: null, picks: [], ask: null, trade: null });
+  const p = g.players[next.you.seat];
+  if (u.zoom?.own && !holds(p, u.zoom.id)) u.zoom = null; // the card was used
+  if (u.mons && !g.zones[u.mons].mon.length) u.mons = null;
+  // "end the turn anyway" counts while the hero stays where that side quest waits
+  const waits = (key) => {
+    const [id, i] = key.split(":");
+    return p?.quest?.id === id && !p.quest.sq[i] && card(id).sides[i].arg === p.loc;
+  };
+  u.asked = new Set([...u.asked].filter(waits));
+}
+
 export const isHost = () => S.state?.host === S.state?.you.member;
 export function send(msg) {
   if (S.ws && S.ws.readyState === WebSocket.OPEN) S.ws.send(JSON.stringify(msg));
@@ -72,6 +110,7 @@ export function act(action) {
   if (S.ui.pend) return;
   S.ui.pend = true;
   S.ui.sel = null;
+  if (action.t !== "bribe") S.ui.zoom = null; // what follows must not hide behind the card (a friend may be bribed again)
   send({ type: "action", action });
 }
 

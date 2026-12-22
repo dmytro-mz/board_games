@@ -148,6 +148,7 @@ export const sfx = {
   quest: () => chord([392, 494, 587, 784, 988], 0.5, { type: "triangle", gain: 0.1, stagger: 0.1 }),
   turn: () => (tone(880, 0.5, { gain: 0.12 }), tone(1320, 0.7, { gain: 0.07, at: 0.02 }), tone(1760, 0.5, { gain: 0.04, at: 0.04 })),
   charge: () => (tone(520, 0.2, { gain: 0.08, slide: 2 }), tone(780, 0.22, { gain: 0.06, at: 0.08, slide: 1.6 })),
+  discharge: () => (tone(780, 0.16, { gain: 0.06, slide: 0.55 }), tone(420, 0.2, { gain: 0.05, at: 0.07, slide: 0.6 })),
   fanfare() {
     const n = [523, 523, 523, 659, 784, 659, 784, 1047];
     n.forEach((f, i) => tone(f, i === n.length - 1 ? 0.9 : 0.22, { type: "triangle", gain: 0.12, at: i * 0.17 }));

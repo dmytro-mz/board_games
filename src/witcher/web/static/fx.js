@@ -58,6 +58,12 @@ function spot(seat, part = "") {
   return places.find(inView);
 }
 
+/** Where the markers of a card come and go: the card itself in your own tray, else its hero. */
+function cardSpot(seat, id) {
+  const own = seat === (mySeat() ?? S.state.game.turn.seat);
+  return [...(own ? document.querySelectorAll(`#tray [data-key="dv-${id}"], #tray [data-key="gf-${id}"]`) : [])].find(inView) ?? spot(seat, ".hrow");
+}
+
 // ------------------------------------------------------------------ reveals: a card that turns over beside the board
 // A reveal sits over the player column, under every dock and dialog, lasts at most 1.4 s (less while others wait), at
 // most three wait (the oldest goes first), and they are dropped when a decision of yours opens or the turn passes.
@@ -462,7 +468,7 @@ export function playEvents(events, prev, next) {
         later(() => (e.sev ? sfx.severe() : sfx.wound(), hit(e.s), land(slotTok(next, e.s, e.r, ".sp.ac > svg"), SHAKE, 600)), step("wound", 200));
         break;
       case "heal":
-        later(() => sfx.heal(), step("heal", 200));
+        later(() => (sfx.heal(), float([slotTok(next, e.s, e.r, ".sp.ac"), spot(e.s, ".tks")].find(inView), e.eased ? `${ICONS.ws()} → ${ICONS.w()}` : `−1 ${e.sev ? ICONS.ws() : ICONS.w()}`, "up")), step("heal", 200));
         break;
       case "fate":
       case "zff":
@@ -512,7 +518,11 @@ export function playEvents(events, prev, next) {
         later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("book", 16, "#9fb0c8")}`, "up")), step("dev", 300));
         break;
       case "charge":
-        later(() => e.n > 0 && sfx.charge(), step("ch", 150));
+        later(() => {
+          (e.n > 0 ? sfx.charge : sfx.discharge)();
+          const whose = e.s === me ? "" : ` <small>${esc(card(e.card).title)}</small>`; // the others see only the hero's player card
+          float(cardSpot(e.s, e.card), `${e.n > 0 ? "+" : "−"}${Math.abs(e.n)} ${ICONS.ch()}${whose}`, e.n > 0 ? "up" : "down");
+        }, step("ch", 150));
         break;
       case "dev_out":
       case "gf_out":
@@ -522,7 +532,7 @@ export function playEvents(events, prev, next) {
         later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("scroll", 16, "#c9b48a")}`, "up")), step("held", 250) + 100);
         break;
       case "held_ch":
-        later(() => sfx.charge(), step("ch", 150));
+        later(() => (sfx.charge(), float(spot(e.s, `.hchip[data-a$="|${e.card}"]`), `+1 ${ICONS.ch()} <small>${esc(card(e.card).title)}</small>`, "up")), step("ch", 150));
         break;
       case "task":
         later(() => (sfx.quest(), float(spot(e.s, ".hrow"), `${A.sv("check", 18, "#7fe0a6")} Task done`, "up")), step("task", 300) + 80);
