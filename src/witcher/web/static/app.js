@@ -4,13 +4,14 @@ import { S, act, fail, game, send } from "./state.js";
 import { sfx, unlockAudio, isMuted, setMuted, setVolume } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
-import { clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
+import { clearResults, clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
 import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
 const stage = document.getElementById("app");
 const vp = document.getElementById("vp");
 let mode = null; // "lobby" | "table"
+let layout = ""; // what the compact layout was last fitted to
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 export const reducedMotion = () => calm.matches;
 
@@ -30,10 +31,20 @@ function fit() {
     stage.style.transform = "";
     stage.style.left = stage.style.top = "0px";
     vp.classList.remove("lk");
-    const bw = innerWidth - RAIL;
-    const bh = innerHeight - HEAD;
-    const bk = Math.min(bw / 966, bh / 644);
+    // a question about the map takes the free strip beside it (a wide phone) or a bar above it: the map stays in full view
+    const room = innerWidth - RAIL;
+    const ask = aboutMap(S.state);
+    const strip = ask ? room - ((innerHeight - HEAD) * 966) / 644 : 0;
+    const beside = strip >= 190;
+    const above = ask && !beside ? 42 : 0;
+    const bw = room - (beside ? strip : 0);
+    const bh = innerHeight - HEAD - above;
+    const bk = Math.min(bw / 966, bh / 644) * (S.ui.mapzoom ? 1.9 : 1);
+    vp.classList.toggle("sd", beside);
+    vp.classList.toggle("mz", S.ui.mapzoom);
     vp.style.setProperty("--k", 1);
+    vp.style.setProperty("--sd", `${Math.floor(strip)}px`);
+    vp.style.setProperty("--by", `${above}px`);
     vp.style.setProperty("--bk", bk.toFixed(4));
     vp.style.setProperty("--bx", `${Math.max(0, (bw - 966 * bk) / 2)}px`);
     vp.style.setProperty("--mk", Math.min(1, Math.max(innerWidth / 1125, innerHeight / 520)).toFixed(4));
@@ -48,6 +59,11 @@ function fit() {
   vp.style.setProperty("--lk", Math.min(1.35, 1 / k).toFixed(3));
   stage.style.left = `${Math.max(0, (innerWidth - 1440 * k) / 2)}px`;
   stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
+}
+/** Where to go, or which region: a question answered on the map. */
+function aboutMap(st) {
+  const pd = st?.game?.pending;
+  return !!pd && !st.game.over && pd.who === st.you.seat && (pd.kind === "move" || pd.kind === "region");
 }
 addEventListener("resize", () => {
   fit();
@@ -159,13 +175,14 @@ function applyState(next) {
   const events = next.event?.events || [];
   if (next.event?.kind === "game_start") closeAllPanels();
   if (!document.hidden) noteMoves(events);
+  if (promptKey(prev) !== promptKey(next)) S.ui.aside = false; // a new question comes to the front
   followPrompt(prev, next);
   render();
   // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
   const pg = prev?.game;
   const ng = next.game;
-  const promptKey = (st) => (st?.game?.pending && st.game.pending.who === st.you.seat ? st.game.pending.kind : "");
   if (pg && ng && (pg.turn.seat !== ng.turn.seat || (promptKey(next) && promptKey(next) !== promptKey(prev)))) clearReveals();
+  if (next.event?.kind === "game_start" || !ng) clearResults();
   if (pg && ng && !document.hidden) playEvents(events, prev, next);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
@@ -173,6 +190,12 @@ function applyState(next) {
   const mine = g?.pending && g.pending.who === next.you.seat;
   if (mine && g.pending.kind === "turn" && !(wasMine && prev.game.pending.kind === "turn") && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
+}
+/** What is asked of this player right now (the end of the game counts as a question of its own). */
+function promptKey(st) {
+  const g = st?.game;
+  if (g?.over) return "over";
+  return g?.pending && g.pending.who === st.you.seat ? g.pending.kind : "";
 }
 /** On the compact table a prompt of yours brings up the part it is about: the map to travel, your sheet for your turn. */
 function followPrompt(prev, next) {
@@ -225,8 +248,14 @@ export function render() {
   const focused = keyboard && document.activeElement?.getAttribute?.("data-a");
   if (mode === "lobby") renderLobby(stage, st);
   else {
+    const now = `${aboutMap(st)}|${S.ui.mapzoom}`;
+    if (isCompact() && now !== layout) {
+      layout = now;
+      fit();
+    }
     renderTable(stage, st);
     renderPanels(stage, st);
+    if (isCompact()) vp.style.setProperty("--dh", `${document.querySelector("#dockw .dock:not(.wait)")?.offsetHeight ?? 0}px`);
   }
   if (focused && (document.activeElement === document.body || !document.activeElement)) {
     const back = document.querySelector(`[data-a="${CSS.escape(focused)}"]`) || document.querySelector(NEXTFOCUS);

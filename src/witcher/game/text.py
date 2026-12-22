@@ -5,6 +5,7 @@ and the rules cannot drift apart. Icons are tokens in braces ({r} red lead, {gol
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from witcher.game import data as D
@@ -28,8 +29,9 @@ CUSTOM: dict[str, str] = {
     "clear_charges": "Remove all {ch} from your development cards",
     "archery": "Roll the battle dice: {r} for each {sw}",
     "fate_to_region": "Move a {ff} from your sheet to any region",
+    "swap_gain": "Receive 3 leads",
     "drain_charges": "Remove {n}{ch} from one of your development cards",
-    "swap3": "Swap 3 leads for 3 of another colour",
+    "swap3": "Swap 3 leads for 3 of a colour you did not give",
     "lead_same": "Receive {n} leads of one colour",
     "ally": "The hero with most VP loses 2, you receive 2 VP",
     "poisoned": "Flip all {w} to {ws}; with no {w}, suffer {w}",
@@ -48,7 +50,7 @@ CUSTOM: dict[str, str] = {
     "stop_delay": "Prevent becoming delayed",
     "force_delay": "Another hero becomes delayed",
     "nenneke": "Remove a {ws} or up to 2 {w}",
-    "nenneke_plus": "Remove one more {ws} or {w}",
+    "nenneke_plus": "Remove 1 more {ws} or {w}",
     "quest_extra": "Draw {n} more quest card{s}, keep one",
     "heal_one": "Remove a {w} or {ws}",
     "ignore_all": "Ignore all obstacles in your region",
@@ -59,7 +61,7 @@ CUSTOM: dict[str, str] = {
     "iorveth": "Draw 2 more investigation cards, resolve 1",
     "iorveth_all": "Draw 2 more investigation cards, resolve all",
     "shani": "Discard all drawn setbacks",
-    "shani_plus": "Draw a card for each setback discarded",
+    "shani_plus": "Draw an investigation card for each setback discarded",
     "dryads": "Move to any location instead",
     "no_move": "Do not move",
     "teleport": "Move 1 or 2 more routes, advance the war track",
@@ -67,7 +69,7 @@ CUSTOM: dict[str, str] = {
     "lodge_ring": "Put a {ch} back on that Spell",
     "codringher": "Draw 1 more investigation card, resolve 1",
     "ignore_monsters": "Ignore all {en} in your region",
-    "bernie": "Complete support quests in your region this turn",
+    "bernie": "Complete the support quest of a hero elsewhere in your region",
     "carmen": "Take a good fortune card from the discard pile",
     "myhrman": "Remove a {ff} from your sheet: another hero in your region suffers {ff}",
     "ignore_sheet_fate": "Ignore the {ff} on your sheet",
@@ -110,9 +112,27 @@ def inline(ops: Any) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
+DO = re.compile(r"\b(suffer|spend|lose|receive|roll|place|draw|discard)\b")
+
+
 def theirs(ops: Any) -> str:
-    """What other heroes do: "roll your hero dice" becomes "roll their hero dice"."""
-    return lc1(inline(ops)).replace("your ", "their ")
+    """What other heroes do, in the third person: "Roll your hero dice. On a failure: suffer {w}" becomes "rolls their
+    hero dice. On a failure: they suffer {w}"."""
+    first, *rest = lc1(inline(ops)).replace("your ", "their ").split(". ")
+    return ". ".join([DO.sub(r"\1s", first), *(DO.sub(r"they \1", r, count=1) for r in rest)])
+
+
+def amounts(got: dict[str, int]) -> str:
+    """What changed hands, for the log: "2 red leads, a blue proof and 3 gold" (keys: r b p, rp bp pp, g)."""
+    out = []
+    for c, name in COLNAME.items():
+        for key, noun in ((c, "lead"), (c + "p", "proof")):
+            if got.get(key):
+                n = got[key]
+                out.append(f"a {name} {noun}" if n == 1 else f"{n} {name} {noun}s")
+    if got.get("g"):
+        out.append(f"{got['g']} gold")
+    return "nothing" if not out else out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1]
 
 
 def a_an(noun: str) -> str:
@@ -265,12 +285,10 @@ def one(op: tuple[Any, ...]) -> str:
         ).replace("for each discarded card you have", "for each valuable information card discarded")
     if k == "ifhero":
         return f"If you are {D.HEROES[op[1]]['name']}, {lc1(inline(op[2]))}"
-    if k == "iff":
-        return describe(op[2])
     if k == "each_hero":
-        return ("Each hero in your region: " if len(op) > 2 and op[2] else "Each hero: ") + theirs(op[1])
+        return ("Each hero in your region " if len(op) > 2 and op[2] else "Each hero ") + theirs(op[1])
     if k == "others":
-        return "Each other hero: " + theirs(op[1])
+        return "Each other hero " + theirs(op[1])
     if k == "custom":
         if op[1] == "drain_charges" and len(op[2]) > 1:
             return f"Remove {op[2][0]}{{ch}} from your development cards for each {{{STAT['now']}}} short"
@@ -347,19 +365,24 @@ def battle_text(e: dict[str, int], cl: dict[str, Any]) -> str:
     for k, icon in (("att", "sw"), ("def", "sh"), ("sp", "sp")):
         if e[k]:
             stats += f"{e[k]}{{{icon}}} "
-    out = [f"Fight: {stats.strip()}"]
-    for key, label in (
-        ("before", "Before rolling"),
-        ("swok", "Successful {sw}"),
-        ("swbad", "Failed {sw}"),
-        ("shok", "Successful {sh}"),
-        ("shbad", "Failed {sh}"),
-        ("spok", "Successful {sp}"),
-        ("spbad", "Failed {sp}"),
-    ):
-        if cl.get(key):
-            out.append(f"{label}: {clause_text(key, cl[key])}")
-    return ". ".join(out)
+    lines = [text for _key, text in clause_lines(cl)]
+    return ". ".join([f"Fight: {stats.strip()}", *lines])
+
+
+CLAUSES = {
+    "before": "Before rolling",
+    "swok": "Successful {sw}",
+    "swbad": "Failed {sw}",
+    "shok": "Successful {sh}",
+    "shbad": "Failed {sh}",
+    "spok": "Successful {sp}",
+    "spbad": "Failed {sp}",
+}
+
+
+def clause_lines(cl: dict[str, Any]) -> list[tuple[str, str]]:
+    """The outcome clauses of an enemy, in the order they are resolved: (key, words)."""
+    return [(k, f"{label}: {clause_text(k, cl[k])}") for k, label in CLAUSES.items() if cl.get(k)]
 
 
 def describe(ops: Any) -> str:
@@ -432,6 +455,7 @@ MODS = {
     "reroll1": "reroll a battle die",
     "reroll_blank": "reroll all blank battle dice",
     "prevent": "prevent a {w} or {ws}",
+    "keep": "during your turn, play this card and keep it with {ch}{ch}{ch} on it",
     "tome": "Prepare places an extra {ch}",
     "voice": "Sing: receive {b} instead of 2{gold}",
     "ballad": "Heroes in your region defeating a {en}: gold 2 VP, silver 1 VP",

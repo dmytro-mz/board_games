@@ -5,11 +5,18 @@ from __future__ import annotations
 from typing import Any
 
 from witcher.game import cards as C
-from witcher.game import data as D
+from witcher.game.fight import COPY
 from witcher.game.text import use_text
 
 Ab = dict[str, Any]
 RESULT_COSTS = ("sp", "sign", "dg", "sw", "sh")
+
+
+def minor_wound(ops: Any) -> bool:
+    """Do these effects deal a minor wound anywhere?"""
+    if not isinstance(ops, (list, tuple)):
+        return False
+    return (len(ops) == 4 and ops[0] == "hurt" and bool(ops[1])) or any(minor_wound(o) for o in ops)
 
 
 class Abil:
@@ -36,6 +43,8 @@ class Abil:
         ab = card["abil"][j]
         if ab["when"] != when:
             return False
+        if src == "gf" and card["keep"] and (ab["mod"] == "keep") != (inst["ch"] is None):
+            return False  # such a card is played first, on the hero's own turn; its markers are spent from then on
         if plus and not ab["plus"]:
             return False
         key = f"{src}:{inst['id']}:{j}"
@@ -47,8 +56,7 @@ class Abil:
         cost = self.ab_cost(ab, plus)
         for k, v in cost.items():
             if k == "ch":
-                have = inst["ch"] if src == "dev" or inst["ch"] is not None else card["keep"]
-                if have is None or have < v:
+                if inst["ch"] is None or inst["ch"] < v:
                     return False
             elif k == "g":
                 if p["gold"] < v:
@@ -64,49 +72,82 @@ class Abil:
         return self.ab_useful(seat, ab, plus, ctx)
 
     def ab_useful(self, seat: int, ab: Ab, plus: int, ctx: dict[str, Any] | None) -> bool:
-        """Do not offer an ability that would do nothing."""
-        p = self.P[seat]
-        if ab["mod"] == "prevent":  # only meant for a wound being suffered (see Fight.prevent_wound)
+        """Do not offer an ability that would do nothing: any one of its effects is enough. With the extra cost paid,
+        the part that is paid for has to do something."""
+        if ab["mod"]:
+            return ab["mod"] == "keep" or self.mod_useful(ab["mod"])
+        if ab["give"]:
+            return True
+        if not plus:
+            return any(self.does(seat, op, ctx) for op in ab["ops"])
+        _cost, more, instead = ab["plus"]
+        if instead:
+            return any(self.does(seat, op, ctx) for op in more if op not in ab["ops"])
+        return any(self.does(seat, op, ctx, after=ab["ops"]) for op in more)
+
+    def mod_useful(self, mod: str) -> bool:
+        """Would this change anything in the battle? ("prevent" is offered with the wound: Fight.prevent_wound)"""
+        bt = self.bt
+        if bt is None or mod == "prevent":
             return False
-        ops = ab["plus"][1] if plus and ab["plus"] and ab["plus"][2] else ab["ops"]
-        if not ops:
-            return True
-        o = ops[0]
-        if o[0] == "unfate" and o[2] == "sheet":
-            return any(p["rows"][r]["ff"] for r in D.ROWS)
-        if o[0] == "heal":
-            return bool(self.wound_cells(seat))
-        if o[0] == "charge":
-            return any(C.DEV[d["id"]]["chargeable"] and d["ch"] < 3 for d in p["dev"])
-        if o[0] == "custom":
-            n = o[1]
-            if n in ("heal_one", "nenneke"):
-                return bool(self.wound_cells(seat))
-            if n == "lodge_ring":
-                return bool(ctx and ctx.get("spell"))
-            if n in ("ignore_all", "ignore_monsters", "ignore_ff"):
+        if mod in COPY:
+            return self.bt_res()[COPY[mod][0]] > 0
+        if mod == "no_before":
+            return not bt["no_before"] and bool(bt["cl"].get("before"))
+        if mod == "no_wound":
+            return not bt["no_w"] and any(minor_wound(ops) for ops in bt["cl"].values())
+        if mod in ("reroll1", "reroll_blank"):
+            return bool(self.reroll_sets("one" if mod == "reroll1" else "blank"))
+        return True
+
+    def does(self, seat: int, op: tuple[Any, ...], ctx: dict[str, Any] | None, after: Any = ()) -> bool:
+        """Would this effect of a card do something now? `after`: the effects of the same card that come before it."""
+        p = self.P[seat]
+        again = op in after  # the same effect a second time
+        if op[0] == "charge":  # `after`: Yaren Bolt has put a marker on every card already
+            room = 2 if after else 3
+            return any(C.DEV[d["id"]]["chargeable"] and d["ch"] < room for d in p["dev"])
+        if op[0] == "devcard":
+            return bool(p["deck"])
+        if op[0] != "custom":
+            return self.can_do(seat, op)
+        name = op[1]
+        ctx = ctx or {}
+        rows, wounds = self.fate_rows(seat), [v for _, v in self.wound_cells(seat)]
+        others = self.order_from(seat)[1:]
+        match name:
+            case "heal_one" | "nenneke":
+                return bool(wounds)
+            case "nenneke_plus":  # one severe or two minor wounds are gone by then
+                return len(wounds) > (1 if 2 in wounds else 2)
+            case "lodge_ring":
+                return bool(ctx.get("spell"))
+            case "ignore_all" | "ignore_monsters" | "ignore_ff":
                 z = self.Z[self.region(seat)]
-                return bool((z["ff"] and n != "ignore_monsters") or (z["mon"] and n != "ignore_ff"))
-            if n == "myhrman":
-                return any(p["rows"][r]["ff"] for r in D.ROWS) and any(
-                    self.region(s) == self.region(seat) for s in self.order_from(seat)[1:]
-                )
-            if n == "zoltan":
-                return any(z["ff"] or z["mon"] for z in self.Z.values())
-            if n == "carmen":
-                return bool(ctx and ctx.get("gf") in self.gfdisc)
-            if n in ("shani_plus",):
-                return True
-            if n == "shani":
-                return bool(ctx and any(C.INV[c]["setback"] for c in ctx.get("drawn", [])))
-            if n == "force_delay":
-                return any(not self.P[s]["delayed"] for s in self.order_from(seat)[1:])
-            if n == "carole":
-                return any(sum(self.P[s]["lead"].values()) for s in self.order_from(seat)[1:])
-            if n == "ignore_sheet_fate":
-                return True
-        if o[0] == "gfcard":
-            return True
+                ff = z["ff"] and not (ctx.get("ign_ff") or ctx.get("ign_all"))
+                mon = z["mon"] and not (ctx.get("ign_mon") or ctx.get("ign_all"))
+                return bool((ff and name != "ignore_monsters") or (mon and name != "ignore_ff"))
+            case "ignore_sheet_fate":
+                return not ctx.get("ignore_ff")
+            case "myhrman":
+                return bool(rows) and any(self.region(s) == self.region(seat) for s in others)
+            case "zoltan":
+                return sum(z["ff"] + len(z["mon"]) for z in self.Z.values()) > int(again)
+            case "carmen":  # offered where the discard happens (Effects.op_carmen_offer)
+                return False
+            case "shani":
+                return any(C.INV[c]["setback"] for c in ctx.get("drawn", []))
+            case "force_delay":
+                return any(not self.P[s]["delayed"] for s in others)
+            case "carole" | "carole_pick":
+                return any(sum(self.P[s]["lead"].values()) for s in others)
+            case "broker":
+                return p["gold"] > 0 or any(p["lead"].values())
+            case "bernie":
+                return bool(self.support_targets(seat, region=True))
+            case "chronicles":
+                q = p["quest"]
+                return bool(q and (any(q["sq"]) or q["sup"]))
         return True
 
     def abilities(self, seat: int, when: str, ctx: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -144,25 +185,23 @@ class Abil:
         ]
 
     def use_ability(self, seat: int, x: dict[str, Any], ctx: dict[str, Any] | None = None) -> None:
-        p = self.P[seat]
         inst, card = self.src_card(seat, x["src"], x["i"])
         ab = card["abil"][x["a"]]
         plus = x.get("p", 0)
         ctx = ctx if ctx is not None else self.ctx(seat)
+        ctx["src"] = inst["id"]  # what the prompts of its effect name as their source
         key = f"{x['src']}:{inst['id']}:{x['a']}"
         cost = self.ab_cost(ab, plus)
-        self.say(f'{self.name(seat)} uses "{card["title"]}"', seat)
         self.ev("ability", s=seat, card=inst["id"], src=x["src"])
+        if ab["mod"] == "keep":
+            inst["ch"] = card["keep"]  # from now on it lies open
+            return self.say(f'{self.name(seat)} plays "{card["title"]}" and keeps it', seat)
+        self.say(f'{self.name(seat)} uses "{card["title"]}"', seat)
         bt = self.bt
         paid: list[tuple[Any, ...]] = []  # costs that need a decision run before the effect
         for k, v in cost.items():
             if k == "ch":
-                if x["src"] == "gf":
-                    if inst["ch"] is None:
-                        inst["ch"] = card["keep"]
-                    inst["ch"] -= v
-                else:
-                    inst["ch"] -= v
+                inst["ch"] -= v
                 self.ev("charge", s=seat, card=inst["id"], n=-v)
             elif k == "g":
                 self.add_gold(seat, -v)
@@ -176,17 +215,8 @@ class Abil:
             self.turn["once"].append(key)
         elif ab["once"] == "battle" and bt:
             bt["used"].append(key)
-        if x["src"] == "gf":
-            if card["keep"]:
-                if inst["ch"] is not None and inst["ch"] <= 0:
-                    p["gf"].pop(x["i"])
-                    self.gfdisc.append(inst["id"])
-                    self.ev("gf_out", s=seat, card=inst["id"])
-            else:
-                p["gf"].pop(x["i"])
-                self.gfdisc.append(inst["id"])
-                self.ev("gf_out", s=seat, card=inst["id"])
-                self.on_gf_discard(seat, inst["id"])
+        if x["src"] == "gf" and (not card["keep"] or inst["ch"] <= 0):
+            self.discard_gf(seat, x["i"])
         ops = list(ab["ops"])
         if plus and ab["plus"]:
             ops = list(ab["plus"][1]) if ab["plus"][2] else ops + list(ab["plus"][1])

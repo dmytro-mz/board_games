@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 MAX_SEATS = 4
 BOT_SPEEDS = {"slow": 1.8, "normal": 1.0, "fast": 0.4}
 TURN_TIMERS = (0, 60, 120, 180, 300)
-PRIVATE_EVENTS = ("gfdraw", "peek")  # the card is only for the hero it concerns
+PRIVATE_EVENTS = ("gfdraw", "peek")  # the card is only for the hero it concerns (so is any event marked `priv`)
 
 Plan = tuple[float, Callable[[], None]]
 
@@ -410,7 +410,7 @@ class Room(Table):
             return event
         out = []
         for e in event["events"]:
-            if e["e"] in PRIVATE_EVENTS and e.get("s") != you:
+            if (e["e"] in PRIVATE_EVENTS or e.get("priv")) and e.get("s") != you:
                 e = {k: v for k, v in e.items() if k not in ("card", "cards")}
             out.append(e)
         return {**event, "events": out}

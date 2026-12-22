@@ -1,7 +1,8 @@
 // The lobby: four hero cards, who sits where, and the options of the game.
 import { morph } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { S, hero, isHost, keyable, send } from "./state.js";
+import { soundItems } from "./panels.js";
+import { S, hero, isHost, keyable } from "./state.js";
 
 const SPOT = { geralt: [1750, 175], triss: [920, 700], dandelion: [640, 470], yarpen: [1205, 1020] };
 const DESC = {
@@ -19,15 +20,18 @@ const html = (s) => {
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const act = (o) => esc(JSON.stringify(o));
 
+const removeX = (s) => `<span class="x" data-a="send|${act({ type: "remove_seat", seat: s.seat })}" title="Remove ${esc(s.name)}">✕</span>`;
+
 function heroCard(st, id, rand, you) {
   const hd = hero(id);
   const seat = st.seats.find((s) => s.hero === id);
   const mine = seat && seat.member === st.you.member;
   let slot = "";
   if (!rand) {
-    if (mine) slot = `<div class="slot me" data-a="send|${act({ type: "hero", hero: id })}">${A.sv("check", 16, "#1b1306")}You</div>`;
-    else if (seat?.bot) slot = `<div class="slot bot">${A.sv("hour", 18, "#9fb0c8")}Bot${isHost() ? `<span class="x" data-a="send|${act({ type: "remove_seat", seat: seat.seat })}" title="Remove the bot">✕</span>` : ""}</div>`;
-    else if (seat) slot = `<div class="slot tk">${esc(seat.name)}</div>`;
+    const x = seat && isHost() ? removeX(seat) : "";
+    if (mine) slot = `<div class="slot me" data-a="send|${act({ type: "hero", hero: id })}" title="Let go of this hero">${A.sv("check", 16, "#1b1306")}You</div>`;
+    else if (seat?.bot) slot = `<div class="slot bot">${A.sv("hour", 18, "#9fb0c8")}Bot${x}</div>`;
+    else if (seat) slot = `<div class="slot tk">${esc(seat.name)}${x}</div>`;
     else if (isHost() && st.seats.length < S.cfg.max_seats) slot = `<div class="slot add" data-a="send|${act({ type: "add_bot", bot: "wolf", hero: id })}">+ Add bot</div>`;
     else slot = `<div class="slot tk">Free</div>`;
   }
@@ -42,11 +46,14 @@ function seatRows(st, rand) {
   const rows = st.seats.map((s, i) => {
     const portrait = s.hero && !rand ? `<svg width="46" height="46" viewBox="-30 -30 60 60">${A.pawn2(s.hero, 26)}</svg>` : `<svg width="46" height="46" viewBox="-30 -30 60 60"><circle r="25" fill="#1a140b" stroke="#5d4426" stroke-width="2"/><text y="9" text-anchor="middle" font-family="Cinzel" font-size="26" font-weight="700" fill="#8a6a3a">?</text></svg>`;
     const crown = s.member && s.member === st.host ? A.sv("crown", 20, "#d6b25e") : "";
-    const x = isHost() && s.bot ? `<span class="x" data-a="send|${act({ type: "remove_seat", seat: i })}" title="Remove">✕</span>` : "";
-    const off = s.member && !s.connected ? ' <span style="color:#8a95a8;font-weight:500">(away)</span>' : "";
+    const me = s.member === st.you.member;
+    const x = me ? `<span class="x leave" data-a="send|${act({ type: "stand" })}" title="Leave seat (watch instead)">⏏</span>` : isHost() ? removeX(s) : "";
+    const note = s.member && !s.connected ? "away" : !s.hero && !rand ? "no hero yet" : "";
+    const off = note ? ` <span style="color:#8a95a8;font-weight:500">(${note})</span>` : "";
     return `<div class="seatr"><b style="width:18px;color:#8a7a5a;font:700 15px Cinzel">${i + 1}</b>${portrait}<b style="flex:1">${esc(s.name)}${s.bot ? " <span style='color:#8a95a8;font-weight:500'>(bot)</span>" : ""}${off}</b>${crown}${x}</div>`;
   });
   if (isHost() && rand && st.seats.length < S.cfg.max_seats) rows.push(`<div class="seatr addb" data-a="send|${act({ type: "add_bot", bot: "wolf" })}">+ Add bot</div>`);
+  if (st.you.seat == null && st.seats.length < S.cfg.max_seats) rows.push(`<div class="seatr addb" data-a="send|${act({ type: "sit" })}">Take a seat</div>`);
   if (!st.seats.length) rows.push(`<div class="seatr" style="color:#8a95a8">Nobody is seated yet</div>`);
   return rows.join("");
 }
@@ -77,5 +84,5 @@ ${isHost() ? `<div class="btn pri${everyone ? "" : " off"}" style="flex:4;justif
 
 function menu() {
   if (!S.ui.menu) return "";
-  return `<div class="menu"><div data-a="rename">✏️ Change name</div><div data-a="mute">${S.cfg ? "🔊" : ""} Sound: toggle</div><div data-a="leave">🚪 Leave table</div></div>`;
+  return `<div class="menu">${soundItems()}<div data-a="rename">✏️ Change name</div><div data-a="leave">🚪 Leave table</div></div>`;
 }

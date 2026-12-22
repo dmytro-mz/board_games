@@ -463,20 +463,79 @@ def test_dangerous_travel_fights_the_enemy_printed_on_the_card():
 
 
 # ------------------------------------------------------------------ cards in play are open
-def test_a_good_fortune_card_with_markers_is_open_once_it_is_used():
-    g = ready(("triss", "geralt"))
-    g.P[0]["gf"] = [{"id": "GFC_8", "ch": None}, {"id": "GFC_5", "ch": None}]
-    assert g.snapshot(1)["players"][0]["gfup"] == []
-    start_fight(g, {"att": 0, "def": 9, "sp": 0})
-    use = next(a for a in g.legal_actions(0) if a["t"] == "use")
-    answer(g, "battle", **use)
-    seen = g.snapshot(1)["players"][0]
-    assert seen["gfup"] == [{"id": "GFC_8", "ch": 2}] and seen["gf"] == 2
-    assert "GFC_5" not in str(g.snapshot(1))
+KEPT = {"GFC_3": "Bodyguard", "GFC_8": "A Dwarven Armorer", "GFC_10": "A Healer's Tools"}
+
+
+@pytest.mark.parametrize("cid", KEPT)
+def test_a_card_to_keep_is_played_on_the_heros_own_turn_and_lies_open_at_once(cid):
     import random
 
+    g = ready(("triss", "geralt"))
+    hand(g, 0, cid, "GFC_5")
+    assert g.snapshot(1)["players"][0]["gfup"] == [] and cid not in str(g.snapshot(1))
+    play = next(a for a in g.legal_actions(0) if a["t"] == "use" and a["i"] == 0)
+    do(g, **play)
+    assert g.P[0]["gf"][0] == {"id": cid, "ch": 3} and g.pending["kind"] == "turn" and not g.gfdisc
+    assert any(f'plays "{KEPT[cid]}"' in t for t, _ in g.lines)
+    assert not [a for a in g.legal_actions(0) if a["t"] == "use" and a["i"] == 0]  # nothing more to do with it now
+    for viewer in (1, None):
+        seen = g.snapshot(viewer)["players"][0]
+        assert seen["gfup"] == [{"id": cid, "ch": 3}] and seen["gf"] == 2 and "GFC_5" not in str(g.snapshot(viewer))
     for s in range(5):  # a bot across the table knows it too
-        assert g.view(1, random.Random(s)).P[0]["gf"][0]["id"] == "GFC_8"
+        assert g.view(1, random.Random(s)).P[0]["gf"][0]["id"] == cid
+    g.check()
+
+
+def test_a_card_to_keep_is_no_help_from_the_hand():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_3", "GFC_8")
+    start_fight(g, {"att": 0, "def": 9, "sp": 0})
+    assert not [e for e in g.events if e["e"] == "ability"] and g.pending["kind"] == "turn"  # nothing to play: resolved
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_10")
+    wound(g, travel=2, develop=2)
+    do(g, t="act", r="rest")
+    answer(g, "row", t="row", r="travel")
+    assert g.pending["kind"] == "turn" and dict(g.wound_cells(0)) == {"develop": 2}
+
+
+def test_the_markers_of_a_kept_card_are_spent_in_later_battles():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_8")
+    g.P[0]["gf"][0]["ch"] = 3
+    for left in (2, 1):
+        force_dice(g, ["blank", "blank", "blank", "ritual"])
+        start_fight(g, {"att": 0, "def": 9, "sp": 0})
+        answer(g, "battle", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+        assert g.P[0]["gf"][0]["ch"] == left and g.bt_res()["sh"] == 1
+        answer(g, "battle", t="bgo")
+
+
+def test_a_good_fortune_card_with_markers_can_be_played_only_in_ones_own_turn():
+    g = ready(("triss", "geralt"))
+    hand(g, 1, "GFC_8")
+    assert not g.legal_actions(1) and not [a for a in g.legal_actions(0) if a["t"] == "use"]
+
+
+def test_a_foul_fate_for_a_taken_region_lands_on_the_sheet_of_the_hero_it_was_given_to():
+    g = ready(("triss", "geralt"))
+    reg = g.region(1)
+    g.Z[reg]["ff"] = 1
+    exec_ops(g, [("rfate", "mine", 1, False)], 1)  # Geralt meets an Arachas while it is Triss's turn (Full Moon)
+    assert g.pending["who"] == 1 and g.pending["why"] == "fate"
+
+
+def test_bushwhacked_costs_two_leads_or_a_battle():
+    g = ready(("triss", "geralt"))
+    g.P[0]["lead"] = {"r": 1, "b": 0, "p": 0}  # too few: it is a battle (Rules Reference, "Spending")
+    force_dice(g, ["blank", "blank", "blank", "ritual"])
+    resolve(g, "BFC_35")
+    fought = next(e for e in g.events if e["e"] == "battle")
+    assert fought["enemy"] == {"att": 3, "def": 0, "sp": 0} and g.P[0]["delayed"] and not any(g.P[0]["lead"].values())
+    g = ready(("triss", "geralt"))
+    g.P[0]["lead"] = {"r": 1, "b": 1, "p": 0}
+    resolve(g, "BFC_35")
+    assert choices(g) == [True, True]
 
 
 # ------------------------------------------------------------------ quest decks that run out
@@ -498,3 +557,505 @@ def test_yarpen_draws_from_a_quest_deck_whose_cards_are_all_discarded():
     g.quest_draw(0, g.ctx(0))
     g.run()
     assert g.pending["why"] == "quest"
+
+
+# ------------------------------------------------------------------ a card is offered when it does something
+def offered(g, seat=0):
+    """The cards `seat` may use now: (id, with the extra cost)."""
+    return {(g.src_id(seat, a), a["p"]) for a in g.legal_actions(seat) if a["t"] == "use"}
+
+
+def hand(g, seat, *ids):
+    for cid in ids:
+        if cid in g.gfdeck:
+            g.gfdeck.remove(cid)
+        g.P[seat]["gf"].append({"id": cid, "ch": None})
+
+
+def dev(g, seat, **cards):
+    for cid, ch in cards.items():
+        if cid in g.P[seat]["deck"]:
+            g.P[seat]["deck"].remove(cid)
+        g.P[seat]["dev"].append({"id": cid, "ch": ch})
+
+
+def test_a_fine_meal_is_offered_for_any_part_of_it():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_9")
+    assert not offered(g)
+    g.P[0]["rows"]["travel"]["ff"] = 1
+    assert offered(g) == {("GFC_9", 0)}  # only the foul fate; paying more would bring nothing more
+    wound(g, develop=2)
+    assert offered(g) == {("GFC_9", 0), ("GFC_9", 1)}
+    use = next(a for a in g.legal_actions(0) if a["t"] == "use" and a["p"])
+    do(g, **use)
+    assert not g.wound_cells(0) and not g.fate_rows(0)
+
+
+def test_siegfried_is_offered_for_the_foul_fate_of_the_region_alone():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_6")
+    g.Z[g.region(0)]["ff"] = 1
+    assert offered(g) == {("GFC_6", 1)}
+    g.P[0]["gold"] = 0
+    assert not offered(g)
+    g.P[0]["rows"]["rest"]["ff"] = 1
+    assert offered(g) == {("GFC_6", 0)}
+
+
+def test_paying_more_for_a_card_must_bring_more():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_2", "GFC_13")  # Nenneke: a severe or two minor wounds, for a coin one more · Zoltan: two obstacles
+    wound(g, travel=1, develop=1)
+    for z in g.Z.values():
+        z.update(ff=0, mon=[])
+    g.Z["gray"]["ff"] = 1
+    assert offered(g) == {("GFC_2", 0), ("GFC_13", 0)}
+    wound(g, investigate=2)
+    g.Z["red"]["ff"] = 1
+    assert offered(g) == {("GFC_2", 0), ("GFC_2", 1), ("GFC_13", 0), ("GFC_13", 1)}
+
+
+def test_the_keg_heals_minor_wounds_only():
+    g = ready(("yarpen", "geralt"))
+    dev(g, 0, XPYC_9=1)
+    wound(g, travel=2)
+    assert not offered(g)
+    wound(g, develop=1)
+    assert offered(g) == {("XPYC_9", 0)}
+
+
+def test_battle_cards_that_change_nothing_are_not_offered():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_3=0, XPGC_5=0)  # Heliotrop doubles shields, Aard swords
+    force_dice(g, ["blank", "sword", "blank", "sign", "sign", "sword"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    assert offered(g) == {("XPGC_5", 0)}
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_7=1, XPGC_12=1)  # nothing happens before rolling, no minor wounds: neither potion helps
+    start_fight(g, {"att": 9, "def": 9, "sp": 0}, {"shbad": [("hurt", 0, 1, False)]})
+    assert not offered(g)
+
+
+def test_a_potion_works_once_at_the_start_of_a_battle():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_10=3)  # Maribor Forest: a sword, a shield or a sign
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use" and a["alt"] == 1))
+    assert g.P[0]["dev"][-1]["ch"] == 2 and g.bt["adj"] == {"sh": 1} and g.bt["dice"]  # the dice are rolled at once
+
+
+# ------------------------------------------------------------------ three leads of another colour
+def test_a_deal_with_the_enemy_gives_a_colour_that_was_not_spent():
+    g = ready(("triss", "geralt"))
+    g.P[0]["lead"] = {"r": 3, "b": 1, "p": 0}
+    exec_ops(g, [("custom", "swap3", ())])
+    assert g.pending["why"] == "swap3" and g.pending["cols"] == ["b", "p"]  # three leads that are not red are not there
+    answer(g, "colour", t="col", c="b")
+    assert g.P[0]["lead"] == {"r": 0, "b": 4, "p": 0} and g.pending["kind"] == "turn"
+
+
+def test_a_deal_with_the_enemy_lets_the_hero_pick_which_leads_go():
+    g = ready(("triss", "geralt"))
+    g.P[0]["lead"] = {"r": 2, "b": 0, "p": 2}
+    exec_ops(g, [("custom", "swap3", ())])
+    answer(g, "colour", t="col", c="b")  # the only colour four such leads can buy
+    for c in "rpr":
+        assert set(g.pending["cols"]) <= {"r", "p"}
+        if g.pending["kind"] == "colour":
+            answer(g, "colour", t="col", c=c)
+    assert g.P[0]["lead"] == {"r": 0, "b": 3, "p": 1}
+
+
+def test_swapping_leads_is_refused_when_every_colour_would_have_to_go():
+    g = ready(("triss", "geralt"))
+    g.P[0]["lead"] = {"r": 1, "b": 1, "p": 1}
+    assert not g.can_do(0, ("custom", "swap3", ()))
+
+
+# ------------------------------------------------------------------ Carmen sees every discard
+def test_carmen_sees_a_kept_card_lose_its_last_marker():
+    g = ready(("geralt", "dandelion"))
+    dev(g, 1, XPDC_7=1)
+    hand(g, 0, "GFC_8")
+    g.P[0]["gf"][0]["ch"] = 1
+    force_dice(g, ["shield", "blank", "blank", "shield", "ritual", "ritual"])
+    start_fight(g, {"att": 0, "def": 9, "sp": 0})
+    answer(g, "battle", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    assert g.pending["who"] == 1 and g.pending["src"] == "XPDC_7"
+    answer(g, "choose", t="pick", i=0)
+    assert [c["id"] for c in g.P[1]["gf"]] == ["GFC_8"] and not g.P[0]["gf"]
+    g.check()
+
+
+def test_carmen_sees_the_cards_the_protector_turns_down():
+    g = ready(("geralt", "dandelion"))
+    dev(g, 1, XPDC_7=2)
+    g.pending = g.cont = None
+    g.push([("custom", "protector", ())], g.ctx(0, res={"sw": 4}, card="TCD_13"))
+    g.run()
+    drawn = list(g.pending["cards"])
+    answer(g, "cards", t="card", i=0)
+    assert g.pending["who"] == 1 and [c["id"] for c in g.P[0]["gf"]] == drawn[:1] and g.gfdisc[-1] == drawn[1]
+
+
+def test_every_way_to_discard_good_fortune_is_one_function():
+    import inspect
+
+    from witcher.game import abil, effects, engine, fight
+
+    code = "".join(inspect.getsource(m) for m in (abil, effects, engine, fight))
+    assert code.count("self.gfdisc.append(") == 1
+
+
+# ------------------------------------------------------------------ Dark Times
+def test_dark_times_asks_how_many_markers():
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_3=3, XPTC_4=1)
+    resolve(g, "BFC_27")
+    assert g.pending["src"] == "BFC_27" and g.pending["chs"] == [3, 1] and "suffer" in g.pending["skip"]
+    answer(g, "cards", t="card", i=0)
+    assert (g.pending["kind"], g.pending["min"], g.pending["max"]) == ("count", 1, 3)
+    answer(g, "count", t="n", n=2)
+    assert g.P[0]["dev"][0]["ch"] == 1 and g.pending["why"] == "fate"
+    answer(g, "row", t="row", r="rest")
+    assert g.fate_rows(0) == ["rest"] and g.pending["kind"] == "turn"
+
+
+def test_dark_times_with_one_marker_or_none_spent():
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_3=3, XPTC_4=1)
+    resolve(g, "BFC_27")
+    answer(g, "cards", t="card", i=1)  # nothing to ask: the one marker goes, two foul fates come
+    answer(g, "row", t="row", r="rest")
+    answer(g, "row", t="row", r="travel")
+    assert g.P[0]["dev"][1]["ch"] == 0 and g.pending["kind"] == "turn"
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_3=3)
+    resolve(g, "BFC_27")
+    answer(g, "cards", t="skip")
+    finish_prompts(g)
+    assert g.P[0]["dev"][0]["ch"] == 3 and len(g.fate_rows(0)) == 3
+
+
+# ------------------------------------------------------------------ Bernie Hofmeier
+def bernie(*places, ch=1):
+    g = ready(("dandelion", "geralt", "triss"))
+    dev(g, 0, XPDC_6=ch)
+    for p, loc in zip(g.P, places, strict=True):
+        p["loc"] = loc
+    g.P[0]["lead"] = {"r": 9, "b": 9, "p": 9}
+    g.P[0]["gold"] = 9
+    return g
+
+
+def test_bernie_completes_one_support_quest_elsewhere_in_the_region():
+    g = bernie("Novigrad", "Oxenfurt", "Wyzima", ch=2)
+    assert not [a for a in g.legal_actions(0) if a["t"] == "sup"]
+    do(g, **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    assert g.pending["why"] == "support" and len(g.pending["opts"]) == 2
+    answer(g, "choose", t="pick", i=1)
+    assert [p["quest"]["sup"] for p in g.P] == [0, 0, 1] and g.P[0]["vp"] == 6
+    assert not [a for a in g.legal_actions(0) if a["t"] in ("sup", "use")]  # once per turn, one quest
+
+
+def test_bernie_is_offered_only_with_somebody_to_help():
+    assert not offered(bernie("Novigrad", "Cintra", "Rivia"))  # nobody in the region
+    assert not offered(bernie("Novigrad", "Novigrad", "Rivia"))  # at the same place no help from Bernie is needed
+    g = bernie("Novigrad", "Oxenfurt", "Rivia")
+    assert offered(g) == {("XPDC_6", 0)}
+    g.P[0]["lead"], g.P[0]["gold"] = {"r": 0, "b": 0, "p": 0}, 0
+    assert not offered(g)
+
+
+# ------------------------------------------------------------------ travelling and meeting obstacles
+def test_no_travel_card_is_offered_for_a_journey_that_was_cancelled():
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_6=1)
+    hand(g, 0, "GFC_20")
+    inv(g, 0, "TCD_39", "hold")
+    g.P[0]["held"][-1]["hk"] = "dangerous_travel"
+    force_dice(g, ["blank"] * 3 + ["dodge"])
+    war = g.war
+    do(g, t="act", r="travel")
+    assert g.pending["kind"] == "turn" and g.war == war and len(g.P[0]["gf"]) == 1 and g.P[0]["dev"][-1]["ch"] == 1
+
+
+def end_turn(g):
+    g.turn["n"] = 2
+    do(g, t="end")
+
+
+def test_an_obstacle_already_ignored_does_not_call_for_another_card():
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_1=1)
+    hand(g, 0, "GFC_12")
+    lair(g, g.region(0))
+    g.Z[g.region(0)]["ff"] = 1
+    end_turn(g)
+    assert len(g.pending["opts"]) == 3
+    answer(g, "choose", t="pick", i=0)
+    assert g.active == 1 and len(g.P[0]["gf"]) == 1 and g.war == 0
+
+
+def test_ignoring_the_monsters_leaves_the_foul_fate_and_the_card_for_it():
+    g = ready(("yarpen", "geralt"))
+    dev(g, 0, XPYC_11=2)
+    lair(g, g.region(0), down=["ESC_1"])
+    g.Z[g.region(0)]["ff"] = 1
+    end_turn(g)
+    answer(g, "choose", t="pick", i=0)  # Diplomatic Immunity: only the monster is left, no more cards
+    assert g.bt or g.active == 1
+
+
+def test_echoes_of_prophecy_offers_no_foul_fate_the_hero_does_not_have():
+    g = ready(("triss", "geralt"))
+    resolve(g, "TMD_16")
+    assert g.P[0]["lead"]["b"] == 1 and g.pending["kind"] == "turn"
+    g.P[0]["rows"]["rest"]["ff"] = 1
+    resolve(g, "TMD_16")
+    assert choices(g) == [True, True]
+
+
+def test_alike_monsters_are_one_option_and_no_question_alone():
+    g = ready(("geralt", "triss"))
+    lair(g, g.region(0), down=["ESC_1", "ESC_2"])
+    g.Z[g.region(0)]["ff"] = 1
+    end_turn(g)
+    assert [o["label"] for o in g.pending["opts"]] == ["The foul fate token", "A bronze monster (face down)"]
+    g = ready(("geralt", "triss"))
+    lair(g, g.region(0), down=["ESC_1", "ESC_2"])
+    exec_ops(g, [("custom", "full_moon", ())])
+    assert "battle" in names(g) and not (g.pending["kind"] == "choose" and g.pending.get("why") == "obstacle")
+
+
+def test_an_obstacle_option_carries_the_card_of_a_face_up_monster_only():
+    g = ready(("geralt", "triss"))
+    lair(g, g.region(0), up=["EBC_3"], down=["ESC_1"])
+    g.Z[g.region(0)]["ff"] = 1
+    end_turn(g)
+    assert [o.get("mon", "-") for o in g.pending["opts"]] == ["-", "EBC_3", None]
+    assert "ESC_1" not in str(g.snapshot(0)["pending"])
+
+
+def test_an_empty_stack_places_nothing_and_asks_nothing():
+    g = ready(("triss", "geralt"))
+    g.mstack["gold"] = []
+    resolve(g, "TCD_20")  # The Legend of the Graveyard Tarantula
+    assert g.pending["kind"] == "turn" and any("No gold monster is left" in t for t, _ in g.lines)
+    g.mstack["silver"], g.war, g.lines = [], 2, []
+    g.advance_war()
+    said = " ".join(t for t, _ in g.lines)
+    assert "none is left" in said and "appears" not in said
+
+
+# ------------------------------------------------------------------ dice
+def test_a_spent_die_is_not_rolled_again():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_3")  # Bodyguard: reroll one battle die
+    g.P[0]["gf"][0]["ch"] = 3
+    force_dice(g, ["sword", "blank", "blank", "dodge"])
+    start_fight(g, {"att": 0, "def": 9, "sp": 0})
+    assert g.reroll_sets("one") == [[0], [1], [2]]
+    answer(g, "battle", t="bconv")
+    assert g.reroll_sets("one") == [[1], [2]] and g.reroll_sets("any") == [[1], [2], [1, 2]]
+    force_dice(g, ["shield", "shield"])
+    answer(g, "battle", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    assert g.pending["subsets"] == [[1], [2]]
+    answer(g, "dice", t="rr", dice=[1])
+    assert g.bt_res()["sh"] == 2 and g.bt["dice"][0]["f"] == "sword"
+
+
+def test_a_doubled_die_is_not_rolled_again():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_3=0)  # Heliotrop: each shield produces one more
+    hand(g, 0, "GFC_3")
+    g.P[0]["gf"][0]["ch"] = 3
+    force_dice(g, ["shield", "sword", "shield", "sign", "sign", "sword"])
+    start_fight(g, {"att": 0, "def": 9, "sp": 0})
+    heliotrop = next(a for a in g.legal_actions(0) if a["t"] == "use" and a["src"] == "dev")
+    answer(g, "battle", **heliotrop)
+    assert g.bt_res()["sh"] == 4 and g.reroll_sets("any") == [[1]]
+
+
+def test_the_hero_picks_the_die_that_stays_on_the_table():
+    g = ready(("geralt", "triss"))
+    g.P[0]["held"].append({"id": "TCD_36", "kind": "hold", "hk": "sore_joints", "ch": 0})
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    assert g.pending["why"] == "cut" and len(g.pending["opts"]) == 3 and "{sign}" in g.pending["opts"][0]["label"]
+    answer(g, "choose", t="pick", i=0)
+    rolled = next(e for e in g.events if e["e"] == "broll")
+    assert [d["s"] for d in rolled["dice"]] == ["b", "b", "b", "h", "h"]
+    g = ready(("triss", "geralt"))
+    g.P[0]["held"].append({"id": "TCD_36", "kind": "hold", "hk": "sore_joints", "ch": 0})
+    force_dice(g, ["blank", "blank", "blank"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    assert next(e for e in g.events if e["e"] == "broll")["dice"] == [{"s": "b", "f": "blank"}] * 3
+
+
+@pytest.mark.parametrize("cid", ["TMD_38", "TDD_27", "TCD_12", "TMD_25"])
+def test_hero_dice_are_shown_and_told(cid):
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_2=1)
+    g.lines = []
+    resolve(g, cid)
+    if g.pending["kind"] == "count":  # Visit to the Antiquary: a roll for each coin
+        answer(g, "count", t="n", n=2)
+    rolls = [e for e in g.events if e["e"] == "roll"]
+    assert rolls and all(e["card"] == cid and e["s"] == 0 and len(e["faces"]) == 1 for e in rolls)
+    assert any(f'rolls the hero die for "{C.INV[cid]["title"]}"' in t for t, _ in g.lines)
+
+
+@pytest.mark.parametrize(
+    ("hk", "cid", "row"),
+    [("breakthrough", "TMD_19", "develop"), ("urgent_pursuit", "TMD_20", "travel"), ("hide_seek", "TDD_14", "travel")],
+)
+def test_kept_cards_show_their_rolls(hk, cid, row):
+    g = ready(("triss", "geralt"))
+    inv(g, 0, cid, "hold")
+    g.P[0]["held"][-1]["hk"] = hk
+    seen = list(g.step(0, {"t": "act", "r": row}))
+    while g.pending["kind"] != "turn":
+        seen += g.step(g.pending["who"], g.legal_actions(g.pending["who"])[0])
+    assert [e["card"] for e in seen if e["e"] == "roll"] == [cid]
+
+
+def test_archery_training_and_an_apparition_are_shown_and_told():
+    g = ready(("triss", "geralt"))
+    force_dice(g, ["sword", "sword", "shield"])
+    g.lines = []
+    resolve(g, "TCD_21")
+    roll = next(e for e in g.events if e["e"] == "roll")
+    assert roll["battle"] and roll["ok"] == 2 and g.P[0]["lead"]["r"] == 2
+    assert any("2 swords" in t for t, _ in g.lines)
+    g.events, g.lines = [], []
+    resolve(g, "BFC_5")
+    shown = next(e for e in g.events if e["e"] == "invdraw")
+    assert shown["reveal"] and shown["n"] == len(shown["cards"]) == 3
+    assert all(C.INV[c]["title"] in g.lines[0][0] for c in shown["cards"])
+
+
+# ------------------------------------------------------------------ battles of cards
+def test_a_battle_names_the_card_that_holds_its_clauses():
+    from witcher.game.public import cards_public
+
+    cat = cards_public()
+    fought = {c for c, x in cat.items() if x.get("enemy")}
+    assert len(fought) == 35 and sum(c.startswith("Q") for c in fought) == 14 - 1  # twelve main quests, The Mad Priest
+    for cid in fought | set(C.MONSTER):
+        e = cat[cid].get("enemy") or cat[cid]
+        assert len(e["lines"]) == len(e["keys"]) and (e["att"] or e["def"] or e["sp"])
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_4=1)
+    force_dice(g, ["blank", "blank", "blank", "ritual"])
+    resolve(g, "BFC_28")  # Deserters
+    bt = g.snapshot(1)["bt"]
+    assert bt["card"] == "BFC_28" and cat["BFC_28"]["enemy"]["keys"] == ["swbad"]
+    assert "{w}" in cat["BFC_28"]["enemy"]["lines"][0]
+
+
+def test_prompts_name_the_card_they_come_from():
+    g = ready(("triss", "geralt"))
+    lair(g, g.region(0), up=["EBC_2"])  # Nidhogg: a severe wound before rolling
+    end_turn(g)
+    assert g.pending["why"] == "wound" and g.pending["src"] == "EBC_2"
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_7")  # Vesemir: three development cards, keep one
+    do(g, **next(a for a in g.legal_actions(0) if a["t"] == "use" and not a["p"]))
+    assert g.pending["src"] == "GFC_7" and "GFC_7" not in str(g.snapshot(1)["pending"])
+
+
+# ------------------------------------------------------------------ Shani, the Signet, the moment a quest is complete
+def setback_on_top(g, col="r"):
+    bad = next(c for c in g.idecks[col] if C.INV[c]["setback"])
+    put_card_on_top(g.idecks[col], bad)
+    return bad
+
+
+def test_a_meeting_with_shani_lets_the_hero_choose_the_deck_of_the_new_card():
+    g = ready(("triss", "geralt"))
+    hand(g, 0, "GFC_19")
+    bad = setback_on_top(g)
+    exec_ops(g, [("inv", "r", 1, 0)])
+    answer(g, "choose", t="pick", i=1)  # with the coin
+    assert g.pending["why"] == "deck" and bad in g.idisc["r"]
+    put_card_on_top(g.idecks["p"], "TDD_24")
+    answer(g, "choose", t="pick", i=2)
+    assert any(e["e"] == "invcard" and e["card"] == "TDD_24" for e in g.events)
+
+
+def test_the_signet_shuffles_the_discards_back_in_first():
+    g = ready(("yarpen", "triss"))
+    dev(g, 0, XPYC_14=1)
+    g.gfdisc, g.gfdeck = g.gfdeck[1:], g.gfdeck[:1]
+    top = g.gfdeck[0]
+    do(g, **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    answer(g, "choose", t="pick", i=1)
+    peek = next(e for e in g.events if e["e"] == "peek")
+    assert len(peek["cards"]) == 2 and peek["cards"][0] == top and not g.gfdisc and len(g.gfdeck) == 20
+
+
+def test_half_a_century_of_poetry_counts_where_the_quest_was_completed():
+    from wt_helpers import quest
+
+    g = ready(("geralt", "dandelion"))
+    quest(g, 0, "QCC_6")  # Decimated Partisans: the consequences take the hero to Cintra
+    g.P[0]["loc"], g.P[1]["loc"] = "Novigrad", "Oxenfurt"
+    g.P[0]["proof"]["r"] = 2
+    dev(g, 1, XPDC_12=0)
+    do(g, t="main")
+    finish_prompts(g)
+    assert g.P[0]["loc"] == "Cintra" and g.P[1]["vp"] == 1
+
+
+def test_sore_joints_are_over_before_the_consequences_of_the_quest():
+    from wt_helpers import quest
+
+    g = ready(("dandelion", "geralt"))
+    quest(g, 0, "QDC_1")  # The Mad Priest is fought among the consequences
+    g.P[0]["loc"] = "Tretogor"
+    g.P[0]["proof"].update(r=1, p=1)
+    g.P[0]["held"].append({"id": "TCD_36", "kind": "hold", "hk": "sore_joints", "ch": 0})
+    do(g, t="main")
+    assert not g.held_of(0, "sore_joints")
+
+
+# ------------------------------------------------------------------ the log
+def test_the_log_tells_what_was_gained_spent_and_traded():
+    g = ready(("triss", "geralt"))
+    g.lines = []
+    exec_ops(g, [("lead", ("r", "r")), ("gold", 3)])
+    assert [t for t, _ in g.lines] == ["Triss receives 2 red leads and 3 gold"]
+    g.P[1]["loc"] = g.P[0]["loc"]
+    do(g, t="trade", s=1, give={"r": 2, "g": 1}, get={"g": 2})
+    assert any("2 red leads and 1 gold for 2 gold" in t for t, _ in g.lines)
+    answer(g, "trade", t="accept")
+    assert [t for t, _ in g.lines] == ["Triss gives Geralt 2 red leads and 1 gold and gets 2 gold"]
+
+
+def test_the_log_tells_kept_cards_and_moving_monsters():
+    g = ready(("triss", "geralt"))
+    g.lines = []
+    resolve(g, "TCD_23")
+    assert any(t == 'Triss keeps "The Sound of Silence"' for t, _ in g.lines)
+    lair(g, "gray", up=["EBC_3"])
+    g.lines = []
+    g.move_monster("gray", 0, "red")
+    assert g.lines[0][0] == "Striga moves from the gray region to the red region"
+
+
+def test_the_log_names_no_face_down_monster_and_no_drawn_good_fortune():
+    g = ready(("triss", "geralt"))
+    g.lines = []
+    exec_ops(g, [("gfcard", 2), ("place", "silver", "mine", 1, False)])
+    said = " ".join(t for t, _ in g.lines)
+    assert "good fortune card" in said and "A silver monster appears" in said
+    assert not [c for c in (*C.GOOD.values(), *C.MONSTER.values()) if c["title"] in said]
+
+
+def test_disturbing_news_shows_the_monster_to_its_reader_only():
+    g = ready(("triss", "geralt"))
+    top = g.mstack["silver"][-1]
+    exec_ops(g, [("custom", "disturbing_news", ())])
+    assert g.pending["peek"] == top and g.snapshot(0)["pending"]["peek"] == top
+    assert top not in str(g.snapshot(1)) and top not in str(g.events)

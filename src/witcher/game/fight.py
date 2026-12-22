@@ -8,12 +8,17 @@ from typing import Any
 from witcher.game import cards as C
 from witcher.game import data as D
 
+FACE_ICONS = {f: "".join(f"{{{k}}}" * n for k, n in res.items()) or "–" for f, res in D.FACE_RES.items()}
+
+COPY = {"dbl_sh": ("sh", "sh"), "dbl_sw": ("sw", "sw"), "sh_sw": ("sh", "sw")}
+
 
 class Fight:
     # ------------------------------------------------------------------------------------------ starting
     def op_battle(self, ctx: dict[str, Any], enemy: dict[str, int], clauses: dict[str, Any]) -> None:
         cid = ctx.get("card") or ctx.get("qid")
-        self.start_battle(ctx["who"], enemy, clauses, title=C.ALL[cid]["title"] if cid in C.ALL else "Enemy", ctx=ctx)
+        title = C.ALL[cid]["title"] if cid in C.ALL else "Enemy"
+        self.start_battle(ctx["who"], enemy, clauses, title=title, card=cid)
 
     def start_battle(
         self,
@@ -22,16 +27,15 @@ class Fight:
         clauses: dict[str, Any],
         token: Any = None,
         title: str = "Enemy",
-        ctx: dict[str, Any] | None = None,
+        card: str | None = None,
     ) -> None:
+        """Fight an enemy: a monster token (region, index, id) or the enemy of the card or quest `card`."""
         hero_dice = list(D.HEROES[self.P[seat]["hero"]]["dice"])
         cut = 0
         for h in self.held_of(seat, "bad_luck"):
             cut += 1
             self.discard_held(seat, h)
         cut += len(self.held_of(seat, "sore_joints"))
-        if cut:
-            hero_dice = hero_dice[: max(0, len(hero_dice) - cut)]
         self.bt = {
             "who": seat,
             "enemy": enemy,
@@ -46,16 +50,31 @@ class Fight:
             "rr_any": 0,
             "hero": [list(d) for d in hero_dice],
             "stage": "start",
-            "ctx": ctx,
+            "card": token[2] if token else card,
             "flee": False,
-            "hold": None,
+            "lock": [],
             "outer": self.bt,
         }
-        self.ev("battle", s=seat, enemy=enemy, title=title, token=token[:2] if token else None)
-        self.push([("bt_start",), ("bt_before",), ("bt_roll",), ("bt_mod",)], {"who": seat})
+        at = token[:2] if token else None
+        self.ev("battle", s=seat, enemy=enemy, title=title, card=self.bt["card"], token=at)
+        self.push([("bt_cut", cut), ("bt_start",), ("bt_before",), ("bt_roll",), ("bt_mod",)], {"who": seat})
+
+    def op_bt_cut(self, ctx: dict[str, Any], n: int) -> None:
+        """Some hero dice stay on the table (Bad Luck!, Sore Joints): the hero picks which, when they have more."""
+        dice = self.bt["hero"]
+        if n >= len(dice):
+            dice.clear()
+        elif n:
+            opts = [{"ok": True, "label": " ".join(FACE_ICONS[f] for f in d)} for d in dice]
+            self.ask("choose", ctx["who"], ("bt_cut", n), opts=opts, why="cut", src=self.bt["card"])
+
+    def c_bt_cut(self, a: dict[str, Any], n: int) -> None:
+        self.bt["hero"].pop(a["i"])
+        self.push([("bt_cut", n - 1)], {"who": self.bt["who"]})
 
     # ------------------------------------------------------------------------------------------ dice
     def bt_res(self) -> dict[str, int]:
+        """The results the hero has now: what the dice show, what cards produced, less what was spent."""
         res = {"sw": 0, "sh": 0, "sp": 0, "sign": 0, "dg": 0}
         bt = self.bt
         assert bt
@@ -64,7 +83,24 @@ class Fight:
                 res[k] += v
         for k, v in bt["adj"].items():
             res[k] += v
-        return {k: max(0, v) for k, v in res.items()}
+        return res
+
+    def reroll_sets(self, mode: str) -> list[list[int]]:
+        """The sets of battle dice that may be rolled again (one | any | blank). A die whose result was already spent or
+        doubled stays as it is."""
+        bt = self.bt
+        assert bt
+        free = [i for i, d in enumerate(bt["dice"]) if d["s"] == "b" and i not in bt["lock"]]
+        if mode == "blank":
+            blank = [i for i in free if bt["dice"][i]["f"] == "blank"]
+            return [blank] if blank else []
+        res = self.bt_res()
+
+        def unspent(dice: tuple[int, ...]) -> bool:
+            return all(res[k] >= sum(D.FACE_RES[bt["dice"][i]["f"]].get(k, 0) for i in dice) for k in res)
+
+        sizes = (1,) if mode == "one" else range(1, len(free) + 1)
+        return [list(c) for n in sizes for c in itertools.combinations(free, n) if unspent(c)]
 
     def op_bt_start(self, ctx: dict[str, Any]) -> None:
         seat = ctx["who"]
@@ -83,7 +119,7 @@ class Fight:
         bt = self.bt
         if bt["no_before"] or not bt["cl"].get("before"):
             return
-        self.push(bt["cl"]["before"], {"who": bt["who"], "btfx": True, "card": None})
+        self.push(bt["cl"]["before"], {"who": bt["who"], "btfx": True, "card": None, "src": bt["card"]})
 
     def op_bt_roll(self, ctx: dict[str, Any]) -> None:
         bt = self.bt
@@ -114,7 +150,7 @@ class Fight:
             res = self.bt_res()
             if res["dg"] >= 1 and res["sw"] >= 1:
                 out.append({"t": "bconv"})
-            if bt["rr_any"] > 0:
+            if bt["rr_any"] > 0 and self.reroll_sets("any"):
                 out.append({"t": "brr"})
         return [*out, {"t": "bgo"}]
 
@@ -142,13 +178,10 @@ class Fight:
         bt = self.bt
         if bt is None:
             return
-        res = self.bt_res()
-        if mod == "dbl_sh":
-            bt["adj"]["sh"] = bt["adj"].get("sh", 0) + res["sh"]
-        elif mod == "dbl_sw":
-            bt["adj"]["sw"] = bt["adj"].get("sw", 0) + res["sw"]
-        elif mod == "sh_sw":
-            bt["adj"]["sw"] = bt["adj"].get("sw", 0) + res["sh"]
+        if mod in COPY:  # each result of one kind produces another one
+            of, to = COPY[mod]
+            bt["adj"][to] = bt["adj"].get(to, 0) + self.bt_res()[of]
+            bt["lock"] += [i for i, d in enumerate(bt["dice"]) if of in D.FACE_RES[d["f"]]]
         elif mod == "no_before":
             bt["no_before"] = True
         elif mod == "no_wound":
@@ -162,29 +195,24 @@ class Fight:
         self.ev("bmod", s=seat, what=mod)
 
     def op_bt_reroll(self, ctx: dict[str, Any], mode: str) -> None:
-        bt = self.bt
-        seat = bt["who"]
-        battle_idx = [i for i, d in enumerate(bt["dice"]) if d["s"] == "b"]
-        if not battle_idx:
-            return
-        if mode == "blank":
-            idx = [i for i in battle_idx if bt["dice"][i]["f"] == "blank"]
-            return self.reroll(idx)
-        if mode == "one":
-            subsets = [(i,) for i in battle_idx]
-        else:
-            subsets = [c for n in range(1, len(battle_idx) + 1) for c in itertools.combinations(battle_idx, n)]
-        self.ask("dice", seat, ("reroll",), subsets=[list(s) for s in subsets], why=mode)
+        sets = self.reroll_sets(mode)
+        if mode == "blank" and sets:
+            self.reroll(sets[0])
+        elif sets:
+            self.ask("dice", self.bt["who"], ("reroll",), subsets=sets, why=mode)
 
     def c_reroll(self, a: dict[str, Any]) -> None:
         self.reroll(a["dice"])
 
     def reroll(self, idx: list[int]) -> None:
         bt = self.bt
-        for i in idx:
-            d = bt["dice"][i]
-            d["f"] = self.rng.choice(D.BATTLE_DICE[i] if d["s"] == "b" else bt["hero"][i - 3])
+        for i in idx:  # battle dice only: they are the first three
+            bt["dice"][i]["f"] = self.rng.choice(D.BATTLE_DICE[i])
         self.ev("brerolled", s=bt["who"], dice=[dict(d) for d in bt["dice"]], idx=idx)
+        self.say(
+            f"{self.name(bt['who'])} rerolls {'a battle die' if len(idx) == 1 else f'{len(idx)} battle dice'}",
+            bt["who"],
+        )
 
     # ------------------------------------------------------------------------------------------ outcome
     def bt_resolve(self) -> None:
@@ -195,30 +223,28 @@ class Fight:
         bt["stage"] = "done"
         self.ev("bresult", s=seat, res=res)
         ops: list[tuple[list[Any], dict[str, Any]]] = []
-        base = {"who": seat, "btfx": True, "res": res, "card": None}
-        flags: dict[str, bool] = {}
+        base = {"who": seat, "btfx": True, "res": res, "card": None, "src": bt["card"]}
         won = {}
-        for stat, key, label in (("att", "sw", "sw"), ("def", "sh", "sh"), ("sp", "sp", "sp")):
+        for stat, key in (("att", "sw"), ("def", "sh"), ("sp", "sp")):
             if e[stat] <= 0:
                 continue
             ok = res[key] >= e[stat]
             won[key] = ok
             c = {**base, "short": max(0, e[stat] - res[key])}
-            flags[("ok_" if ok else "fail_") + label] = True
-            ops.append((cl.get(label + ("ok" if ok else "bad"), []), c))
+            ops.append((cl.get(key + ("ok" if ok else "bad"), []), c))
         defeated = (e["att"] > 0 and won.get("sw", False)) or (e["att"] <= 0 and e["sp"] > 0 and won.get("sp", False))
-        if bt["ctx"] is not None:
-            bt["ctx"].update(flags)
-            bt["ctx"]["res"] = res
         self.say(
-            f"{self.name(seat)} rolls {res['sw']} sword, {res['sh']} shield"
-            + (f", {res['sp']} ritual" if e["sp"] else "")
+            f"{self.name(seat)} rolls "
+            + " and ".join(
+                f"{res[key]} {word}{'' if res[key] == 1 else 's'}"
+                for stat, key, word in (("att", "sw", "sword"), ("def", "sh", "shield"), ("sp", "sp", "ritual"))
+                if e[stat]
+            )
             + (f" against {bt['title']}" if bt["token"] else f' in the battle of "{bt["title"]}"'),
             seat,
         )
         self.push([("bt_end", defeated)], {"who": seat, "bt": bt})
         for o, c in reversed(ops):
-            c.update(flags)
             self.push(o, c)
 
     def op_bt_end(self, ctx: dict[str, Any], defeated: bool) -> None:
@@ -239,15 +265,13 @@ class Fight:
             self.discard_token(reg, idx)
             self.on_defeat(seat, C.MONSTER[cid]["tier"])
         elif bt["flee"]:
-            self.ask("region", seat, ("flee", reg, cid), regions=list(D.REGION_ADJ[reg]), why="flee")
+            self.ask("region", seat, ("flee", reg, cid), regions=list(D.REGION_ADJ[reg]), why="flee", src=cid)
 
     def c_flee(self, a: dict[str, Any], reg: str, cid: str) -> None:
         mons = self.Z[reg]["mon"]
         idx = next((i for i, m in enumerate(mons) if m["id"] == cid), None)
         if idx is not None:
-            m = mons.pop(idx)
-            self.Z[a["r"]]["mon"].append(m)
-            self.ev("mon_move", a=reg, b=a["r"])
+            self.move_monster(reg, idx, a["r"])
 
     def on_defeat(self, seat: int, tier: str) -> None:
         p = self.P[seat]
@@ -270,6 +294,7 @@ class Fight:
         bt = self.bt
         seat = ctx["who"]
         if bt["no_w"] and not severe:
+            self.say(f"The potion spares {self.name(seat)} a wound", seat)
             return True
         p = self.P[seat]
         for i, d in enumerate(p["dev"]):
@@ -295,6 +320,7 @@ class Fight:
             d["ch"] -= 1
             self.bt["used"].append(f"dev:{d['id']}:0")
             self.ev("charge", s=seat, card=d["id"], n=-1)
+            self.say(f"The chainmail spares {self.name(seat)} a {'severe ' if severe else ''}wound", seat)
             return
         c2 = {**ctx, "btfx": False}
         self.wound_one(c2, severe)
@@ -309,6 +335,8 @@ class Fight:
             "enemy": bt["enemy"],
             "dice": [dict(d) for d in bt["dice"]],
             "stage": bt["stage"],
-            "res": self.bt_res() if bt["dice"] else None,
+            "res": self.bt_res(),
+            "card": bt["card"],  # the monster or the card being fought, open to all: the client has its clauses
+            "calm": bt["no_before"],  # "before rolling" does not happen
             "token": bt["token"][:2] if bt["token"] else None,
         }

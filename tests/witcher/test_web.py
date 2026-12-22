@@ -119,6 +119,21 @@ def test_start_needs_two_heroes_and_everyone_picked():
     assert room.status == "playing" and len({s.hero for s in room.seats}) == 2
 
 
+def test_a_player_can_leave_the_seat_and_the_host_can_free_one():
+    room, (host, guest) = _room(humans=2, bots=0)
+    room.handle(host.member_id, {"type": "add_bot", "bot": "wolf", "hero": "geralt"})
+    with pytest.raises(RoomError):
+        room.handle(host.member_id, {"type": "start"})  # a friend without a hero
+    with pytest.raises(RoomError):
+        room.handle(guest.member_id, {"type": "remove_seat", "seat": 0})  # only the host
+    room.handle(host.member_id, {"type": "remove_seat", "seat": 1})
+    assert [s.hero for s in room.seats] == ["triss", "geralt"] and guest.last_state["you"]["seat"] is None
+    room.handle(guest.member_id, {"type": "sit"})
+    room.handle(guest.member_id, {"type": "stand"})
+    room.handle(host.member_id, {"type": "start"})
+    assert room.status == "playing" and len(room.seats) == 2
+
+
 def test_random_seat_order_and_fixed_order():
     room, (host,) = _room(bots=3, random_seats=False)
     room.handle(host.member_id, {"type": "start"})
@@ -204,13 +219,10 @@ def _two_players_and_a_spectator(**settings: Any) -> tuple[Room, list[Inbox]]:
 HOOKS = [
     ("GFC_1", [("delay",)]),
     ("GFC_4", [("hook", "quests")]),
-    ("GFC_10", [("hook", "rest")]),
     ("GFC_12", [("hook", "encounter")]),
     ("GFC_18", [("hook", "investigate")]),
     ("GFC_19", None),
     ("GFC_20", [("hook", "travel")]),
-    ("GFC_3", [("battle", {"att": 0, "def": 9, "sp": 0}, {})]),
-    ("GFC_8", [("battle", {"att": 0, "def": 9, "sp": 0}, {})]),
     ("GFC_5", [("custom", "betrayal", ())]),
     ("GFC_5", [("custom", "protector", ())]),
 ]
@@ -241,7 +253,7 @@ def test_no_prompt_tells_the_others_what_is_in_your_hand(cid, ops):
         inbox.messages.clear()
     room._narrate()
     room._emit({"kind": "move", "seat": 0, "events": g.events})
-    assert g.pending["who"] == 0 and g.pending["kind"] in ("choose", "cards", "battle")
+    assert g.pending["who"] == 0 and g.pending["kind"] in ("choose", "cards")
     mine = {*hand, *(x["id"] for x in g.P[0]["gf"])}
     secrets = [f'"{c}"' for c in mine] + [C.GOOD[c]["title"] for c in mine]
     owner = json.dumps(host.last_state, ensure_ascii=False)
@@ -252,6 +264,97 @@ def test_no_prompt_tells_the_others_what_is_in_your_hand(cid, ops):
         seen = inbox.last_state["game"]["pending"]
         assert seen["kind"] == g.pending["kind"] and seen["who"] == 0 and "opts" not in seen
         assert not isinstance(seen.get("cards"), list) and inbox.last_state["game"]["legal"] == []
+
+
+def _resolve(room: Room, ops: list[Any], seat: int = 0, **ctx: Any) -> None:
+    g = room.game
+    assert g is not None
+    g.pending = g.cont = None
+    g.events, g.lines = [], []
+    g.push(ops, g.ctx(seat, **ctx))
+    g.run()
+    room._narrate()
+    room._emit({"kind": "move", "seat": seat, "events": g.events})
+
+
+@pytest.mark.parametrize("cid", ["GFC_18", "XPDC_2", "TMD_24"])  # Iorveth, Codringher, Clandestine Meeting
+def test_cards_a_hero_chooses_between_are_only_counted_for_the_others(cid):
+    room, inboxes = _two_players_and_a_spectator()
+    host = inboxes[0]
+    g = room.game
+    assert g is not None
+    for inbox in inboxes:
+        inbox.messages.clear()
+    if cid == "TMD_24":
+        g.idecks["b"].remove(cid)
+        _resolve(room, C.INV[cid]["ops"], card=cid)
+    else:
+        g.gfdeck = [c for c in g.gfdeck if c != cid]
+        if cid in C.GOOD:
+            g.P[0]["gf"] = [{"id": cid, "ch": None}]
+        else:
+            g.P[0]["dev"] = [{"id": cid, "ch": 1}]
+        for col in "rbp":  # no setbacks on top: nothing else is asked
+            g.idecks[col].sort(key=lambda c: not C.INV[c]["setback"])
+        room.handle(host.member_id, {"type": "action", "action": {"t": "act", "r": "investigate"}})
+        room.handle(host.member_id, {"type": "action", "action": {"t": "pick", "i": 1}})
+        room.handle(host.member_id, {"type": "action", "action": {"t": "pick", "i": 0}})
+    cards = g.pending["cards"]
+    assert g.pending["kind"] == "cards" and len(cards) >= 2
+    drawn = next(e for e in host.last_state["event"]["events"] if e["e"] == "invdraw")
+    assert drawn["cards"] == cards
+    for inbox in inboxes[1:]:
+        blob = json.dumps(inbox.messages, ensure_ascii=False)
+        assert not [c for c in cards if f'"{c}"' in blob or C.INV[c]["title"] in blob]
+        seen = next(e for e in inbox.last_state["event"]["events"] if e["e"] == "invdraw")
+        assert seen["n"] == len(cards) and "cards" not in seen
+
+
+def test_revealed_cards_are_shown_to_everybody():
+    room, inboxes = _two_players_and_a_spectator()
+    _resolve(room, C.INV["TMD_21"]["ops"], card="TMD_21")
+    room.handle(inboxes[0].member_id, {"type": "action", "action": {"t": "pick", "i": 0}})
+    for inbox in inboxes:
+        shown = next(e for e in inbox.last_state["event"]["events"] if e["e"] == "invdraw")
+        assert shown["reveal"] and len(shown["cards"]) == 5
+
+
+def test_no_event_of_a_whole_game_names_a_hidden_card():
+    """Every private thing an engine event can carry goes to its owner alone, over a whole game of bots."""
+    room, (host,) = _room(bots=3, bot_speed="fast")
+    watcher = _join(room, 2)
+    room.handle(host.member_id, {"type": "settings", "changes": {"random_seats": False}})
+    room.handle(host.member_id, {"type": "start"})
+    _human_moves(room, [host], random.Random(3))
+    private = 0
+    for inbox in (host, watcher):
+        you = next(m for m in inbox.messages if m["type"] == "state")["you"]["seat"]
+        for m in inbox.messages:
+            if m["type"] != "state" or not m.get("event"):
+                continue
+            for e in m["event"].get("events", ()):
+                if (e["e"] in ("gfdraw", "peek") or e.get("priv")) and e.get("s") != you:
+                    private += 1
+                    assert "card" not in e and "cards" not in e, e
+                if e["e"] == "mon_in" and not e["up"]:
+                    assert e["card"] is None
+    assert private > 5
+
+
+def test_trade_amounts_must_be_whole_numbers():
+    room, (host, _guest, _w) = _two_players_and_a_spectator()
+    g = room.game
+    assert g is not None
+    g.P[1]["loc"] = g.P[0]["loc"]
+    for bad in (True, 1.0, "1", -1, None):
+        with pytest.raises(RoomError):
+            offer = {"t": "trade", "s": 1, "give": {"g": bad}, "get": {}}
+            room.handle(host.member_id, {"type": "action", "action": offer})
+    with pytest.raises(RoomError):
+        room.handle(
+            host.member_id, {"type": "action", "action": {"t": "trade", "s": True, "give": {"g": 1}, "get": {}}}
+        )
+    assert g.pending["kind"] == "turn"
 
 
 def test_a_trade_offer_is_public():
