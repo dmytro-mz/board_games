@@ -37,8 +37,8 @@ function heroCard(st, id, rand, you) {
   }
   const take = !rand && !seat ? `data-a="send|${act({ type: "hero", hero: id })}"` : mine ? `data-a="send|${act({ type: "hero", hero: id })}"` : "";
   return `<div class="hc${rand ? " rnd" : mine ? " sel" : seat ? " tk" : ""}" ${take}><div class="ar">${A.mapArt(...SPOT[id], 0.75)}<div style="position:absolute;inset:0;background:linear-gradient(#0000 40%,#0b0907)"></div><div class="em"><svg width="128" height="128" viewBox="-40 -40 80 80">${A.pawn2(id, 32, false)}</svg></div></div>
-<div class="bd"><div class="nm">${hd.title}</div><div style="font:600 15.5px/1.25 'Cormorant Garamond';color:#cdbfa0;text-align:center">${DESC[id]}</div>
-<div class="facts"><div class="fct">${QCOL[id].map((c) => `<i style="width:14px;height:20px;border-radius:3px;background:${c};display:block"></i>`).join("")}</div><div class="fct">${hd.success.map((k) => A.F5.face(k, id, 34)).join("")}</div></div>
+<div class="bd"><div class="nm">${hd.title}</div><div class="ds">${DESC[id]}</div>
+<div class="facts"><div class="fct" title="Quest decks">${QCOL[id].map((c) => `<i style="width:14px;height:20px;border-radius:3px;background:${c};display:block"></i>`).join("")}</div><div class="fct" title="Success faces of the hero dice">${hd.success.map((k) => A.F5.face(k, id, 34)).join("")}</div></div>
 <div class="facts"><div class="fct">${A.sv("flag", 16, "#9fb0c8")}${hd.start}</div><div class="fct">${A.sv("coin", 17)}${hd.gold}</div></div>${slot}</div></div>`;
 }
 
@@ -60,25 +60,25 @@ function seatRows(st, rand) {
 
 const seg = (key, values, cur, labels = values) =>
   `<div class="seg ${key === "goal" ? "" : "mini"}">${values.map((v, i) => `<div class="${v === cur ? "on" : ""}" ${isHost() ? `data-a="send|${act({ type: "settings", changes: { [key]: v } })}"` : ""}>${labels[i]}</div>`).join("")}</div>`;
-const toggle = (key, icon, label, on) => `<div class="row2" style="border-top:1px solid #2a2216"><span>${icon}</span><span class="ol">${label}</span><div class="tg${on ? " on" : ""}" ${isHost() ? `data-a="send|${act({ type: "settings", changes: { [key]: !on } })}"` : ""}></div></div>`;
+const toggle = (key, icon, label, on) => `<div class="row2"><span>${icon}</span><span class="ol">${label}</span><div class="tg${on ? " on" : ""}" ${isHost() ? `data-a="send|${act({ type: "settings", changes: { [key]: !on } })}"` : ""}></div></div>`;
 
 export function renderLobby(root, st) {
   const s = st.settings;
   const rand = s.random_heroes;
   const everyone = st.seats.length >= 2 && (rand || st.seats.every((x) => x.hero));
   const timers = [0, 60, 120, 180, 300];
-  const body = `<div class="pg"><header class="top" style="grid-column:auto"><div class="who"><div class="t" style="font:600 17px Cinzel;color:#f3ecd8;letter-spacing:.03em">The Witcher Adventure Game</div></div>
+  const body = `<div class="pg"><header class="top"><div class="who"><div class="t">The Witcher Adventure Game</div></div>
 <div class="chip" data-a="copy" title="Copy the invite link" style="cursor:pointer">${S.code} ⧉</div><div class="spacer"></div><div class="btn" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menu()}</header>
 <div class="bgart">${A.mapArt(940, 640, 0.62, "filter:blur(3px) brightness(.7)")}</div><div class="shade"></div>
 <div class="cont"><div class="heroes">${S.cfg.hero_order.map((id) => heroCard(st, id, rand)).join("")}</div>
-<div style="display:flex;flex-direction:column;gap:18px"><div class="panel2">${seatRows(st, rand)}</div>
-<div class="panel2"><div style="font:600 11px Inter;letter-spacing:.14em;color:#c9a96a;text-transform:uppercase;margin-top:10px">Quests to win</div>${seg("goal", [3, 5], s.goal, ["3", "5 · Epic"])}
+<div class="lside"><div class="panel2">${seatRows(st, rand)}</div>
+<div class="panel2"><div class="lcap">Quests to win</div>${seg("goal", [3, 5], s.goal, ["3", "5 · Epic"])}
 ${toggle("random_heroes", `<svg width="26" height="26" viewBox="-15 -15 30 30"><circle r="13" fill="none" stroke="#c9a96a" stroke-width="2"/><text y="6" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="17" fill="#c9a96a">?</text></svg>`, "Random heroes", rand)}
 ${toggle("random_seats", A.sv("trade", 24, "#c9a96a"), "Random seat order", s.random_seats)}
-<div class="row2" style="border-top:1px solid #2a2216"><span class="ol" style="font-size:13px">Bot speed</span>${seg("bot_speed", ["slow", "normal", "fast"], s.bot_speed)}</div>
-<div class="row2" style="border-top:1px solid #2a2216"><span class="ol" style="font-size:13px">Turn timer</span>${seg("turn_timer", timers, s.turn_timer, timers.map((t) => (t ? t / 60 + "m" : "off")))}</div></div>
-<div style="margin-top:auto;display:flex;gap:10px"><div class="btn" style="flex:1;justify-content:center;padding:14px" data-a="leave" title="Leave the table">←</div>
-${isHost() ? `<div class="btn pri${everyone ? "" : " off"}" style="flex:4;justify-content:center;padding:14px;font-size:15px" ${everyone ? `data-a="send|${act({ type: "start" })}"` : ""}>${everyone ? "Start" : st.seats.length < 2 ? "Add a second hero" : "Everyone needs a hero"}</div>` : `<div class="btn" style="flex:4;justify-content:center;padding:14px;font-size:14px;color:#9fb0c8">Waiting for the host to start</div>`}</div></div></div></div>`;
+<div class="row2 ln2"><span class="ol">Bot speed</span>${seg("bot_speed", ["slow", "normal", "fast"], s.bot_speed)}</div>
+<div class="row2 ln2"><span class="ol">Turn timer</span>${seg("turn_timer", timers, s.turn_timer, timers.map((t) => (t ? t / 60 + "m" : "off")))}</div></div>
+<div class="lgo"><div class="btn" data-a="leave" title="Leave the table">←</div>
+${isHost() ? `<div class="btn pri${everyone ? "" : " off"}" ${everyone ? `data-a="send|${act({ type: "start" })}"` : ""}>${everyone ? "Start" : st.seats.length < 2 ? "Add a second hero" : "Everyone needs a hero"}</div>` : `<div class="btn hold">Waiting for the host to start</div>`}</div></div></div></div>`;
   morph(root, html(body));
 }
 

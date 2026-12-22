@@ -83,3 +83,32 @@ def start_fight(g: Game, enemy: dict, clauses: dict | None = None, seat: int = 0
     g.cont = None
     g.start_battle(seat, enemy, clauses or {}, title="Test")
     g.run()
+
+
+def inv(g, seat, cid, kind="trait"):
+    for d in g.idecks.values():
+        if cid in d:
+            d.remove(cid)
+    g.P[seat]["held"].append({"id": cid, "kind": kind, "hk": None, "ch": 0})
+
+
+def resolve(g, cid, seat=0):
+    """Resolve an investigation or foul fate card now."""
+    ops = (C.INV.get(cid) or C.FATE[cid])["ops"]
+    g.pending = g.cont = None
+    g.push(ops, {"who": seat, "card": cid, "kept": False})
+    g.run()
+
+
+def hand(g, seat, *ids):
+    for cid in ids:
+        if cid in g.gfdeck:
+            g.gfdeck.remove(cid)
+        g.P[seat]["gf"].append({"id": cid, "ch": None})
+
+
+def dev(g, seat, **cards):
+    for cid, ch in cards.items():
+        if cid in g.P[seat]["deck"]:
+            g.P[seat]["deck"].remove(cid)
+        g.P[seat]["dev"].append({"id": cid, "ch": ch})

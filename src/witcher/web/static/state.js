@@ -54,6 +54,13 @@ export const hero = (id) => S.cfg.heroes[id];
 export const card = (id) => S.cfg.cards[id];
 export const game = () => S.state?.game ?? null;
 export const mySeat = () => S.state?.you.seat ?? null;
+/** The seat's time ran out: the autopilot finishes the turn and nothing is asked of its player. */
+export const timedOut = (seat = mySeat(), st = S.state) => seat != null && !!st?.seats[seat]?.timed_out;
+/** The open question of the game when it is this player's to answer, else null. */
+export const asked = (st = S.state) => {
+  const g = st?.game;
+  return g?.pending && !g.over && g.pending.who === st.you.seat && !timedOut(st.you.seat, st) ? g.pending : null;
+};
 export const isHost = () => S.state?.host === S.state?.you.member;
 export function send(msg) {
   if (S.ws && S.ws.readyState === WebSocket.OPEN) S.ws.send(JSON.stringify(msg));

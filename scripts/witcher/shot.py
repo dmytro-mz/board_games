@@ -1,11 +1,13 @@
-"""Screenshots of everything that opens over the table, on a desktop and on a phone: hero sheet, card zoom, chat, menu,
-rules, keyboard focus, a full hand, the quest card, battles (seven cards to play, a quest's enemy, one over in one step),
-dice rolls, card choices, obstacles, the travel prompt, the score track's second lap, the end of the game, the lobby.
+"""Screenshots of everything that opens over the table, on a desktop and on a phone held sideways and upright: hero sheet,
+card zoom, chat, menu, rules, keyboard focus, a full hand, the quest card, battles (seven cards to play, a quest's enemy,
+one over in one step), dice rolls, card choices, obstacles, the travel prompt, two to four heroes at one place, the score
+track's second lap, a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
+good fortune cards) and Yarpen in a two-player game (his companions).
 
 uv run python scripts/witcher/shot.py [--turns 9] [--seed 3] [--size 1440x900] [--out shots/witcher/views]
 
 Every view is set up on its own (`clean`), so no view depends on what the one before it left behind. Fails on any
-JavaScript error, on a control that is missing and on a battle whose "Resolve" is not on the screen.
+JavaScript error and on a control that a player could not press (a battle's "Resolve", "Bribe", a card far down the hand…).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from witcher.game.engine import Game
 from witcher.web.room import Room
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-PHONE = (844, 390)
+PHONES = {"phone-": (844, 390), "upright-": (390, 844)}
 
 
 def clean(room: Room) -> tuple[Game, int]:
@@ -174,6 +176,50 @@ def which_region(room: Room) -> None:
     resolve(room, [("custom", "disturbing_news", ())], s, card="BFC_22")
 
 
+def free_move(room: Room) -> None:
+    """Road of the Aen Seidhe with three trait cards: a move that is no travel action."""
+    _g, s = clean(room)
+    resolve(room, [("choose", ((("travel", (1, 2)),),))], s, card="TMD_17")
+
+
+def gold_for(room: Room) -> None:
+    g, s = clean(room)
+    g.P[s]["gold"] = max(3, g.P[s]["gold"])
+    resolve(room, C.INV["TCD_17"]["ops"], s, card="TCD_17")
+
+
+def crowd(*places: str) -> Callable[[Room], None]:
+    """The heroes, in seat order, stand at these places."""
+
+    def make(room: Room) -> None:
+        g, _s = clean(room)
+        for p, loc in zip(g.P, places, strict=False):
+            p["loc"] = loc
+        show(room)
+
+    return make
+
+
+def out_of_time(room: Room) -> None:
+    clean(room)
+    room.settings.turn_timer = 60
+    room._refresh_deadline()
+    room._timeout()
+
+
+def friends(room: Room) -> None:
+    g, s = clean(room)
+    g.P[s]["gold"] = 9
+    g.P[s]["dev"] = [{"id": f"XPDC_{i}", "ch": ch} for i, ch in ((3, 0), (10, 1), (2, 3), (14, 0), (9, 2))]
+    show(room)
+
+
+def seven_cards(room: Room) -> None:
+    g, s = clean(room)
+    g.P[s]["gf"] = [{"id": f"GFC_{i}", "ch": None} for i in (1, 4, 5, 9, 14, 16, 20)]
+    show(room)
+
+
 def second_lap(room: Room) -> None:
     g, _ = clean(room)
     for p, vp in zip(g.P, (95, 101, 80, 151), strict=False):
@@ -190,11 +236,12 @@ def the_end(room: Room) -> None:
 
 
 async def on_screen(page: Page, sel: str) -> bool:
-    """Is this control inside the window and on top, so that a player can press it?"""
+    """Is (the last of) this control inside the window and on top, scrolled to if need be: can a player press it?"""
     return await page.evaluate(
-        """(sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect();
+        """(sel) => { const all = document.querySelectorAll(sel); const el = all[all.length - 1]; if (!el) return false;
+        el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && !!hit && el.contains(hit); }""",
+        return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && !!hit && el.contains(hit); }""",
         sel,
     )
 
@@ -210,7 +257,7 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
 
     async def tab(name: str) -> None:
         if tag:
-            await page.click(f"[data-a='tab|{name}']")
+            await page.click(f"[data-a='tab|{'map' if tag == 'upright-' and name == 'me' else name}']")
 
     async def view(name: str, make: Callable[[Room], None], wait: int = 700) -> None:
         make(room)
@@ -228,6 +275,8 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     await snap("aside")
     await page.click("[data-a=asideback]")
     await view("dark-count", dark_count)
+    await view("gold", gold_for)
+    await need("[data-a=cntok]", "Local Investigation")
     await view("dice", hero_dice, 1500)
     await view("reveal", reveal_three, 1300)
     await view("pick-five", pick_of_five)
@@ -237,6 +286,24 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     await view("travel", where_to)
     await page.locator("g.reach").first.dispatch_event("click")
     await snap("travel-place")
+    await need(".pop [data-a^='act|']", "the travel card")
+    await view("free-move", free_move)
+    await page.locator("g.reach").first.dispatch_event("click")
+    await snap("free-move-place")
+    here = [p["loc"] for p in room.game.P]  # type: ignore[union-attr]
+    for name, places in (
+        ("crowd-4", ("Vengerberg",) * 4),
+        ("crowd-3", ("Oxenfurt", "Oxenfurt", "Rivia", "Oxenfurt")),
+        ("crowd-2", ("Rivia", "Maribor", "Rivia", "Maribor")),
+    ):
+        await view(name, crowd(*places), 1100)
+    crowd(*here)(room)
+    await tab("me")
+    await view("autopilot", out_of_time)
+    room._timed_out.clear()
+    room.settings.turn_timer = 0
+    room._deadline = None
+    await tab("map")
     await view("full", full_hand)
     await tab("me")
     await snap("me")
@@ -256,6 +323,63 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     clean(room)
     show(room)
     await page.wait_for_timeout(300)
+
+
+async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Path, errors: list[str]) -> None:
+    """What only one hero has: Dandelion's friends, Yarpen's companions (and the wide player cards of a small game)."""
+    me = heroes[0]
+    room = prepare("play", 7, 5, heroes)
+    room.delay_scale = 500.0
+    app = game_app("witcher", delay_scale=0.0)
+    async with serving(app, room, 8792) as url, async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=CHROME)
+        for tag, (w, h) in {"": desktop, **PHONES}.items():
+            page = await browser.new_page(viewport={"width": w, "height": h})
+            page.set_default_timeout(6000)
+            page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+            await page.goto(url)
+            await page.wait_for_selector("#tbl .tray", state="attached")
+            await page.wait_for_timeout(500)
+            if await page.locator(".rot-box .btn").count():
+                await page.click(".rot-box .btn")
+
+            async def snap(name: str, page: Page = page, tag: str = tag) -> None:
+                await page.wait_for_timeout(450)
+                await page.screenshot(path=str(out / f"{tag}{me}-{name}.png"))
+
+            async def need(sel: str, page: Page = page, tag: str = tag) -> None:
+                if not await on_screen(page, sel):
+                    errors.append(f"{tag}{me}: {sel} cannot be pressed")
+
+            tray = page.locator("[data-a='tab|me']") if tag == "phone-" else None
+            if me == "dandelion":
+                friends(room)
+                if tray:
+                    await tray.click()
+                await snap("friends")
+                await need("#tray .bribe.go")
+                await page.click("#tray .dev >> nth=0", position={"x": 20, "y": 20})
+                await snap("friend-zoom")
+                await need(".v-zoom .bribe.go")
+                await page.keyboard.press("Escape")
+                seven_cards(room)
+                await snap("seven-cards")
+                await need("#tray .gf6")
+            else:
+                clean(room)
+                show(room)
+                if tray:
+                    await tray.click()
+                await snap("tray")
+                await need("#tray .cpn")
+                if tag:
+                    await page.click("[data-a='tab|players']")
+                    await snap("players")
+                await page.click(".hero.me .av")
+                await snap("sheet")
+                await need(".v-hero .hcomp .hc")
+            await page.close()
+        await browser.close()
 
 
 async def main() -> int:
@@ -320,25 +444,39 @@ async def main() -> int:
             errors.append("keyboard: Enter on an action row opened no prompt")
         await views(page, room, out, "", errors)
         # the phone table: one part at a time, picked on the rail
-        await page.set_viewport_size({"width": PHONE[0], "height": PHONE[1]})
-        await page.wait_for_timeout(400)
-        for tab in ("map", "me", "players", "log"):
-            await page.click(f"[data-a='tab|{tab}']")
-            await snap(f"phone-{tab}")
-        await page.click("[data-a='tab|map']")
-        await page.click("[data-a=mapzoom]")
-        await snap("phone-map-large")
-        await page.click("[data-a=mapzoom]")
-        await page.click("[data-a='tab|players']")
-        await page.click(".hero.me .av")
-        await snap("phone-sheet")
-        await page.keyboard.press("Escape")
-        await views(page, room, out, "phone-", errors)
+        for tag, (pw_, ph) in PHONES.items():
+            await page.set_viewport_size({"width": pw_, "height": ph})
+            await page.wait_for_timeout(400)
+            keep = page.locator(".rot-box .btn")
+            if await keep.count():
+                await snap(f"{tag}hint")
+                await keep.click()
+            for tab in ("map", "me", "players", "log"):
+                one = page.locator(f"[data-a='tab|{tab}']")
+                if await one.count():
+                    await one.click()
+                    await snap(f"{tag}{tab}")
+            await page.click("[data-a='tab|map']")
+            await page.click("[data-a=mapzoom]")
+            await snap(f"{tag}map-large")
+            await page.click("[data-a=mapzoom]")
+            await page.click("[data-a='tab|players']")
+            await page.click(".hero.me .av")
+            await snap(f"{tag}sheet")
+            await page.keyboard.press("Escape")
+            await views(page, room, out, tag, errors)
         await page.set_viewport_size({"width": w, "height": h})
         room._to_lobby()
         await page.wait_for_selector(".v-lobby .hc")
         await snap("lobby")
+        for tag, (pw_, ph) in PHONES.items():
+            await page.set_viewport_size({"width": pw_, "height": ph})
+            await snap(f"{tag}lobby")
+            if not await on_screen(page, ".v-lobby .lgo .btn.pri"):
+                errors.append(f"{tag}lobby: Start cannot be pressed")
         await browser.close()
+    for heroes in (("dandelion", "geralt", "triss"), ("yarpen", "triss")):
+        await hero_views(heroes, (w, h), out, errors)
     print("errors:", errors or "none")
     return 1 if errors else 0
 

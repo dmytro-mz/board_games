@@ -1,6 +1,6 @@
 """Serve a pre-played Witcher table and screenshot it (visual checks during development).
 
-uv run python scripts/witcher/demo.py [--stage lobby|start|play|travel|battle|over] [--turns 12] [--out shots/witcher/game.png] [--serve]
+uv run python scripts/witcher/demo.py [--stage lobby|start|play|over] [--turns 12] [--out shots/witcher/game.png] [--serve]
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def prepare(
     seed: int = 3,
     heroes: tuple[str, ...] = ("triss", "geralt", "yarpen", "dandelion"),
 ) -> Room:
-    """A room with one human ("Dima", token TOKEN, Triss) and bots, fast-forwarded to `stage`."""
+    """A room with one human ("Dima", token TOKEN, playing heroes[0]) and bots, fast-forwarded to `stage`."""
     room = Room("DEMO", delay_scale=0.0, seed=seed)
     me = room.join(TOKEN, "Dima")
     room.handle(me.id, {"type": "hero", "hero": heroes[0]})
@@ -92,7 +92,7 @@ async def main() -> None:
     from playwright.async_api import async_playwright
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", default="play")
+    ap.add_argument("--stage", default="play", choices=("lobby", "start", "play", "over"))
     ap.add_argument("--turns", type=int, default=8)
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--size", default="1440x900")

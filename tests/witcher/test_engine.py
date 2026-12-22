@@ -184,7 +184,7 @@ def test_side_quest_go_to_and_paid():
 def test_defeating_a_monster_completes_a_defeat_side_quest():
     g = ready(("triss", "geralt"))
     quest(g, 0, "QCC_2")  # side 1: defeat a monster
-    g.on_defeat(0, "bronze")
+    g.on_defeat(0, "bronze", [])
     assert g.P[0]["quest"]["sq"][0] == 1 and g.P[0]["vp"] == 3
 
 

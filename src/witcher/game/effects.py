@@ -24,18 +24,33 @@ def src_of(ctx: Ctx) -> str | None:
 class Effects:
     # ======================================================================================= helpers
     def draw_from(self, deck: list[str], disc: list[str]) -> str | None:
+        """The top card. When a deck runs out its discards become a new one at once (Rules Reference, "Component
+        limitations"), so the last card drawn is not among them."""
+        self.renew(deck, disc)  # only when the discard pile was empty too when the deck ran out
+        cid = deck.pop() if deck else None
+        self.renew(deck, disc)
+        return cid
+
+    def renew(self, deck: list[str], disc: list[str]) -> None:
         if not deck and disc:
             deck.extend(disc)
             disc.clear()
             self.rng.shuffle(deck)
-        return deck.pop() if deck else None
+            self.say(f"The {self.deck_name(deck)} deck ran out: its discard pile is shuffled into a new one")
+
+    def deck_name(self, deck: list[str]) -> str:
+        """What the log calls a deck that has a discard pile."""
+        named = [(f"{D.COL_NAMES[c]} investigation", d) for c, d in self.idecks.items()]
+        named += [(f"{D.COL_NAMES[C.DECK_COL[k]]} quest", d) for k, d in self.qdeck.items()]
+        named += [("foul fate", self.ffdeck), ("good fortune", self.gfdeck)]
+        return next(name for name, d in named if d is deck)
 
     def label(self, ops: Any) -> str:
         t = describe(ops).rstrip(".")
         return t or "Nothing"
 
     def top_up(self, deck: list[str], disc: list[str], n: int) -> None:
-        """Before n cards are looked at or drawn together: a deck too short for that gets its discards back below."""
+        """Before n cards are looked at together: a deck too short for that gets its discards back below."""
         if len(deck) < n and disc:
             self.rng.shuffle(disc)
             deck[:0] = disc
@@ -548,7 +563,7 @@ class Effects:
         p = self.P[seat]
         ids = []
         for _ in range(n):
-            cid = self.draw_from(p["deck"], p["ddisc"])
+            cid = p["deck"].pop() if p["deck"] else None  # what a hero turns down goes under the deck: no discard pile
             if cid:
                 ids.append(cid)
         if not ids:
@@ -1044,10 +1059,10 @@ class Effects:
 
     def retire_task(self, seat: int, h: dict[str, Any]) -> None:
         """A task is done: its card goes away, unless it has a trait (then it stays, for the trait)."""
+        self.ev("task", s=seat, card=h["id"])
         if C.INV[h["id"]]["trait"]:
             h["kind"] = "trait"
             h.pop("task", None)
-            self.ev("held_task_done", s=seat, card=h["id"])
         else:
             self.discard_held(seat, h, tell=False)
 
@@ -1079,9 +1094,15 @@ class Effects:
         self.push(reward, ctx)  # the reward follows the discards (it counts them)
         self.discard_vi_n(seat, ctx, max(1, a["n"]), vis)
 
-    def task_trigger(self, seat: int, kind: str, arg: Any, ctx: Ctx | None = None) -> None:
-        """Something happened (an action was performed, a monster defeated): finish every matching task."""
-        for h in reversed([h for h in self.P[seat]["held"] if h["kind"] == "task" and h["task"][0] == kind]):
+    def tasks_of(self, seat: int) -> list[str]:
+        """The unfinished tasks a hero holds: noted when an action or a battle begins (see `task_trigger`)."""
+        return [h["id"] for h in self.P[seat]["held"] if h["kind"] == "task"]
+
+    def task_trigger(self, seat: int, kind: str, arg: Any, known: list[str]) -> None:
+        """An action was performed or a monster defeated: finish every matching task the hero held when it began
+        (`known`). A card drawn by the very action it asks for waits for the next one."""
+        held = [h for h in self.P[seat]["held"] if h["kind"] == "task" and h["task"][0] == kind and h["id"] in known]
+        for h in reversed(held):
             _k, a, reward = h["task"]
             if kind == "defeat" and a not in ("any", arg):
                 continue
@@ -1214,10 +1235,8 @@ class Effects:
 
     def op_quest_cards(self, ctx: Ctx) -> None:
         seat = ctx["who"]
-        deck = self.qdeck[ctx["deck"]]
-        n = 2 + ctx.get("qextra", 0)
-        self.top_up(deck, self.qdisc[ctx["deck"]], n)
-        ids = [deck.pop() for _ in range(min(n, len(deck)))]
+        deck, disc = self.qdeck[ctx["deck"]], self.qdisc[ctx["deck"]]
+        ids = [c for _ in range(2 + ctx.get("qextra", 0)) if (c := self.draw_from(deck, disc))]
         if not ids:
             return
         self.ev("questdraw", s=seat, n=len(ids))
@@ -1365,7 +1384,7 @@ class Effects:
         self.ev("action", s=seat, r=row)
         name = D.HEROES[p["hero"]]["special"] if row == "special" else row
         self.say(f"{self.name(seat)} takes the {name} action", seat)
-        ctx = self.ctx(seat, row=row)
+        ctx = self.ctx(seat, row=row, tasks=self.tasks_of(seat))
         ops: list[Any] = []
         if cell["ff"]:
             ops += [("hook", "action"), ("ff_token", row)]
@@ -1374,9 +1393,9 @@ class Effects:
 
     def op_after_act(self, ctx: Ctx, row: str) -> None:
         seat = ctx["who"]
-        self.task_trigger(seat, "act", row)
+        self.task_trigger(seat, "act", row, ctx["tasks"])
         if row == "travel" and ctx.get("routes", 0) >= 2:
-            self.task_trigger(seat, "act", "travel2")
+            self.task_trigger(seat, "act", "travel2", ctx["tasks"])
 
     def op_a_rest(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1501,9 +1520,9 @@ class Effects:
         self.turn["flags"]["nomove"] = True
 
     def cu_teleport(self, ctx: Ctx) -> None:
+        """One or two routes more than the action's own one or two; the war track advances once they are travelled."""
         ctx["maxr"] = ctx.get("maxr", 2) + 2
         ctx["tele"] = True
-        self.advance_war()
 
     def cu_dryads(self, ctx: Ctx) -> None:
         ctx["anywhere"] = True
@@ -1512,7 +1531,8 @@ class Effects:
         seat = ctx["who"]
         if self.turn["flags"].pop("nomove", False):
             return self.say(f"{self.name(seat)} cannot move", seat)
-        self.move_prompt(seat, ctx, ctx.get("maxr", 2), anywhere=ctx.get("anywhere", False), action=True)
+        minr = 2 if ctx.get("tele") else 1  # the marker paid for at least one route more
+        self.move_prompt(seat, ctx, ctx.get("maxr", 2), anywhere=ctx.get("anywhere", False), action=True, minr=minr)
 
     def move_prompt(
         self,
@@ -1521,9 +1541,10 @@ class Effects:
         maxr: int,
         anywhere: bool = False,
         action: bool = False,
-        skip: bool = False,
         minr: int = 1,
     ) -> None:
+        """Where to? The prompt says what kind of journey it is, because only a travel action gives leads and draws
+        attention on two routes (`action`), and what else it brings (`war`: Teleportation)."""
         p = self.P[seat]
         opts = []
         if anywhere:
@@ -1534,11 +1555,11 @@ class Effects:
                     opts.append({"to": to, "n": n, "gold": g})
         if not opts:
             return
-        self.ask("move", seat, ("go", seat, action, ctx), opts=opts, skip=skip, src=src_of(ctx))
+        war = bool(action and ctx.get("tele"))
+        cont = ("go", seat, action, ctx)
+        self.ask("move", seat, cont, opts=opts, action=action, anywhere=anywhere, war=war, src=src_of(ctx))
 
     def c_go(self, a: dict[str, Any], seat: int, action: bool, ctx: Ctx) -> None:
-        if a["t"] == "skip":
-            return
         p = self.P[seat]
         gold = next(o["gold"] for o in self._pd["opts"] if o["to"] == a["to"] and o["n"] == a["n"])
         if gold:
@@ -1551,6 +1572,8 @@ class Effects:
         if action and a["n"] >= 2:  # the card comes after the leads of the destination
             self.say(f"{self.name(seat)} drew attention on the road", seat)
             self.push([("ffcard", 1)], ctx)
+        if action and ctx.get("tele"):
+            self.push([("war", 1)], ctx)  # after the journey: the obstacle waits where it ended
         self.arrive(seat, ctx, leads=action)
 
     def arrive(self, seat: int, ctx: Ctx, leads: bool = True) -> None:
@@ -1568,7 +1591,7 @@ class Effects:
         self.say(f"{self.name(seat)} is taken to {loc}", seat)
 
     def op_travel(self, ctx: Ctx, routes: tuple[int, ...]) -> None:
-        self.move_prompt(ctx["who"], ctx, max(routes), skip=False)
+        self.move_prompt(ctx["who"], ctx, max(routes))
 
     def op_trav_post(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1682,24 +1705,23 @@ class Effects:
         top = max(p["vp"] for p in self.P)
         return [i for i, p in enumerate(self.P) if p["vp"] == top]
 
-    def with_leader(self, chooser: int, then: tuple[Any, ...]) -> None:
-        """Run `ld_<then[0]>(leader, *rest)` for the hero with the most VP; with a tie the chooser picks."""
+    def with_leader(self, ctx: Ctx, then: tuple[Any, ...]) -> None:
+        """Run `ld_<then[0]>(leader, *rest)` for the hero with the most VP; with a tie the active hero picks."""
         tied = self.leaders()
         if len(tied) == 1:
             return getattr(self, "ld_" + then[0])(tied[0], *then[1:])
         opts = [{"ok": True, "label": self.name(s)} for s in tied]
-        self.ask("choose", chooser, ("leader", then, tied), opts=opts, why="most_vp")
+        self.ask("choose", self.active, ("leader", then, tied), opts=opts, why="most_vp", src=src_of(ctx))
 
     def c_leader(self, a: dict[str, Any], then: tuple[Any, ...], tied: list[int]) -> None:
         getattr(self, "ld_" + then[0])(tied[a["i"]], *then[1:])
 
     def cu_ally(self, ctx: Ctx) -> None:
-        self.with_leader(ctx["who"], ("ally", ctx["who"]))
+        self.with_leader(ctx, ("ally", ctx["who"]))
 
     def ld_ally(self, top: int, seat: int) -> None:
-        if top != seat:
-            self.add_vp(top, -2)
-            self.add_vp(seat, 2)
+        self.add_vp(top, -2)  # the leader may be the hero: from 1 VP they drop to 0 and end with 2
+        self.add_vp(seat, 2)
 
     def cu_apparition(self, ctx: Ctx) -> None:
         shown = []
@@ -1751,8 +1773,11 @@ class Effects:
         self.ask("count", ctx["who"], ("dark_spend", ctx, i), min=1, max=top, why="markers", note=note, src=src_of(ctx))
 
     def c_dark_spend(self, a: dict[str, Any], ctx: Ctx, i: int) -> None:
-        self.take_charge(ctx["who"], i, a["n"])
+        seat, spell = ctx["who"], self.P[ctx["who"]]["dev"][i]["id"]
+        self.take_charge(seat, i, a["n"])
         self.push([("fate", 3 - a["n"], False)], ctx)
+        if C.DEV[spell]["trait"] == "Spell":  # spent all the same: the Lodge Ring may put each of them back
+            self.push([("ring_offer", spell)] * a["n"], self.ctx(seat))
 
     def cu_plague(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1761,7 +1786,7 @@ class Effects:
             self.push([("hurt", 1, 0, False)], {"who": s})
 
     def cu_blackmail(self, ctx: Ctx) -> None:
-        self.with_leader(ctx["who"], ("blackmail",))
+        self.with_leader(ctx, ("blackmail",))
 
     def ld_blackmail(self, top: int) -> None:
         self.push([("fate", 1, False)], {"who": top})  # their own choice of space; none free: 2 VP
@@ -1802,7 +1827,7 @@ class Effects:
         self.say(f"A silver monster takes the place of a bronze one in the {reg} region")
 
     def cu_lose_most_vp(self, ctx: Ctx, n: int) -> None:
-        self.with_leader(ctx["who"], ("lose", n))
+        self.with_leader(ctx, ("lose", n))
 
     def ld_lose(self, top: int, n: int) -> None:
         self.add_vp(top, -n)

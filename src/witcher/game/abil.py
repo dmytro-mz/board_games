@@ -137,12 +137,14 @@ class Abil:
                 return False
             case "shani":
                 return any(C.INV[c]["setback"] for c in ctx.get("drawn", []))
+            case "teleport" | "dryads":  # one of them settles the journey
+                return not (ctx.get("tele") or ctx.get("anywhere"))
             case "force_delay":
                 return any(not self.P[s]["delayed"] for s in others)
             case "carole" | "carole_pick":
                 return any(sum(self.P[s]["lead"].values()) for s in others)
             case "broker":
-                return p["gold"] > 0 or any(p["lead"].values())
+                return self.has_goods(seat)
             case "bernie":
                 return bool(self.support_targets(seat, region=True))
             case "chronicles":

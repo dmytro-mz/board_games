@@ -442,3 +442,91 @@ def test_the_config_endpoint_serves_the_catalogue():
         code = client.post("/api/rooms").json()["room"]
         assert client.get(f"/r/{code}").status_code == 200
     assert catalogue()["hero_order"] == list(D.HERO_ORDER)
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        {"type": []},
+        {"type": {"a": 1}},
+        {"type": None},
+        {"type": "hero", "hero": []},
+        {"type": "hero", "hero": {"a": 1}},
+        {"type": "hero", "hero": 3},
+        {"type": "add_bot", "bot": [], "hero": "yarpen"},
+        {"type": "add_bot", "bot": {"key": "wolf"}},
+        {"type": "add_bot", "bot": "wolf", "hero": {}},
+        {"type": "add_bot", "bot": "wolf", "hero": ["yarpen"]},
+        {"type": "remove_seat", "seat": "0"},
+        {"type": "remove_seat", "seat": [0]},
+        {"type": "remove_seat", "seat": True},
+        {"type": "react", "emoji": []},
+        {"type": "settings", "changes": []},
+        *(
+            {"type": "settings", "changes": {key: bad}}
+            for key in ("goal", "random_heroes", "random_seats", "turn_timer", "bot_speed")
+            for bad in ([], {}, None, "x")
+        ),
+    ],
+)
+def test_malformed_lobby_requests_are_refused_politely(msg):
+    room, (host,) = _room(bots=1)
+    before = json.dumps(room.state_for(host.member_id), default=str)
+    with pytest.raises(RoomError):
+        room.handle(host.member_id, msg)
+    assert json.dumps(room.state_for(host.member_id), default=str) == before
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        *(
+            {"type": "action", "action": a}
+            for a in (
+                None,
+                [],
+                "end",
+                {},
+                {"t": []},
+                {"t": {}},
+                {"t": "act", "r": []},
+                {"t": "act", "r": {}},
+                {"t": "trade"},
+                {"t": "trade", "s": [], "give": {}, "get": {}},
+                {"t": "trade", "s": 1, "give": [], "get": None},
+                {"t": "trade", "s": 1, "give": {"g": "1"}, "get": {}},
+                {"t": "trade", "s": 1, "give": {"g": 1.0}, "get": {}},
+                {"t": "bribe", "i": []},
+                {"t": "use", "src": {}, "i": 0, "a": 0, "p": 0, "alt": 0},
+            )
+        ),
+        {"type": "autoplay", "seat": True, "on": True},
+        {"type": "autoplay", "seat": [], "on": True},
+        {"type": "autoplay", "seat": 9, "on": True},
+    ],
+)
+def test_malformed_moves_are_refused_politely(msg):
+    room, (host, _guest, _w) = _two_players_and_a_spectator()
+    step = room._step
+    with pytest.raises(RoomError):
+        room.handle(host.member_id, msg)
+    assert room._step == step
+
+
+def test_after_the_time_is_up_the_seat_only_watches():
+    room, (host, guest, _w) = _two_players_and_a_spectator(turn_timer=60)
+    g = room.game
+    assert g is not None
+    assert host.last_state["game"]["legal"] and not host.last_state["seats"][0]["timed_out"]
+    room._timeout()
+    for inbox in (host, guest):
+        assert [s["timed_out"] for s in inbox.last_state["seats"]] == [True, False]
+    assert host.last_state["game"]["legal"] == []  # nothing glows any more
+    exec_choice = [("inv", "b", 3, 1)]  # a question whose cards only its owner may see
+    g.pending = g.cont = None
+    g.push(exec_choice, g.ctx(0))
+    g.run()
+    shown = room.state_for(host.member_id)["game"]["pending"]
+    assert shown["kind"] == "cards" and shown["cards"] == 3 and "why" not in shown  # and none to answer
+    room._timed_out.clear()
+    assert len(room.state_for(host.member_id)["game"]["pending"]["cards"]) == 3

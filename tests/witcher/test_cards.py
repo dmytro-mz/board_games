@@ -3,7 +3,20 @@
 from __future__ import annotations
 
 import pytest
-from wt_helpers import answer, do, exec_ops, finish_prompts, force_dice, put_card_on_top, ready, start_fight
+from wt_helpers import (
+    answer,
+    dev,
+    do,
+    exec_ops,
+    finish_prompts,
+    force_dice,
+    hand,
+    inv,
+    put_card_on_top,
+    ready,
+    resolve,
+    start_fight,
+)
 
 from witcher.game import cards as C
 from witcher.game import data as D
@@ -92,6 +105,7 @@ def test_two_tasks_for_the_same_action_both_complete():
 def test_a_tie_for_most_vp_is_decided_by_the_active_hero():
     g = ready(("triss", "geralt", "dandelion"))
     g.P[0]["vp"], g.P[1]["vp"], g.P[2]["vp"] = 10, 10, 3
+    g.turn["seat"] = 2
     exec_ops(g, [("custom", "lose_most_vp", (2,))], 2)
     assert g.pending["kind"] == "choose" and g.pending["who"] == 2
     answer(g, "choose", t="pick", i=1)
@@ -133,21 +147,6 @@ def test_region_cards_say_so(cid):
 
 
 # ------------------------------------------------------------------ options a hero cannot fulfil
-def inv(g, seat, cid, kind="trait"):
-    for d in g.idecks.values():
-        if cid in d:
-            d.remove(cid)
-    g.P[seat]["held"].append({"id": cid, "kind": kind, "hk": None, "ch": 0})
-
-
-def resolve(g, cid, seat=0):
-    """Resolve an investigation or foul fate card now."""
-    ops = (C.INV.get(cid) or C.FATE[cid])["ops"]
-    g.pending = g.cont = None
-    g.push(ops, {"who": seat, "card": cid, "kept": False})
-    g.run()
-
-
 def choices(g):
     return [o["ok"] for o in g.pending["opts"]] if g.pending and g.pending["kind"] == "choose" else None
 
@@ -563,20 +562,6 @@ def test_yarpen_draws_from_a_quest_deck_whose_cards_are_all_discarded():
 def offered(g, seat=0):
     """The cards `seat` may use now: (id, with the extra cost)."""
     return {(g.src_id(seat, a), a["p"]) for a in g.legal_actions(seat) if a["t"] == "use"}
-
-
-def hand(g, seat, *ids):
-    for cid in ids:
-        if cid in g.gfdeck:
-            g.gfdeck.remove(cid)
-        g.P[seat]["gf"].append({"id": cid, "ch": None})
-
-
-def dev(g, seat, **cards):
-    for cid, ch in cards.items():
-        if cid in g.P[seat]["deck"]:
-            g.P[seat]["deck"].remove(cid)
-        g.P[seat]["dev"].append({"id": cid, "ch": ch})
 
 
 def test_a_fine_meal_is_offered_for_any_part_of_it():

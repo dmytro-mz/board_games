@@ -52,6 +52,7 @@ class Fight:
             "stage": "start",
             "card": token[2] if token else card,
             "flee": False,
+            "tasks": self.tasks_of(seat),
             "lock": [],
             "outer": self.bt,
         }
@@ -263,7 +264,7 @@ class Fight:
         if defeated:
             self.say(f"{self.name(seat)} defeats {bt['title']}", seat)
             self.discard_token(reg, idx)
-            self.on_defeat(seat, C.MONSTER[cid]["tier"])
+            self.on_defeat(seat, C.MONSTER[cid]["tier"], bt["tasks"])
         elif bt["flee"]:
             self.ask("region", seat, ("flee", reg, cid), regions=list(D.REGION_ADJ[reg]), why="flee", src=cid)
 
@@ -273,7 +274,7 @@ class Fight:
         if idx is not None:
             self.move_monster(reg, idx, a["r"])
 
-    def on_defeat(self, seat: int, tier: str) -> None:
+    def on_defeat(self, seat: int, tier: str, tasks: list[str]) -> None:
         p = self.P[seat]
         q = p["quest"]
         if q:
@@ -285,7 +286,7 @@ class Fight:
                     self.add_vp(seat, vp_)
                     self.quest_event(seat, "side")
                     break
-        self.task_trigger(seat, "defeat", tier)
+        self.task_trigger(seat, "defeat", tier, tasks)
         for o in self.order_from(seat)[1:]:
             if self.region(o) == self.region(seat) and any(d["id"] == "XPDC_11" for d in self.P[o]["dev"]):
                 self.add_vp(o, 2 if tier == "gold" else 1 if tier == "silver" else 0)

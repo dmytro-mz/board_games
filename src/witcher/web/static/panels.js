@@ -3,9 +3,9 @@ import { h, openDialog } from "/static/shared/dom.js";
 import * as A from "./art.js";
 import { cardFace, enemyFace, monsterFace } from "./cards.js";
 import { fmt } from "./text.js";
-import { S, act, card, game, hero, isHost, mySeat, send } from "./state.js";
+import { S, act, asked, card, game, hero, isHost, mySeat, send, timedOut } from "./state.js";
 import { isMuted, getVolume, sfx } from "./sound.js";
-import { REGN, SPECIAL, aj, avatar, ds, esc, patch, sh, sheetBlock } from "./table.js";
+import { REGN, SPECIAL, aj, avatar, bribeBtn, ds, esc, patch, sh, sheetBlock } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 const legalOf = (t) => (game()?.legal || []).filter((a) => a.t === t);
@@ -31,7 +31,7 @@ const WHY = {
   lead: "Choose the colour of the lead", spend: "Which lead do you spend?", give: "Which lead do you give?", take: "Which lead do you take?",
   wound: "Where does the wound go?",  fate: "Where does the foul fate go?", monster: "Where does the monster go?", remove: "Remove it from which region?",
   flee: "Where does it flee to?", drive: "Where does it go?", pull: "Take a foul fate token from which region?", swap: "Which region gets a silver monster?", which: "Which one?", quest: "Keep one quest", keep: "Keep which card?", discard: "Discard which card?",
-  resolve: "Which card do you resolve?", setback: "Which setback do you resolve as well?", swap3: "Three leads of which colour do you want?", cut: "Which hero die stays on the table?", markers: "How many markers do you spend?", spend_ch: "Spend markers from which card?",
+  resolve: "Which card do you resolve?", setback: "Which setback do you resolve as well?", swap3: "Three leads of which colour do you want?", cut: "Which hero die do you not roll?", markers: "How many markers do you spend?", spend_ch: "Spend markers from which card?",
   support: "Whose support quest do you complete?", delay: "Who becomes delayed instead?", suffer: "Who suffers the foul fate?", most_vp: "They share the most VP: who is it?", charge: "Put a marker on which card?", drain: "Which card loses a marker?", companion: "Call on which companion?",
   top: "Keep which card on top?", deck: "Which investigation deck?", qdeck: "Which quest deck do you draw from?", ability: "Use a card?",
   obstacle: "Which obstacle do you face?", rest: "Rest: which wound do you remove?", nenneke: "Which wound do you remove?", heart: "The healing waters", unfate: "Which foul fate token goes away?", flip: "Which wound becomes severe?", sing: "What does your song bring?", gold: "How much gold do you spend?",
@@ -41,7 +41,13 @@ const ROWHINT = {
   rest: "One severe wound, or two minor ones.", nenneke: "One severe wound, or two minor ones.",
   heart: "A minor wound is removed, a severe one becomes minor.",
 };
-const SRC = (pd) => (pd.src && card(pd.src) ? `<div class="srcc">${esc(card(pd.src).title)}</div>` : "");
+/** The card a question comes from, with its words: they say what the answer buys or costs. */
+function SRC(pd) {
+  const c = pd.src && card(pd.src);
+  if (!c) return "";
+  const words = c.text || c.cons || "";
+  return `<div class="srcc">${esc(c.title)}</div>${words ? `<div class="srct">${fmt(words)}</div>` : ""}`;
+}
 /** A number key picks an option: the first nine carry its number. */
 const okey = (i) => (i < 9 ? `<span class="okey">${i + 1}</span>` : ""); // fmt: skip
 
@@ -85,7 +91,7 @@ function dockBody(g, pd) {
     return `${src}<h3>${title}</h3><div class="sub2">${ROWHINT[pd.why] ? ROWHINT[pd.why] + " " : ""}Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}">${okey(i)}<span class="ol">${names[r]}</span>${there(r)}</div>`).join("")}</div>`;
   }
   if (k === "region") return `${src}<h3>${title}</h3>${pd.peek ? `<div class="foes peek"><b>${esc(card(pd.peek).title)}</b>${foeText({ mon: pd.peek })}</div>` : ""}<div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}">${okey(i)}<span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
-  if (k === "move") return `${src}<h3>Where do you go?</h3><div class="sub2">Click a glowing place on the map.</div>`;
+  if (k === "move") return `<h3>Where do you go?</h3><div class="sub2">${pd.src && card(pd.src) ? `${esc(card(pd.src).title)}. ` : ""}Click a glowing place on the map.</div>`;
   if (k === "count") {
     const n = S.ui.count ?? Math.min(pd.max, pd.min ?? 0);
     return `${src}<h3>${title}</h3>${pd.note ? `<div class="sub2">${fmt(pd.note)}</div>` : ""}<div class="stepper"><div class="btn" data-a="cnt|-1">−</div><b>${n}</b><div class="btn" data-a="cnt|1">+</div></div><div class="btn pri wide" data-a="cntok">Confirm</div>`;
@@ -94,7 +100,7 @@ function dockBody(g, pd) {
     const o = pd.offer;
     const side = (m) => Object.entries(m).map(([c, n]) => `<span class="tchip">${c === "g" ? A.sv("coin", 16) : ds(c, 18)}×${n}</span>`).join("") || "nothing";
     return `<h3>${heroName(o.s)} offers a trade</h3><div class="tr"><div><small>You get</small>${side(o.give)}</div><div style="font-size:20px">⇄</div><div><small>You give</small>${side(o.get)}</div></div>
-<div style="display:flex;gap:8px;margin-top:12px"><div class="btn pri" style="flex:1;justify-content:center" data-a="act|${aj({ t: "accept" })}">Accept</div><div class="btn" style="flex:1;justify-content:center" data-a="act|${aj({ t: "decline" })}">Decline</div></div>`;
+<div class="two2"><div class="btn pri" data-a="act|${aj({ t: "accept" })}">Accept</div><div class="btn" data-a="act|${aj({ t: "decline" })}">Decline</div></div>`;
   }
   return "";
 }
@@ -114,7 +120,8 @@ function useMenu(g) {
   const c = card(inst.id);
   const uses = legalOf("use").filter((a) => a.src === u.src && a.i === u.i);
   if (!uses.length) return "";
-  const label = (a) => (a.p ? `Also spend ${fmt(c.abil[a.a].plus)}` : `${c.abil[a.a].cost ? `Spend ${fmt(c.abil[a.a].cost)}: ` : ""}${fmt(c.abil[a.a].effect)}`);
+  const how = ({ pay, plus, effect }, more) => (more ? `Also ${plus}` : pay ? `${pay[0].toUpperCase()}${pay.slice(1)}: ${effect[0].toLowerCase()}${effect.slice(1)}` : effect);
+  const label = (a) => fmt(how(c.abil[a.a], a.p));
   return `<div class="dock"><div class="srcc">${esc(c.title)}</div><h3>How do you use it?</h3><div class="sub2">${fmt(c.text)}</div><div class="opts">${uses.map((a, i) => `<div class="opt go" data-a="act|${aj(a)}">${okey(i)}<span class="ol">${label(a)}</span></div>`).join("")}<div class="opt go" data-a="usex"><span class="ol">Cancel</span></div></div></div>`;
 }
 
@@ -140,11 +147,13 @@ function askHtml() {
 
 function dockHtml(st, g) {
   const pd = g.pending;
-  if (S.ui.ask && pd?.kind === "turn" && pd.who === mySeat()) return askHtml();
-  if (S.ui.usemenu && pd?.kind === "turn" && pd.who === mySeat()) return useMenu(g);
-  if (!pd || g.over || pd.kind === "turn") return "";
-  if (["btstart", "battle", "dice"].includes(pd.kind) || (pd.kind === "cards" && pd.who === mySeat())) return "";
-  if (pd.who !== mySeat()) return `<div class="dock wait"><span class="dots"></span> ${heroName(pd.who)} is ${WAIT[pd.kind] || "deciding"}…</div>`;
+  const mine = asked();
+  if (S.ui.ask && mine?.kind === "turn") return askHtml();
+  if (S.ui.usemenu && mine?.kind === "turn") return useMenu(g);
+  if (!pd || g.over) return "";
+  if (timedOut() && pd.who === mySeat()) return `<div class="dock wait"><span class="dots"></span> Your time ran out: the autopilot finishes this turn</div>`;
+  if (pd.kind === "turn" || ["btstart", "battle", "dice"].includes(pd.kind) || mine?.kind === "cards") return "";
+  if (!mine) return `<div class="dock wait"><span class="dots"></span> ${heroName(pd.who)} is ${WAIT[pd.kind] || "deciding"}…</div>`;
   return `<div class="dock${pd.kind === "move" ? " slim" : ""}">${dockBody(g, pd)}</div>`;
 }
 
@@ -164,7 +173,10 @@ function cardsModal(pd) {
 function zoomModal() {
   const z = S.ui.zoom;
   if (!z) return "";
-  return `<div class="dim" data-a="zoomx"></div><div class="modal v-zoom" data-a="zoomx"><div class="zoomc big">${cardFace(z.id, { ch: z.ch, mine: z.mine })}</div></div>`;
+  const own = game().players[mySeat()]?.dev ?? [];
+  const i = own.findIndex((d) => d.id === z.id); // a card of mine: its markers as they are now, and what I can do with it
+  const face = cardFace(z.id, { ch: i < 0 ? z.ch : own[i].ch, mine: z.mine });
+  return `<div class="dim" data-a="zoomx"></div><div class="modal v-zoom" data-a="zoomx"><div class="zoomc big">${face}</div>${i < 0 ? "" : bribeBtn(i, own[i], " btn pri")}</div>`;
 }
 
 function sheetModal(g) {
@@ -178,14 +190,15 @@ function sheetModal(g) {
   const small = (id, ch) => `<div class="hc" data-a="zoom|${id}${ch == null ? "" : "|" + ch}">${cardFace(id, { ch })}</div>`;
   const quest = p.quest ? `<div class="hq" data-a="zoom|${p.quest.id}">${cardFace(p.quest.id, { mine: p.quest })}</div>` : `<div class="hq none">No quest card</div>`;
   const devs = p.dev.map((d) => small(d.id, d.ch)).join("");
+  const comps = p.comp.length ? `<div class="hcomp"><small>Companions: Command calls on two of them</small>${p.comp.map((id) => small(id)).join("")}</div>` : "";
   const held = p.held.map((x) => small(x.id)).join("");
   const hidden = p.gfn - p.gfup.length;
   const gf = me ? p.gf.map((x) => small(x.id, x.ch)).join("") : p.gfup.map((x) => small(x.id, x.ch)).join("") + (hidden ? `<div class="hgfn">${hidden} good fortune card${hidden > 1 ? "s" : ""} in hand</div>` : "");
   const done = p.done.map((id) => `<div class="hdone" data-a="zoom|${id}" title="${esc(card(id).title)}">${A.sv("check", 30, "#2e7d4f")}</div>`).join("");
-  return `<div class="dim" data-a="sheetx"></div><div class="modal v-hero" style="left:20px;top:28px;width:1400px;height:844px"><div class="mh">${avatar(p.hero, 46, 25, true)}<h2>${hd.title}</h2><span class="sub">${p.vp} VP · ${p.loc}</span><span style="flex:1"></span><div class="btn" data-a="sheetx">✕</div></div>
+  return `<div class="dim" data-a="sheetx"></div><div class="modal v-hero"><div class="mh">${avatar(p.hero, 46, 25, true)}<h2>${hd.title}</h2><span class="sub">${p.vp} VP · ${p.loc}</span><span style="flex:1"></span><div class="btn" data-a="sheetx">✕</div></div>
 <div class="g hs"><div class="hl"><div class="hsheet">${sheetBlock(g, p, false, "", true)}</div>
 <div class="hleads"><div>${["r", "b", "p"].map((c) => cn(c, p.lead[c])).join("")}</div><i></i><div>${["r", "b", "p"].map((c) => pf(c, p.proof[c])).join("")}</div></div>
-<div class="hsmall">${done}${gf}${held}</div></div>
+<div class="hsmall">${done}${gf}${held}</div>${comps}</div>
 <div class="hr">${quest}<div class="hdev">${devs}</div></div></div></div>`;
 }
 
@@ -221,7 +234,7 @@ function battleCards(g, stage) {
         const effect = choice ? go2 || ab.give.map((t) => chip(fmt(t))).join("<small>or</small>") : ab.give.length ? chip(ab.give[0].split(" ").map((t) => fmt(t)).join("")) : `<span class="eff">${fmt(ab.effect)}</span>`;
         const btns = uses.length && !choice ? go(uses[0], "Use") : "";
         const ch = c.chargeable || c.keep ? `<small class="chn">${inst.ch}${fmt("{ch}")}</small>` : "";
-        const html = `<div class="opt ${uses.length ? "go" : "dis"}"><div class="mini2">${A.sv(src === "dev" ? "flame" : "crown", 20, src === "dev" ? "#3f93d8" : "#b98d33")}</div><b class="on">${esc(c.title)}${ch}</b><div class="row form">${ab.cost ? `${chip(plusJoin(ab.cost))}<i>→</i>` : ""}${effect}</div><div class="obtn">${btns}</div></div>`;
+        const html = `<div class="opt ${uses.length ? "go" : "dis"}"><div class="mini2">${A.sv(src === "dev" ? "flame" : "crown", 20, src === "dev" ? "#3f93d8" : "#b98d33")}</div><b class="on">${esc(c.title)}${ch}</b><div class="row form">${ab.cost ? `${/\{(w|ff)\}/.test(ab.cost) ? "<small>suffer</small>" : ""}${chip(plusJoin(ab.cost))}<i>→</i>` : ""}${effect}</div><div class="obtn">${btns}</div></div>`;
         (uses.length ? rows : dim).push(html);
       });
     });
@@ -236,7 +249,7 @@ function battleModal(g) {
   const pd = g.pending;
   const hd = g.players[bt.who];
   const mine = bt.who === mySeat();
-  const actor = pd && pd.who === mySeat() && ["battle", "btstart", "dice"].includes(pd.kind);
+  const actor = ["battle", "btstart", "dice"].includes(asked()?.kind);
   const e = bt.enemy;
   const rolled = bt.dice.length > 0;
   const gold = (k) => A.glyph(k, "#f6dc92", 20);
@@ -269,11 +282,11 @@ function battleModal(g) {
   }
   const opts = [...rows, ...dim].join("") || (rolled && !mine ? `<div class="dwait">${heroName(bt.who)} decides what to play…</div>` : "");
   const more = rows.length + dim.length > 4 ? " many" : "";
-  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${actor ? "Reroll first" : mine ? "Answer the question first" : `${heroName(bt.who)} is fighting`}</div>`;
+  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : `${heroName(bt.who)} is fighting`}</div>`;
   return `<div class="dim"></div><div class="modal v-battle"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span><span style="flex:1"></span>${asideBtn}</div>
 <div class="body"><div id="mon">${enemyFace(bt.card, clauseMark(bt))}</div>
 <div class="bmid"><div class="tray2"><div class="row" id="dice">${dice}</div></div><div class="tray2${more}" id="opts">${opts}</div></div>
-<div class="tray2 bend">${stats.join("")}<div style="flex:1;min-height:14px"></div>${end}</div></div></div>`;
+<div class="tray2 bend"><div class="bstat">${stats.join("")}</div>${end}</div></div></div>`;
 }
 
 // ------------------------------------------------------------------ trade composer
@@ -290,9 +303,9 @@ function tradeModal(g) {
   }).join("");
   const who = cands.length > 1 ? `<div class="seg mini" style="margin:0 0 14px">${cands.map((s) => `<div class="${s === t.s ? "on" : ""}" data-a="trs|${s}">${heroName(s)}</div>`).join("")}</div>` : "";
   const ok = Object.values(t.give).some((v) => v) || Object.values(t.get).some((v) => v);
-  return `<div class="dim" data-a="trx"></div><div class="modal v-trade" style="left:360px;top:130px;width:720px"><div class="mh"><h2>Trade with ${heroName(t.s)}</h2><span style="flex:1"></span><div class="btn" data-a="trx">✕</div></div><div style="padding:18px 24px 22px">${who}
-<div style="display:grid;grid-template-columns:1fr 40px 1fr;gap:10px"><div><small class="cap">You give</small>${row(me, "give")}</div><div style="align-self:center;font-size:24px;text-align:center">⇄</div><div><small class="cap">${heroName(t.s)} gives</small>${row(other, "get")}</div></div>
-<p class="sub2">The other hero must agree. You can talk it over in the chat first.</p><div class="btn pri wide${ok ? "" : " off"}" ${ok ? `data-a="tradego"` : ""}>Offer the trade</div></div></div>`;
+  return `<div class="dim" data-a="trx"></div><div class="modal v-trade"><div class="mh"><h2>Trade with ${heroName(t.s)}</h2><span style="flex:1"></span><div class="btn" data-a="trx">✕</div></div><div class="tbody">${who}
+<div class="tgrid"><div><small class="cap">You give</small>${row(me, "give")}</div><div class="tarr">⇄</div><div><small class="cap">${heroName(t.s)} gives</small>${row(other, "get")}</div></div>
+<p class="sub2">The other hero must agree. Either side may be empty: leads and gold can be given for a promise, which binds nobody. Talk it over in the chat first.</p><div class="btn pri wide${ok ? "" : " off"}" ${ok ? `data-a="tradego"` : ""}>Offer the trade</div></div></div>`;
 }
 
 // ------------------------------------------------------------------ discard piles and game over
@@ -320,7 +333,7 @@ function overModal(st, g) {
     return `<div class="seatr"><b style="width:26px;font:700 20px Cinzel;color:${k ? "#8a7a5a" : "#f0d58a"}">${k + 1}</b>${avatar(p.hero, 46, 26)}<b style="flex:1">${esc(s.name)}${[hero(p.hero).name, hero(p.hero).title].includes(s.name) ? "" : ` <span style="color:#8a95a8;font-weight:500">${hero(p.hero).name}</span>`}</b><span style="color:#9fb0c8">${p.done.length} quest${p.done.length === 1 ? "" : "s"}</span><b style="font:700 24px Cinzel;color:#f4e2a8;width:70px;text-align:right">${p.vp} VP</b></div>`;
   }).join("");
   const won = g.winner === mySeat();
-  return `<div class="dim"></div><div class="modal v-over" style="left:400px;top:150px;width:640px"><div class="mh"><h2>${won ? "Victory!" : "Game over"}</h2><span class="sub">${heroName(g.winner)} wins</span></div><div style="padding:6px 26px 4px">${rows}</div>
+  return `<div class="dim"></div><div class="modal v-over"><div class="mh"><h2>${won ? "Victory!" : "Game over"}</h2><span class="sub">${heroName(g.winner)} wins</span></div><div style="padding:6px 26px 4px">${rows}</div>
 <div style="display:flex;gap:10px;padding:14px 26px 22px">${isHost() ? `<div class="btn pri" style="flex:1;justify-content:center" data-a="send|${aj({ type: "play_again" })}">Play again</div><div class="btn" style="flex:1;justify-content:center" data-a="send|${aj({ type: "to_lobby" })}">Back to the lobby</div>` : `<div class="btn" style="flex:1;justify-content:center;color:#9fb0c8">Waiting for the host…</div>`}<div class="btn" data-a="aside">Look at the board</div></div></div>`;
 }
 
@@ -387,7 +400,7 @@ export function renderPanels(root, st) {
   else if (u.sheet != null) modal = sheetModal(g);
   else if (u.trade) modal = tradeModal(g);
   const own = !!modal;
-  const picking = pd?.kind === "cards" && pd.who === mySeat();
+  const picking = asked()?.kind === "cards";
   const fighting = !!g.bt && pd?.kind !== "turn";
   const back = g.over ? "Results" : picking ? "Back to the cards" : fighting ? "Back to the battle" : "";
   if (!back) u.aside = false;
@@ -560,9 +573,10 @@ export function rulesDialog() {
   ok.focus();
 }
 const RULES = `<p class="sub">Be the hero with the most victory points after someone finishes their ${"third"} quest (the fifth in Epic Adventuring); everyone else takes one more turn.</p>
-<h3>Your turn</h3><ol><li><b>Operations</b> any time, as often as you like: exchange leads for proof, complete side quests, help another hero's support quest, complete your main quest, trade with a hero at your place, use cards.</li>
+<h3>Your turn</h3><ol><li><b>Operations</b> any time, as often as you like: exchange leads for proof, complete side quests, help another hero's support quest, complete your main quest, trade with a hero at your place, use cards. Dandelion may also bribe his Friends: 1 gold places a marker on a Friend card, up to three.</li>
 <li><b>Two actions</b>: Travel, Investigate, Develop, your hero action or Rest. Never the same one twice in a turn. An action needs an open space on your sheet: no action token, no wound.</li>
 <li><b>Obstacles</b>: at the end of your turn you meet one obstacle (a foul fate token or a monster) in your region. With none there, the war track advances.</li></ol>
+<h3>Hero actions</h3><p>Geralt brews: a marker on each of his Potions. Triss prepares: a marker on one Spell. Dandelion sings for 2 gold. Yarpen commands: he uses two of his four companions.</p>
 <h3>Quests</h3><p>Leads (red combat, blue magic, purple diplomacy) turn into proof at your hero's rate. Your main quest needs its proof and you at its place. Side quests ask for a visit or a price; helping others pays 6 VP to you and 3 to them.</p>
 <h3>Trouble</h3><p>A wound covers an action space, and the action stays closed until the wound is gone. Resting removes two minor wounds or one severe one; Ellander, Duén Canell and some cards help too. Foul fate tokens beside an action make you draw a foul fate card first. No room left means losing 2 VP each. Delay costs your next action.</p>
 <h3>Battle</h3><p>Roll the three battle dice and your hero dice. Swords against the enemy's sword number, shields against its shield number; modify with cards, spend a dodge and a sword for a shield. Failures hurt.</p>`;

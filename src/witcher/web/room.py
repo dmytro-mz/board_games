@@ -52,8 +52,8 @@ class Settings:
                 setattr(self, key, value)
             elif key == "turn_timer" and value in TURN_TIMERS and not isinstance(value, bool):
                 self.turn_timer = int(value)
-            elif key == "bot_speed" and value in BOT_SPEEDS:
-                self.bot_speed = str(value)
+            elif key == "bot_speed" and isinstance(value, str) and value in BOT_SPEEDS:
+                self.bot_speed = value
             else:
                 raise RoomError(f"invalid setting {key}={value!r}")
 
@@ -117,6 +117,8 @@ class Room(Table):
     def handle(self, member_id: str, msg: dict[str, Any]) -> dict[str, Any] | None:
         member = self.members[member_id]
         kind = msg.get("type")
+        if not isinstance(kind, str):
+            raise RoomError("invalid request")
         self.last_activity = time.monotonic()
         host_only = {"add_bot", "remove_seat", "settings", "start", "play_again", "to_lobby", "autoplay"}
         if kind in host_only and member_id != self.host_id:
@@ -138,7 +140,7 @@ class Room(Table):
             case "hero":
                 self._choose_hero(member, msg.get("hero"))
             case "add_bot":
-                self._add_bot(str(msg.get("bot", "wolf")), msg.get("hero"))
+                self._add_bot(msg.get("bot", "wolf"), msg.get("hero"))
             case "remove_seat":
                 self._remove_seat(msg.get("seat"))
             case "settings":
@@ -190,28 +192,26 @@ class Room(Table):
         mine = self.seats[seat]
         if hero is None or hero == mine.hero:
             mine.hero = None  # clicking your own hero again lets go of it
-        elif hero in D.HEROES:
-            if hero in self._taken():
-                raise RoomError(f"{D.HEROES[str(hero)]['name']} is already taken")
-            mine.hero = str(hero)
         else:
-            raise RoomError("Unknown hero")
+            mine.hero = self._free_hero(hero)
         self._emit({"kind": "lobby"})
 
-    def _add_bot(self, key: str, hero: object) -> None:
+    def _free_hero(self, hero: object) -> str:
+        if not isinstance(hero, str) or hero not in D.HEROES:
+            raise RoomError("Unknown hero")
+        if hero in self._taken():
+            raise RoomError(f"{D.HEROES[hero]['name']} is already taken")
+        return hero
+
+    def _add_bot(self, key: object, hero: object) -> None:
         self._require_lobby()
-        bot = REGISTRY.get(key)
+        bot = REGISTRY.get(key) if isinstance(key, str) else None
         if bot is None:
             raise RoomError("Unknown bot")
         if len(self.seats) >= MAX_SEATS:
             raise RoomError("All four seats are taken")
-        if hero is not None:
-            if hero not in D.HEROES:
-                raise RoomError("Unknown hero")
-            if hero in self._taken():
-                raise RoomError(f"{D.HEROES[str(hero)]['name']} is already taken")
-        name = D.HEROES[str(hero)]["name"] if hero else bot.label
-        self.seats.append(Seat(name=name, bot=key, hero=str(hero) if hero else None))
+        own = None if hero is None else self._free_hero(hero)
+        self.seats.append(Seat(name=D.HEROES[own]["name"] if own else bot.label, bot=bot.key, hero=own))
         self._emit({"kind": "lobby"})
 
     def _remove_seat(self, seat: object) -> None:
@@ -222,7 +222,7 @@ class Room(Table):
         self._emit({"kind": "lobby"})
 
     def _set_autoplay(self, seat: object, on: bool) -> None:
-        if self.status != "playing" or not isinstance(seat, int) or not 0 <= seat < len(self.seats):
+        if self.status != "playing" or type(seat) is not int or not 0 <= seat < len(self.seats):
             raise RoomError("No such seat")
         target = self.seats[seat]
         if target.is_bot:
@@ -294,7 +294,11 @@ class Room(Table):
 
     def _is_auto(self, seat: int) -> bool:
         s = self.seats[seat]
-        return s.is_bot or s.autoplay or self._clock_key(seat) in self._timed_out
+        return s.is_bot or s.autoplay or self._timed(seat)
+
+    def _timed(self, seat: int) -> bool:
+        """The seat ran out of time and the autopilot finishes its turn."""
+        return self.status == "playing" and self._clock_key(seat) in self._timed_out
 
     def _clock_key(self, seat: int) -> tuple[Any, ...]:
         """One seat's thinking time in one turn (the setup, when quests are picked, counts as a turn of its own)."""
@@ -429,6 +433,7 @@ class Room(Table):
                     "hero": s.hero,
                     "connected": True if member is None else member.connections > 0,
                     "autoplay": s.autoplay,
+                    "timed_out": self._timed(i),
                 }
             )
         seated = {s.member_id for s in self.seats}
@@ -437,9 +442,13 @@ class Room(Table):
             for m in self.members.values()
             if m.id not in seated
         ]
+        # a seat whose time ran out only watches until the turn is over: no actions, no question to answer
+        mine = you is not None and not self._timed(you)
         game = self.game.snapshot(you) if self.game is not None else None
-        if game is not None:
-            game["legal"] = self.game.legal_actions(you) if you is not None else []
+        if self.game is not None and game is not None:
+            game["legal"] = self.game.legal_actions(you) if you is not None and mine else []
+            if you is not None and not mine:
+                game["pending"] = self.game.pending_public(None)
             if self._deadline is not None:
                 game["time_left"] = round(max(0.0, self._deadline[1] - time.monotonic()), 2)
                 game["time_total"] = self.settings.turn_timer
