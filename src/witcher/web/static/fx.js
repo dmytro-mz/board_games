@@ -1,7 +1,8 @@
 // Motion and sound for what just happened: floating numbers, dice, card reveals, banners. Everything here ends by itself.
+import { toast } from "/static/shared/dom.js";
 import * as A from "./art.js";
 import { cardFace, enemyFace } from "./cards.js";
-import { S, card, hero, mySeat } from "./state.js";
+import { S, asked, card, hero, mySeat } from "./state.js";
 import { sfx } from "./sound.js";
 import { ICONS } from "./text.js";
 import { reducedMotion, stageScale } from "./app.js";
@@ -17,6 +18,13 @@ function at(el, dx = 0, dy = 0) {
   return [(r.left - s.left + r.width / 2) / k + dx, (r.top - s.top + r.height / 2) / k + dy];
 }
 const shown = (el) => !!el && el.getClientRects().length > 0;
+/** Shown, and not scrolled out of the window (a phone). */
+function inView(el) {
+  if (!shown(el)) return false;
+  const r = el.getBoundingClientRect();
+  const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+  return x > 0 && y > 0 && x < innerWidth && y < innerHeight;
+}
 
 /** A dialog, prompt, travel card or menu is open: floating numbers and banners would draw over it, so they are left out. */
 function overlayOpen() {
@@ -26,7 +34,7 @@ function overlayOpen() {
 function float(el, html, cls = "") {
   if (!shown(el) || reducedMotion() || overlayOpen()) return;
   const [x0, y] = at(el);
-  const x = Math.min(x0, $("app").offsetWidth - 70);
+  const x = Math.max(70, Math.min(x0, $("app").offsetWidth - 70));
   const f = document.createElement("div");
   f.className = `floater ${cls}`;
   f.style.left = `${x}px`;
@@ -37,6 +45,18 @@ function float(el, html, cls = "") {
 }
 
 const playerEl = (seat) => document.querySelector(`.hero[data-seat="${seat}"]`);
+const tabEl = (name) => document.querySelector(`.rt[data-a="tab|${name}"]`);
+// the parts of a player card that numbers rise from, and what stands for them in your own tray
+const INTRAY = { ".res.gold": ".sport", ".rrow": ".lcols", ".vp": ".qcard" };
+/** Where to show what happens to a hero: their player card (or a part of it). On a phone that may be out of sight: then
+ * your own tray, else the tab that leads there. */
+function spot(seat, part = "") {
+  const own = seat === mySeat();
+  const panel = playerEl(seat);
+  const tray = (sel) => own && document.querySelector(`#tray ${sel}`);
+  const places = [part && panel?.querySelector(part), panel, INTRAY[part] && tray(INTRAY[part]), tray(".sport"), own && tabEl("me"), !own && tabEl("players"), tabEl("map")];
+  return places.find(inView);
+}
 
 // ------------------------------------------------------------------ reveals: a card that turns over beside the board
 // A reveal sits over the player column, under every dock and dialog, lasts at most 1.4 s (less while others wait), at
@@ -129,11 +149,14 @@ function banner(text, cls = "") {
 }
 
 // ------------------------------------------------------------------ flights: one-off, transform and opacity only, under 0.7 s
-/** A new monster flies from the war track to its obstacle zone, which gives a small bump when it lands. */
-function monsterFlight(reg) {
-  const from = document.querySelector(".wt4");
-  const zone = document.querySelector(`.zone4[data-key="z-${reg}"]`);
-  if (reducedMotion() || !shown(from) || !shown(zone)) return;
+const zoneEl = (reg) => document.querySelector(`.zone4[data-key="z-${reg}"]`);
+const bump = (el) => !reducedMotion() && el?.animate([{ transform: "scale(1)" }, { transform: "scale(1.07)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+/** A monster flies to an obstacle zone (from the war track, or from the zone it leaves), which gives a small bump when it lands. */
+function monsterFlight(from, reg) {
+  const zone = zoneEl(reg);
+  if (reducedMotion()) return;
+  if (!shown(zone)) return float(tabEl("map"), A.sv("monster", 26, "#f0c890"), "up"); // a phone that shows something else
+  if (!shown(from)) return bump(zone);
   const [x0, y0] = at(from);
   const [x1, y1] = at(zone);
   const f = document.createElement("div");
@@ -154,8 +177,32 @@ function monsterFlight(reg) {
   );
   a.onfinish = a.oncancel = () => {
     f.remove();
-    zone.animate([{ transform: "scale(1)" }, { transform: "scale(1.07)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    bump(zone);
   };
+}
+
+/** A card leaves a hero for its discard pile: its title on a slip that lifts off, tips over and fades. */
+function cardLeaves(seat, id) {
+  const el = spot(seat);
+  if (reducedMotion() || !el || overlayOpen()) return;
+  const [x0, y] = at(el);
+  const x = Math.max(110, Math.min(x0, $("app").offsetWidth - 110));
+  const f = document.createElement("div");
+  f.className = "slip";
+  f.textContent = card(id).title;
+  f.style.left = `${x}px`;
+  f.style.top = `${y}px`;
+  $("tbl").append(f);
+  const a = f.animate(
+    [
+      { transform: "translate(-50%,-50%) scale(.7)", opacity: 0 },
+      { transform: "translate(-50%,-110%) scale(1)", opacity: 1, offset: 0.25 },
+      { transform: "translate(-50%,-110%) scale(1)", opacity: 1, offset: 0.6 },
+      { transform: "translate(-50%,40%) rotate(14deg) scale(.8)", opacity: 0 },
+    ],
+    { duration: 1100, easing: "ease-in-out" },
+  );
+  a.onfinish = a.oncancel = () => f.remove();
 }
 
 /** The token that just landed on a space of the sheet in the tray (when the tray shows that hero). */
@@ -329,10 +376,11 @@ export function playEvents(events, prev, next) {
   const seen = {};
   const rolls = heroRolls(events);
   const results = [...unseenBattles(events, prev), ...rolls];
-  const asked = !g.over && g.pending?.who === me && g.pending.kind !== "turn";
+  const mine = asked(next); // a question of this player's own
+  const waits = !!mine && mine.kind !== "turn";
   if (results.length) {
     const last = results.at(-1);
-    if (asked && last.s === me) {
+    if (waits && last.s === me) {
       last.hold = true; // it goes away as the question appears
       const before = results.slice(-3, -1).reduce((ms, b) => ms + settled(b) + 1720, 0);
       holdBack(before + settled(last) + READ);
@@ -348,16 +396,16 @@ export function playEvents(events, prev, next) {
   for (const e of events) {
     switch (e.e) {
       case "gold":
-        later(() => (float(playerEl(e.s)?.querySelector(".res.gold"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS.gold()}`, e.n > 0 ? "up" : "down"), e.n > 0 ? sfx.coin() : sfx.spend()), step("gold"));
+        later(() => (float(spot(e.s, ".res.gold"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS.gold()}`, e.n > 0 ? "up" : "down"), e.n > 0 ? sfx.coin() : sfx.spend()), step("gold"));
         break;
       case "lead":
-        later(() => (float(playerEl(e.s)?.querySelector(".rrow"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS[e.c]()}`, e.n > 0 ? "up" : "down"), e.n > 0 ? sfx.lead() : sfx.spend()), step("lead", 170));
+        later(() => (float(spot(e.s, ".rrow"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS[e.c]()}`, e.n > 0 ? "up" : "down"), e.n > 0 ? sfx.lead() : sfx.spend()), step("lead", 170));
         break;
       case "proof":
-        later(() => (float(playerEl(e.s)?.querySelector(".rrow"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS[e.c + "p"]()}`, "up"), e.n > 0 && sfx.proof()), step("proof", 220));
+        later(() => (float(spot(e.s, ".rrow"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS[e.c + "p"]()}`, "up"), e.n > 0 && sfx.proof()), step("proof", 220));
         break;
       case "vp":
-        later(() => (float(playerEl(e.s)?.querySelector(".vp"), `${e.n > 0 ? "+" : ""}${e.n} VP`, e.n > 0 ? "up vp" : "down vp"), e.n > 0 ? sfx.vp() : sfx.loseVp()), step("vp", 260) + 120);
+        later(() => (float(spot(e.s, ".vp"), `${e.n > 0 ? "+" : ""}${e.n} VP`, e.n > 0 ? "up vp" : "down vp"), e.n > 0 ? sfx.vp() : sfx.loseVp()), step("vp", 260) + 120);
         break;
       case "turn":
         later(() => banner(e.s === me ? "Your turn" : `${hero(g.players[e.s].hero).name}'s turn`, e.s === me ? "mine" : ""), 100);
@@ -428,14 +476,20 @@ export function playEvents(events, prev, next) {
         }, 200);
         break;
       case "mon_in":
-        later(() => (sfx.monster(), monsterFlight(e.reg)), step("mon", 300));
+        later(() => (sfx.monster(), monsterFlight(document.querySelector(".wt4"), e.reg)), step("mon", 300));
+        break;
+      case "mon_move":
+        later(() => (sfx.monster(), monsterFlight(zoneEl(e.a), e.b)), step("mon", 300) + 150);
+        break;
+      case "mon_out":
+        later(() => (sfx.flip(), bump(zoneEl(e.reg))), step("mon", 300));
         break;
       case "mon_flip":
         later(() => sfx.flip(), 80);
         break;
       case "invdraw": {
         // cards turned face up for everybody; the hero who picks among them has them in front already
-        const picking = g.pending?.kind === "cards" && g.pending.who === me;
+        const picking = mine?.kind === "cards";
         if (!e.reveal || !e.cards || (e.s === me && picking)) break;
         const who = e.s === me ? "You reveal" : `${hero(g.players[e.s].hero).name} reveals`;
         revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), revealMany(e.cards, `${who} ${e.cards.length === 1 ? "a card" : `${e.cards.length} cards`}`, 2400 + e.cards.length * 500)));
@@ -451,14 +505,39 @@ export function playEvents(events, prev, next) {
         revealLater(lag + step("rev", 400) + 150, () => {
           sfx.draw();
           if (e.s === me && e.card) reveal(e.card, "You draw a good fortune card");
-          else float(playerEl(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up");
+          else float(spot(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up");
         });
         break;
       case "dev":
-        later(() => (sfx.draw(), float(playerEl(e.s), `+1 ${A.sv("book", 16, "#9fb0c8")}`, "up")), step("dev", 300));
+        later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("book", 16, "#9fb0c8")}`, "up")), step("dev", 300));
         break;
       case "charge":
         later(() => e.n > 0 && sfx.charge(), step("ch", 150));
+        break;
+      case "dev_out":
+      case "gf_out":
+        later(() => (sfx.flip(), cardLeaves(e.s, e.card)), step("out", 350) + 100);
+        break;
+      case "held_in":
+        later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("scroll", 16, "#c9b48a")}`, "up")), step("held", 250) + 100);
+        break;
+      case "held_ch":
+        later(() => sfx.charge(), step("ch", 150));
+        break;
+      case "task":
+        later(() => (sfx.quest(), float(spot(e.s, ".hrow"), `${A.sv("check", 18, "#7fe0a6")} Task done`, "up")), step("task", 300) + 80);
+        break;
+      case "unfate":
+        if (!e.draw) later(() => (sfx.heal(), float(spot(e.s, ".tks"), `−1 ${ICONS.ff()}`, "up")), step("heal", 200));
+        break;
+      case "stand":
+        later(() => sfx.token(), 60);
+        break;
+      case "declined":
+        if (e.o === me) later(() => (sfx.fail(), toast(`${hero(g.players[e.s].hero).name} declines your trade`)), 60);
+        break;
+      case "traded":
+        later(() => (sfx.coin(), e.s === me && toast(`${hero(g.players[e.o].hero).name} accepts your trade`)), 60);
         break;
       case "peek":
         if (e.s === me && e.cards) revealLater(lag + 100, () => (sfx.flip(), revealMany(e.cards, "On top of the deck, the first one on the left", 6000)));
@@ -472,7 +551,7 @@ export function playEvents(events, prev, next) {
         later(() => sfx.draw(), 100);
         break;
       case "delay":
-        later(() => (sfx.delay(), float(playerEl(e.s), "zZz", "down")), 100);
+        later(() => (sfx.delay(), float(spot(e.s), "zZz", "down")), 100);
         break;
       case "ability":
         later(() => sfx.select(), 50);
@@ -502,8 +581,7 @@ export function showReaction(msg) {
   S.reacts[msg.seat] = msg.emoji;
   S.hooks.render();
   sfx.chat();
-  const el = playerEl(msg.seat);
-  if (el) float(el.querySelector(".av"), `<span style="font-size:34px">${msg.emoji}</span>`, "emoji");
+  float(spot(msg.seat, ".av"), `<span style="font-size:34px">${msg.emoji}</span>`, "emoji");
   later(() => {
     delete S.reacts[msg.seat];
     S.hooks.render();

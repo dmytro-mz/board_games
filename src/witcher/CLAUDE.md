@@ -21,9 +21,12 @@ witcher/game/      rules engine, pure Python, no I/O                            
   abil.py          abilities of development and good fortune cards: who can use what now, and using it
 witcher/bots/      wolf.py (heuristic player: prompts, battle, turn plan) · worth.py (what effects, wounds, fights and
                    regions are worth to a hero; one `Worth` per decision) · last.py (the last turn: a search for the most
-                   VP that can still be had) · base.py (Bot, RandomBot) · REGISTRY: wolf
+                   VP that can still be had) · tables.py (what games of the Wolf against itself say about each
+                   development card) · base.py (Bot, RandomBot) · REGISTRY: wolf
 witcher/runner.py  play_game(bots, heroes, seed)        witcher/cli.py  `bg witcher eval -a wolf,random -n 50`
-witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (vanilla ES-module client)
+witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (vanilla ES-module client: app.js socket, layout,
+                   clicks · table.js map, player cards, tray · panels.js prompts and dialogs · fx.js motion and sound ·
+                   cards.js + art.js drawings · lobby.js · style.css the pieces, game.css motion, dialogs, phones)
 ```
 
 ## Commands
@@ -32,8 +35,12 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Random games with the invariants checked after every step: `uv run python scripts/witcher/fuzz.py -n 100 [--epic]`
 - Bot strength: `uv run bg witcher eval -a wolf,random -n 50` · `uv run python scripts/witcher/duel.py -n 20 -a wolf,wolf,random`
 - See the UI: `uv run python scripts/witcher/demo.py --stage lobby|start|play|over --out shots/witcher/x.png` · every
-  dialog, prompt and result on the desktop and the phone table: `uv run python scripts/witcher/shot.py`
-- Click through whole games in Chrome: `uv run python scripts/witcher/ui_check.py [--steps 3000] [--shots] [--size WxH]`
+  dialog, prompt and result on the desktop and on a phone held sideways and upright: `uv run python scripts/witcher/shot.py`
+- Click through whole games in Chrome, once as every hero: `uv run python scripts/witcher/ui_check.py [--hero dandelion]
+  [--steps 3000] [--shots] [--size WxH] [--motion]`. It presses controls where a finger would: one that something else covers
+  is an error, and so is an animation that never ends.
+- Toasts, sounds and motion of every kind of event, on the desktop and on a phone: `uv run python scripts/witcher/fx_check.py
+  [--shots]` (each shows and sounds, ends, asks for no frames afterwards, and leaves no nodes or listeners behind)
 
 ## Rules engine
 
@@ -69,9 +76,46 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   Good fortune cards in play with markers are open (`gfup`). `view(seat, rng)` deals everything unknown again for a bot and
   blanks the seed, the last events and the log.
 - Turn timer (`room.py`): the active hero's clock stops while another seat decides. When it runs out the seat is marked and
-  `plan()` plays it like a bot until the turn ends.
+  `plan()` plays it like a bot until the turn ends; meanwhile its player gets no legal actions and no question
+  (`timed_out` in `seats`; the client asks `state.js` `asked()`, never `pending.who` alone).
+- **Every kind of action has a control.** `tests/witcher/test_client.py` compares the engine's action types with the
+  client's source; `ui_check.py` compares the legal actions with the page at every step, for every hero, and fails with
+  `no control for …`.
+- A deck that runs out is renewed at once (`draw_from`). A task is finished only by an action or battle that began when the
+  hero held the card already (`task_trigger`, `known`). A `move` prompt says whether it is a travel action.
+
+## The Wolf
+
+- **(owner)** It is mainly for testing; people play this game mostly against each other. The heroes are uneven when it plays all
+  of them (with four Wolves Geralt wins about half the games, Triss about one in ten in Epic): known, and not to be tuned
+  further with long self-play runs. A rule change still has to reach it (legal, never stalling).
+
+## Client layouts
+
+- 1440x900 stage, scaled (`app.js` `fit`). Below 520 px high or 900 px wide the compact layout (`#vp.cmp`): the lobby scrolls,
+  the table shows one part at a time on a rail of tabs. Held upright (`#vp.up`) the map and the tray share a tab, the rail
+  lies at the bottom and dialogs have one column. Controls there are at least 40 px where a finger has to hit them.
+- Numbers that float and cards that leave rise from the hero's player card; where a phone does not show it, from your own tray,
+  else from the tab that leads there (`fx.js` `spot`). A new event needs a `case` in `playEvents` or a line in `SILENT`
+  (`tests/witcher/test_client.py`).
+- Heroes on the map: `table.js` `spots()` fits the group into its place and moves it (or hangs it below the place) where it
+  would cover a neighbour's leads or name.
 
 ## Readings of the rules (ambiguous or decided here; ask the owner before changing)
+
+**Decided, unverified** (review 5: neither the rulebooks nor the FAQ settle them, the printed cards were not seen):
+
+- The Viy of Maribor: the gold monster of the failed sword and the one placed "if the creature escaped" are **one** monster:
+  the consequence only repeats the outcome of the fight.
+- Cover Your Tracks: the foul fate token is placed in a region **whatever the roll** ("Then, place…" is a sentence of its own;
+  cards that make a second effect depend on the first say "if you do" or join them with "and").
+- Teleportation: the marker adds one or two routes to the action's one or two, so the journey is 2-4 routes long; the war
+  track advances **after** the move ("if you do"), in the region where it ended, before the foul fate card of the road.
+- Dark Times spends markers "without resolving the effect", but spends them: with a Spell the Lodge Ring may put each one back.
+- Shadows of the Past **places** its wound on the travel action; that is not "suffering" one (the Rules Reference words the two
+  differently), so Dwarven Chainmail and White Raffard's Decoction do not prevent it. The same goes for Dangerous Travel.
+
+Others:
 
 - **(owner)** The printed support chart is only a reminder and is not shown; a support quest costs what the owner's card says
   (returned to the supply), the helper gets 6 VP, the owner 3 VP. A free "go to" side quest is never automatic; ending the turn

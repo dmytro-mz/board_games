@@ -46,7 +46,6 @@ def _new_player(hero: str, seat: int) -> dict[str, Any]:
         "armor": [0, 0] if hero == "yarpen" else [],
         "dev": [],
         "deck": [],
-        "ddisc": [],
         "gf": [],
         "held": [],
         "quest": None,
@@ -362,6 +361,11 @@ class Game(Effects, Fight, Abil):
                 out.append(q)
         return out
 
+    def has_goods(self, seat: int) -> bool:
+        """Anything to trade with: leads or gold."""
+        p = self.P[seat]
+        return p["gold"] > 0 or any(p["lead"].values())
+
     def free_rows(self, seat: int) -> list[str]:
         p = self.P[seat]
         t = self.turn
@@ -388,7 +392,8 @@ class Game(Effects, Fight, Abil):
         if self.main_ready(seat):
             out.append({"t": "main"})
         for q in self.order_from(seat)[1:]:
-            if self.P[q]["loc"] == p["loc"] and (p["gold"] or any(p["lead"].values())):
+            # leads or gold on one side are enough: they may be given for a promise (Rules Reference, "Trading")
+            if self.P[q]["loc"] == p["loc"] and (self.has_goods(seat) or self.has_goods(q)):
                 out.append({"t": "trade", "s": q})
         if p["hero"] == "dandelion" and p["gold"] >= 1:
             for k, d in enumerate(p["dev"]):
@@ -432,9 +437,7 @@ class Game(Effects, Fight, Abil):
                 [{"t": "skip"}] if pd.get("skip") else []
             )
         if k == "move":
-            return [{"t": "go", "to": o["to"], "n": o["n"]} for o in pd["opts"]] + (
-                [{"t": "skip"}] if pd.get("skip") else []
-            )
+            return [{"t": "go", "to": o["to"], "n": o["n"]} for o in pd["opts"]]
         if k == "count":
             return [{"t": "n", "n": i} for i in range(pd.get("min", 0), pd["max"] + 1)]
         if k == "trade":
@@ -614,7 +617,7 @@ class Game(Effects, Fight, Abil):
     def c_trade(self, a: Action, seat: int, o: int, offer: dict[str, Any]) -> None:
         if a["t"] == "decline":
             self.say(f"{self.name(o)} declines the trade", o)
-            self.ev("declined", s=o)
+            self.ev("declined", s=o, o=seat)
             return
         self._affordable(seat, offer["give"])
         self._affordable(o, offer["get"])
@@ -655,7 +658,7 @@ class Game(Effects, Fight, Abil):
             for m in z["mon"]:
                 see(m["id"])
         for p in self.P:
-            for cid in (*p["deck"], *p["ddisc"]):
+            for cid in p["deck"]:
                 see(cid)
             for d in p["dev"]:
                 see(d["id"])

@@ -7,7 +7,17 @@ from typing import Any
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.lore import LORE
-from witcher.game.text import ability_text, battle_text, clause_lines, cost_text, describe, effect_text
+from witcher.game.text import (
+    BRIBE,
+    BRIEF,
+    ability_text,
+    battle_text,
+    clause_lines,
+    cost_text,
+    describe,
+    effect_text,
+    pay_text,
+)
 
 
 def _enemy(stats: dict[str, int], clauses: dict[str, Any]) -> dict[str, Any]:
@@ -35,8 +45,9 @@ def _abil(c: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "when": a["when"],
                 "text": ability_text(a),
-                "cost": cost_text(a["cost"]),
-                "plus": cost_text(a["plus"][0]) if a["plus"] else None,
+                "cost": cost_text(a["cost"]),  # the icons alone, for the battle dialog
+                "pay": pay_text(a["cost"]),  # in words: spend or suffer
+                "plus": pay_text(a["plus"][0]) if a["plus"] else None,
                 "give": [" ".join(("{" + k + "}") * n for k, n in alt.items()) for alt in gives],  # one, or a choice
                 "effect": effect[:1].upper() + effect[1:],
             }
@@ -117,12 +128,13 @@ def cards_public() -> dict[str, Any]:
             "ch0": c["ch0"],
             "friend": c["friend"],
             "chargeable": c["chargeable"],
-            "text": " ".join(ability_text(a) for a in c["abil"] if a["when"] != "passive")
-            or ability_text(c["abil"][0]),
+            "text": " ".join([*(ability_text(a) for a in c["abil"]), *([BRIBE] if c["friend"] else [])]),
             "abil": _abil(c),
         }
     for cid, c in C.COMPANION.items():
-        out[cid] = {"kind": "companion", "title": c["title"], "text": describe(c["ops"])}
+        op = c["ops"][0]
+        brief = BRIEF[op[1] if op[0] == "custom" else op[0]]
+        out[cid] = {"kind": "companion", "title": c["title"], "text": describe(c["ops"]), "brief": brief}
     for k, v in C.HELD.items():
         out["held:" + k] = {"kind": "held", "title": v["title"]}
     return out

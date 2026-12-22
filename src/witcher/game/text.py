@@ -64,7 +64,7 @@ CUSTOM: dict[str, str] = {
     "shani_plus": "Draw an investigation card for each setback discarded",
     "dryads": "Move to any location instead",
     "no_move": "Do not move",
-    "teleport": "Move 1 or 2 more routes, advance the war track",
+    "teleport": "Move along 1 or 2 more routes, then advance the war track",
     "divination": "Look at the top 2 cards of any deck: one stays on top, one goes under",
     "lodge_ring": "Put a {ch} back on that Spell",
     "codringher": "Draw 1 more investigation card, resolve 1",
@@ -74,11 +74,18 @@ CUSTOM: dict[str, str] = {
     "myhrman": "Remove a {ff} from your sheet: another hero in your region suffers {ff}",
     "ignore_sheet_fate": "Ignore the {ff} on your sheet",
     "ignore_ff": "Ignore the {ff} in your region",
-    "banner": "Use one more companion",
+    "banner": "Use one more companion; the same companion may be used twice",
     "signet": "Look at the top 2 foul fate or good fortune cards",
     "chronicles": "Receive 1 VP for each completed side and support quest",
 }
 
+
+BRIEF = {  # Yarpen's companions in a few icons: his tray has a line for each
+    "yannic": "{L} → {L}",
+    "drive_off": "{en}/{ff} away",
+    "gold": "+1{gold}",
+    "charge": "2× {ch}",
+}
 
 STAT = {"now": "sh"}  # which result the "for each ... short" of the clause being described counts
 
@@ -160,6 +167,14 @@ def cost_text(c: dict[str, int]) -> str:
         if c.get(k):
             out.append(n_icon(c[k], k))
     return " ".join(out)
+
+
+def pay_text(cost: dict[str, int]) -> str:
+    """What using an ability takes: resources are spent, a wound or a foul fate token is suffered."""
+    taken = {k: n for k, n in cost.items() if k in ("ff", "w")}
+    spent = {k: n for k, n in cost.items() if k not in taken}
+    parts = [f"{verb} {cost_text(c)}" for verb, c in (("spend", spent), ("suffer", taken)) if c]
+    return " and ".join(parts)
 
 
 def one(op: tuple[Any, ...]) -> str:
@@ -278,7 +293,8 @@ def one(op: tuple[Any, ...]) -> str:
         if len(opts) > 2 and not opts[-1]:
             return "You may " + ", or ".join(lc1(inline(o)) for o in opts[:-1])
         sep = ", or " if any(len(o) > 1 for o in opts) else " or "
-        return sep.join((lc1(inline(o)) if i else inline(o)) or "nothing" for i, o in enumerate(opts))
+        text = sep.join((lc1(inline(o)) if i else inline(o)) or "nothing" for i, o in enumerate(opts))
+        return text.replace("from your sheet or remove {ff} from your region", "from your sheet or your region")
     if k == "times":
         return f"{describe(op[2]).rstrip('.')} for each {TRAITS.get(op[1], op[1])} card you have".replace(
             "for each monster in your region card you have", "for each {en} in your region"
@@ -392,7 +408,13 @@ def describe(ops: Any) -> str:
     if isinstance(ops, tuple) and ops and isinstance(ops[0], str):
         ops = [ops]
     parts = [one(o) for o in ops]
+    for i in range(1, len(ops)):
+        if ops[i - 1][0] == "roll":  # what follows a roll does not depend on it
+            parts[i] = "Whatever the roll, " + lc1(parts[i])
     return ". ".join(p for p in parts if p) + "."
+
+
+BRIBE = "Bribe, during your turn: spend 1{gold} to place {ch} here."  # Dandelion's own operation, on every Friend
 
 
 def effect_text(a: dict[str, Any], ops: Any = None) -> str:
@@ -413,11 +435,12 @@ def use_text(a: dict[str, Any], plus: int = 0) -> str:
             cost[k] = cost.get(k, 0) + v
         ops = list(more) if instead else ops + list(more)
     text = effect_text(a, ops)
-    return (f"Spend {cost_text(cost)}: {text}" if cost else text[:1].upper() + text[1:]) + "."
+    text = f"{pay_text(cost)}: {text}" if cost else text
+    return text[:1].upper() + text[1:] + "."
 
 
 def ability_text(a: dict[str, Any]) -> str:
-    cost = cost_text(a["cost"])
+    cost = pay_text(a["cost"])
     effect = effect_text(a)
     pre = {
         "battle": "In battle: ",
@@ -435,11 +458,11 @@ def ability_text(a: dict[str, Any]) -> str:
         "spell": "When you spend a {ch} from a Spell: ",
         "gf_discard": "When another hero discards a good fortune card: ",
     }.get(a["when"], "")
-    text = (pre + (f"spend {cost}: " if cost else "") + effect).strip()
+    if cost:  # "In battle, spend {sign}: produce {sh}{sh}"
+        pre = pre.replace(": ", ", ")
+    text = (pre + (f"{cost}: " if cost else "") + effect).strip()
     if a["plus"]:
-        text += f". Also spend {cost_text(a['plus'][0])}: {lc1(inline(a['plus'][1]))}" + (
-            " instead" if a["plus"][2] else ""
-        )
+        text += f". Also {pay_text(a['plus'][0])}: {lc1(inline(a['plus'][1]))}" + (" instead" if a["plus"][2] else "")
     if a["once"]:
         text += f" ({'once per battle' if a['once'] == 'battle' else 'once per turn'})"
     return text[:1].upper() + text[1:] + "."
@@ -458,7 +481,7 @@ MODS = {
     "keep": "during your turn, play this card and keep it with {ch}{ch}{ch} on it",
     "tome": "Prepare places an extra {ch}",
     "voice": "Sing: receive {b} instead of 2{gold}",
-    "ballad": "Heroes in your region defeating a {en}: gold 2 VP, silver 1 VP",
-    "poetry": "Heroes in your region completing quests: receive 1 VP",
-    "smile": "When you complete a quest receive {gold}",
+    "ballad": "when another hero in your region defeats a {en}, receive 2 VP for a gold one, 1 VP for a silver one",
+    "poetry": "when another hero in your region completes a side, support or main quest, receive 1 VP",
+    "smile": "when you complete a side, support or main quest, receive {gold}",
 }

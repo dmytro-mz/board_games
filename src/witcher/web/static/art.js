@@ -109,8 +109,9 @@ function slots(L, tokens = []) {
   }
   return s + '</g>';
 }
+const ribbonW = (name) => Math.max(158, name.length * 16 + 70);
 function ribbon(name, L) {
-  const w = Math.max(158, name.length * 16 + 70), h = 38, x = L.x - w / 2, y = L.y + 30, col = REG[L.reg], dk = shade(col, 0.62), lt = shade(col, 1.22);
+  const w = ribbonW(name), h = 38, x = L.x - w / 2, y = L.y + 30, col = REG[L.reg], dk = shade(col, 0.62), lt = shade(col, 1.22);
   const sym = { red: 'M0 -8l8 8-8 8-8-8z', gray: 'M0 -8L8 7H-8z', purple: 'M-7 -7H7L0 0 7 7H-7L0 0z', blue: 'M0 -8L8 7H-8z M0 -3L3.500 4H-3.500z', yellow: 'M0 8L8 -7H-8z', green: 'M0 8L8 -7H-8z M0 3L3.500 -4H-3.500z' }[L.reg];
   return `<g class="lrib"><g transform="translate(0 3)" opacity=".5" filter="url(#blur2)"><rect x="${x - 14}" y="${y + 4}" width="${w + 28}" height="${h}" fill="#000"/></g>
   <path d="M${x - 24} ${y + 6}h30v${h}h-30l10 -${h / 2}z" fill="${dk}"/><path d="M${x + w + 24} ${y + 6}h-30v${h}h30l-10 -${h / 2}z" fill="${dk}"/>
@@ -121,7 +122,6 @@ function ribbon(name, L) {
   <text x="${L.x}" y="${y + 26}" text-anchor="middle" class="locname" fill="#150f0a" filter="url(#emb)">${name}</text>
   ${L.heal ? `<g transform="translate(${L.x} ${y + h + 18})"><circle r="15" fill="#0b0705" opacity=".6"/><g transform="translate(-12 -12) scale(.75)">${I.heart('#f05866')}</g><circle r="15" fill="none" stroke="url(#bronze)" stroke-width="3"/></g>` : ''}</g>`;
 }
-const RIVERS = [['M1520 400C1470 470 1400 520 1360 600S1320 690 1240 735S1130 800 1070 850S1010 905 980 940', 11], ['M960 770C930 700 880 690 840 640S790 560 745 540S700 490 672 505', 9], ['M1200 1020C1150 1000 1100 1040 1040 1010S960 1060 930 1050', 7], ['M705 800C650 840 625 880 600 905S560 980 520 1020', 8], ['M1620 1010C1612 1080 1590 1120 1550 1170S1540 1260 1520 1300', 8], ['M1000 330C960 390 900 400 880 470S880 560 880 640', 7]];
 
 /* route courses (map units = board image pixels): endpoints sit just inside a plate or ribbon edge */
 const RT = [
@@ -151,25 +151,14 @@ const RT = [
 ];
 const COINS = [[184, 574], [166, 630], [290, 1032]]; /* Novigrad-Duén Canell costs 2 gold, Duén Canell-Cintra 1 */
 function smoothPath(P) { let d = `M${P[0][0]} ${P[0][1]}`; for (let i = 0; i < P.length - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2; const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]; d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0]} ${p2[1]}`; } return d; }
-function mapOverlay(o = {}) {
-  const { heroes = [], reach = [], sel, lines = true } = o; const R = rng(3);
+function mapOverlay() {
   let s = `<svg class="ovl" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${mdefs()}`;
-  if (0) s += RIVERS.map(([d, w]) => `<path d="${d}" fill="none" stroke="#06202e" stroke-opacity=".55" stroke-width="${w + 6}" stroke-linecap="round" filter="url(#blur2)"/><path d="${d}" fill="none" stroke="#2f8ea6" stroke-width="${w + 1}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#7fd0e2" stroke-width="${w * 0.55}" stroke-linecap="round" opacity=".85"/><path d="${d}" fill="none" stroke="#e6fbff" stroke-width="${w * 0.15}" stroke-linecap="round" opacity=".7" stroke-dasharray="22 40"/>`).join('');
-  if (lines) {
-    let under = '', road = '';
-    for (const [, , P] of RT) { const d = smoothPath(P); under += `<path d="${d}" stroke="#000" stroke-opacity=".5" stroke-width="16" fill="none" stroke-linejoin="round" stroke-dasharray="20 6" stroke-dashoffset="2" filter="url(#blur2)"/><path d="${d}" stroke="#170e03" stroke-width="12.5" fill="none" stroke-dasharray="19.5 6.5" stroke-dashoffset="1.75"/>`; road += `<path d="${d}" stroke="#f7c92e" stroke-width="8" fill="none" stroke-dasharray="16 10"/><path d="${d}" stroke="#fff6b8" stroke-opacity=".75" stroke-width="2" fill="none" stroke-dasharray="16 10" transform="translate(-.8 -1.6)"/>`; }
-    s += under + road;
-    for (const [x, y] of COINS) s += `<g transform="translate(${x - 31} ${y - 31}) scale(.62)">${B4.coin()}</g>`;
-  }
+  let under = '', road = '';
+  for (const [, , P] of RT) { const d = smoothPath(P); under += `<path d="${d}" stroke="#000" stroke-opacity=".5" stroke-width="16" fill="none" stroke-linejoin="round" stroke-dasharray="20 6" stroke-dashoffset="2" filter="url(#blur2)"/><path d="${d}" stroke="#170e03" stroke-width="12.5" fill="none" stroke-dasharray="19.5 6.5" stroke-dashoffset="1.75"/>`; road += `<path d="${d}" stroke="#f7c92e" stroke-width="8" fill="none" stroke-dasharray="16 10"/><path d="${d}" stroke="#fff6b8" stroke-opacity=".75" stroke-width="2" fill="none" stroke-dasharray="16 10" transform="translate(-.8 -1.6)"/>`; }
+  s += under + road;
+  for (const [x, y] of COINS) s += `<g transform="translate(${x - 31} ${y - 31}) scale(.62)">${B4.coin()}</g>`;
   const order = Object.entries(LOC).sort((a, b) => a[1].y - b[1].y);
   for (const [n, L] of order) s += `<g class="loc" data-n="${n}">${slots(L)}${ribbon(n, L)}</g>`;
-  const byLoc = {}; for (const h of heroes) (byLoc[h.at] = byLoc[h.at] || []).push(h);
-  /* one hero stands centred; more stand side by side (three or four get smaller medallions) */
-  for (const [at, hs] of Object.entries(byLoc)) { const L = LOC[at], n = hs.length, gap = n > 2 ? 110 : 112;
-    hs.map((h, i) => [h, (i - (n - 1) / 2) * gap, 0]).sort((a, b) => a[2] - b[2]).forEach(([h, dx, dy]) => { s += B4.standee(h.id, L.x + dx, L.y - 34 + dy, h.active, n > 2 ? 31 : 34); }); }
-  /* travel targets: the clickable area is the whole place, the town picture above, its lead row and the name plate below */
-  for (const n of reach) { const L = LOC[n], hw = Math.max(118, Math.max(158, n.length * 16 + 70) / 2 + 30), on = n === sel, x = L.x - hw, y = L.y - 175, w = hw * 2, h = 255;
-    s += `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="64" fill="#ffe08a" opacity="${on ? 0.22 : 0.12}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="64" fill="none" stroke="#ffe9a8" stroke-width="${on ? 7 : 5}" ${on ? '' : 'stroke-dasharray="11 9"'}/></g>`; }
   return s + '</svg>';
 }
 /* ---- portraits.js ---- */
@@ -324,8 +313,6 @@ const glyph = (k, c = '#1b140c', s = 30) => {
   I.proofB = () => `<g><defs><linearGradient id="pfB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2468b8"/><stop offset="1" stop-color="#0c2a54"/></linearGradient></defs><path d="M8 6.2 21.6 3.4 25 25.6 11.4 28.6Z" fill="#efe6cc"/><path d="M8 6.2 21.6 3.4l.8 1.2L9.2 7.6Z" fill="#cbbf9c"/><path d="M6.6 7.2 20.2 4.2 23.6 26.4 10 29.4Z" fill="url(#pfB)" stroke="#081a36" stroke-width=".9"/><path d="M6.6 7.2 8.4 6.8l3.4 22.2-1.8.4Z" fill="#081a36" opacity=".55"/><path d="M15.4 11.6l2.8-.6 2 5.2-3.2 4.6-3-4.2Z" fill="none" stroke="#e8c86a" stroke-width="1.2"/><circle cx="16.8" cy="15.6" r="1.1" fill="#e8c86a"/><path d="M20.4 4.6l2.2-.5.5 3-2.2.5ZM23 23.6l2.2-.5.4 2.8-2.2.5Z" fill="#d8b04a"/><path d="M21.2 14.4l3.2-.6.4 2.4-3.2.6Z" fill="#c9a043"/></g>`;
   I.proofP = () => `<g><defs><radialGradient id="pfP" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#b88ae8"/><stop offset=".5" stop-color="#5a2a90"/><stop offset="1" stop-color="#1e0a36"/></radialGradient></defs><path d="M11.6 10.4 9 4.6l3.8 1.8L16 3.4l3.2 3 3.8-1.8-2.6 5.8Z" fill="#4a2278"/><path d="M11.2 11.2C6.6 14.4 4.6 19.4 5.8 23.8 7 28 11 29.4 16 29.4s9-1.4 10.2-5.6c1.2-4.4-.8-9.4-5.4-12.6Z" fill="url(#pfP)"/><path d="M10.6 10.6c3.4-1.1 7.4-1.1 10.8 0" stroke="#d8b04a" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="21" r="4.4" fill="#a8202c"/><circle cx="16" cy="21" r="4.4" fill="none" stroke="#5a0810" stroke-width=".8"/><path d="M14.2 21h3.6M16 19.2v3.6" stroke="#ffb0a0" stroke-width="1"/><ellipse cx="11.4" cy="16.6" rx="2.2" ry="3.6" fill="#fff" opacity=".18" transform="rotate(25 11.4 16.6)"/></g>`;
   I.proof = (c) => (c === C.red || c === 'r' ? I.proofR() : c === C.blue || c === 'b' ? I.proofB() : I.proofP());
-  /* inline icon for text: ik('sword'), ik('lead','b') ... */
-  window.ik = (k, a, s = 15) => { const body = k === 'lead' ? I.lead(a) : k === 'proof' ? I.proof(a) : k === 'shield' ? I.shield('#1d150e', '#f6efdc') : I[k](); return `<svg class="ik" width="${s}" height="${s}" viewBox="0 0 32 32">${body}</svg>`; };
   /* paper grain as a CSS variable */
   const grain = `<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .24  0 0 0 0 .14  0 0 0 .55 0'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>`;
   const blot = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .3  0 0 0 0 .16  0 0 0 1.4 -.62'/></filter><rect width='400' height='400' filter='url(%23b)'/></svg>`;
@@ -401,9 +388,9 @@ function cardQuest(o) {
   const cost = (c) => (c === 'go' ? `<svg width="30" height="30" viewBox="0 0 32 32">${I.goto()}</svg>` : `<b>${c[0]}</b><svg width="30" height="30" viewBox="0 0 32 32">${c[1] === 'gold' ? `<circle cx="16" cy="16" r="14.5" fill="#3a2a14"/><g transform="translate(5 4) scale(.7)">${I.pouch('#e8c062', '#3a2a14')}</g>` : I.lead(c[1])}</svg>`);
   return `<div class="k3 k3q${o.cls ? ' ' + o.cls : ''}">${ribbon3(o.type, t)}<div class="k3vp"><i></i><b>${o.vp}</b></div>
   <div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3fl">${o.flav}</div></div>
-  <div class="k3s k3m${o.mainNo ? ' k3no' : ''}"><h6>Main Quest</h6><div class="k3loc">Location: ${o.loc}<span class="k3pr">${res}</span></div><div class="k3tx">${o.main}</div></div>
-  <div class="k3s"><h6>Side Quests</h6><div class="k3tx">${o.sides.map((s, i) => `<div class="k3li${o.done && o.done[i] ? ' k3ok' : ''}${o.ready && o.ready[i] ? ' k3rdy' : ''}"><b>${i + 1}.</b> ${s}</div>`).join('')}</div></div>
-  <div class="k3s"><h6>Support Quest</h6><div class="k3tx">${o.sup}</div></div>
+  <div class="k3s k3m"><h6>Main Quest</h6><div class="k3loc">Location: ${o.loc}<span class="k3pr">${res}</span></div><div class="k3tx">${o.main}</div></div>
+  <div class="k3s"><h6>Side Quests</h6><div class="k3tx">${o.sides.map((s, i) => `<div class="k3li${o.done && o.done[i] ? ' k3ok' : ''}"><b>${i + 1}.</b> ${s}</div>`).join('')}</div></div>
+  <div class="k3s"><h6>Support Quest</h6><div class="k3tx${o.done && o.done[2] ? ' k3ok' : ''}">${o.sup}</div></div>
   <div class="k3s"><h6>Consequences</h6><div class="k3tx"><i>${o.story || ''}</i> <b>${o.cons}</b></div></div>
   <div class="k3bot">${[['Side Quest 1', 0, 'go'], ['Side Quest 2', 1, [2, 'r']], ['Support', 2, [3, 'p']]].map(([l, i, d]) => bot(l, cost(o.c ? o.c[i] : d), o.done && o.done[i])).join('')}</div>
   <div class="k3tabs">${o.v.map((v) => `<div><span>${v}</span></div>`).join('')}</div></div>`;
@@ -747,14 +734,16 @@ const B4 = (() => {
       </g></svg>`;
   };
 
-  /* ---- hero standee on the map (map units): big medallion on a hero-coloured pin, name plate ---- */
-  const standee = (id, x, y, active, r = 34) => {
-    const h = HERO[id], my = -48 - r, pw = Math.max(r < 34 ? 90 : 100, Math.round(h.name.length * (r < 34 ? 11.4 : 15.2) + 16));
-    return `<g transform="translate(${x} ${y})">
-      <ellipse cx="0" cy="2" rx="20" ry="6" fill="#000" opacity=".7" filter="url(#b4soft)"/>
-      <path d="M-11 -24L0 1L11 -24Z" fill="${h.col}" stroke="#120a04" stroke-width="2" stroke-linejoin="round"/>
-      <g transform="translate(0 ${my})">${active ? `<circle r="${r + 18}" fill="${h.col}" opacity=".6" filter="url(#b4soft)"/>` : ''}<circle r="${r + 10}" fill="#000" opacity=".55" transform="translate(0 4)" filter="url(#b4soft1)"/><circle r="${r + 9}" fill="${h.col}" stroke="#120a04" stroke-width="2"/><circle r="${r + 7}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.2"/>${pawn2(id, r, false)}</g>
-      <g transform="translate(0 -30)"><rect x="${-pw / 2}" y="-15" width="${pw}" height="28" rx="6" fill="#140d06" stroke="${h.col}" stroke-width="3"/><text y="${r < 34 ? 5.5 : 6.5}" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${r < 34 ? 15 : 20}" fill="#fff4dc">${h.name}</text></g>
+  /* ---- hero standee on the map (map units): big medallion on a hero-coloured pin, name plate. The pin's tip is the
+     origin; `hang`: the standee hangs below its place instead of standing on it. More than two heroes at one place
+     carry no name plates (r 26), and `lift` makes a pin longer: they would not fit beside each other. ---- */
+  const standee = (id, active, r = 34, hang = false, lift = 0) => {
+    const h = HERO[id], up = hang ? -1 : 1, plate = r > 30, my = (plate ? -48 : -42) - r - lift, pin = (plate ? 24 : 40) + lift, pw = 112, fs = Math.min(20, 150 / h.name.length);
+    return `<g>
+      <ellipse cx="0" cy="${2 * up}" rx="20" ry="6" fill="#000" opacity=".7" filter="url(#b4soft)"/>
+      <path d="M-11 ${-pin * up}L0 ${up}L11 ${-pin * up}Z" fill="${h.col}" stroke="#120a04" stroke-width="2" stroke-linejoin="round"/>
+      <g transform="translate(0 ${my * up})">${active ? `<circle r="${r + 18}" fill="${h.col}" opacity=".6" filter="url(#b4soft)"/>` : ''}<circle r="${r + 9}" fill="#000" opacity=".55" transform="translate(0 4)" filter="url(#b4soft1)"/><circle r="${r + 8}" fill="${h.col}" stroke="#120a04" stroke-width="2"/><circle r="${r + 6.500}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.2"/>${pawn2(id, r, false)}</g>
+      ${plate ? `<g transform="translate(0 ${-30 * up})"><rect x="${-pw / 2}" y="-15" width="${pw}" height="28" rx="6" fill="#140d06" stroke="${h.col}" stroke-width="3"/><text y="${fs * 0.33}" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${fs.toFixed(1)}" fill="#fff4dc">${h.name}</text></g>` : ''}
     </g>`;
   };
 
@@ -830,4 +819,4 @@ const F5 = (() => {
 /* the dice everywhere use the new faces */
 function die(face, hero, s = 66) { return `<div class="die5" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
 
-export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, sv, vpDisc, woundTok };
+export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, ribbonW, sv, vpDisc, woundTok };

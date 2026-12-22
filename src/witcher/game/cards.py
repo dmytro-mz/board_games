@@ -755,7 +755,7 @@ _i(
 _i("TDD_24", "Foul Play", [lead("p", "p", "p"), fate(), place("silver")])
 _i("TDD_25", "No Regrets", [lead("p", "p", "p"), spend(g=2), war()])
 _i("TDD_26", "Night on the Town", [lead("p"), battle(2, 2, 1, swok=[lead("r")], spok=[lead("b")], shbad=[hurt(1)])])
-_i("TDD_27", "Cover Your Tracks", [lead("p"), roll(ok=[choose([unfate(1)], [unfate(1, "region")]), rfate("any")])])
+_i("TDD_27", "Cover Your Tracks", [lead("p"), roll(ok=[choose([unfate(1)], [unfate(1, "region")])]), rfate("any")])
 _i("TDD_28", "Unsettling News", [lead("p"), rfate("adj", able=True)])
 _i(
     "TDD_29",

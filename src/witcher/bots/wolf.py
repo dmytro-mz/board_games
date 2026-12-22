@@ -159,15 +159,17 @@ class Wolf(Bot):
 
     def far_travel(self, w: Worth, anywhere: bool) -> float:
         """What it brings to be able to go further than two routes."""
+        extra = {k: gold for k, gold in D.paths(w.p["loc"], 4).items() if k[1] > 1}  # Teleportation adds a route or two
         if w.end:
-            reach = {(loc, 1): 0 for loc in D.LOCS} if anywhere else D.paths(w.p["loc"], 4)
+            reach = {(loc, 1): 0 for loc in D.LOCS} if anywhere else extra
             far = [self.last_trip(w, *k, gold) for k, gold in reach.items() if k[0] != w.p["loc"]]
             near = [self.last_trip(w, *k, gold) for k, gold in D.paths(w.p["loc"], 2).items()]
             return max(far) - max(near)
         near = max(self.trips(w, 2).values(), default=0.0)
         if anywhere:
             return max(self.arrive(w, loc, 1, 0) for loc in D.LOCS if loc != w.p["loc"]) - near
-        return max(self.trips(w, 4).values(), default=0.0) - near - 0.5
+        far = [self.arrive(w, *k, gold) for k, gold in extra.items() if gold <= w.p["gold"]]
+        return max(far, default=0.0) - near - 0.5
 
     def k_colour(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
         cols = pd["cols"]

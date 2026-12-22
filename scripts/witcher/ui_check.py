@@ -1,9 +1,9 @@
-"""Play a Witcher game through the page in Chrome: a human clicks the table against bots.
+"""Play a Witcher game through the page in Chrome: a human clicks the table against bots, once as every hero.
 
-uv run python scripts/witcher/ui_check.py [--steps 400] [--shots] [--size 1440x900] [--seed 3] [--epic]
+uv run python scripts/witcher/ui_check.py [--hero all|geralt|…] [--steps 400] [--shots] [--size 1440x900] [--seed 3] [--epic]
 
-Fails on any JavaScript error or a table that stops moving. `--shots` saves a screenshot of every kind of screen it meets
-in shots/witcher/ui/.
+Fails on any JavaScript error, on a table that stops moving, and whenever the engine offers an action the page has no
+control for (`unreachable`). `--shots` saves a screenshot of every kind of screen it meets in shots/witcher/ui/.
 """
 
 from __future__ import annotations
@@ -12,14 +12,19 @@ import argparse
 import asyncio
 import random
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 from playwright.async_api import Locator, Page, async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from demo import prepare, serving
+from fx_check import quiet
 
 from boardgames.testing import game_app
+from witcher.game import data as D
+from witcher.web.room import Room
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
@@ -41,8 +46,77 @@ async def tap(loc: Locator) -> None:
     if not await loc.is_visible():
         tab = await loc.evaluate(TAB_OF)
         if tab:
-            await loc.page.locator(f"[data-a='tab|{tab}']").click(force=True)
-    await loc.click(force=True)
+            here = loc.page.locator(f"[data-a='tab|{tab}']")  # upright, the tray lies under the map
+            await (here if await here.count() else loc.page.locator("[data-a='tab|map']")).click(force=True)
+    await press(loc)
+
+
+# Bring the control into view, as a finger would, and see whether anything lies over it.
+HIT = """el => { el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return el.contains(hit) ? "" : `${el.outerHTML.slice(0, 90)} lies under ${hit?.outerHTML.slice(0, 90)}`; }"""
+
+
+class Covered(Exception):
+    """A control that cannot be pressed because something lies over it."""
+
+
+async def dismiss(page: Page) -> bool:
+    """Put the card away that tells what just happened, as a tap on it does."""
+    for sel in (".bres:not(.out)", ".reveal:not(.out)"):
+        if await page.locator(sel).count():
+            await page.locator(sel).first.click(force=True)
+            return True
+    return False
+
+
+async def press(loc: Locator) -> None:
+    for wait in (0, 100, 300, 600, 1500):  # a dialog may be on its way in or out
+        await loc.page.wait_for_timeout(wait)
+        over = await loc.evaluate(HIT)
+        if not over:
+            return await loc.click(force=True)
+        await dismiss(loc.page)
+    raise Covered(over)
+
+
+# What the page can do right now: the actions its controls send, and the controls that lead to one.
+CONTROLS = """() => { const acts = [], other = [];
+  for (const el of document.querySelectorAll('[data-a]')) { const a = el.dataset.a;
+    if (a.startsWith('act|')) acts.push(JSON.parse(a.slice(4))); else other.push(a); }
+  return [acts, other]; }"""
+
+
+def has_control(a: dict[str, Any], acts: list[dict[str, Any]], other: set[str]) -> bool:
+    match a["t"]:
+        case "trade":
+            return "trade" in other
+        case "go":
+            return f"goto|{a['to']}" in other
+        case "n":
+            return "cntok" in other
+        case "rr":
+            return all(f"die|{i}" in other for i in a["dice"])
+        case "use":
+            return a in acts or f"usecard|{a['src']}|{a['i']}" in other
+    return a in acts
+
+
+async def unreachable(page: Page, room: Room, met: set[str]) -> list[dict[str, Any]]:
+    """The legal actions of the player's seat that no control on the page leads to (`met`: the kinds seen so far)."""
+    for wait in (0, 150, 500):  # the page may be one message behind
+        await page.wait_for_timeout(wait)
+        game = room.game
+        if game is None or game.over:
+            return []
+        step, seat = room._step, next(i for i, s in enumerate(room.seats) if not s.is_bot)
+        legal = game.legal_actions(seat)
+        acts, other = await page.evaluate(CONTROLS)
+        missing = [a for a in legal if not has_control(a, acts, set(other))]
+        if step == room._step and not missing:
+            met |= {a["t"] for a in legal}
+            return []
+    return missing if step == room._step else []
 
 
 async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path | None) -> str | None:
@@ -91,12 +165,12 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
         if rng.random() < 0.5:  # offer something the other hero may accept or not
             for sel in ('[data-a^="tr|give|"][data-a$="|1"]', '[data-a^="tr|get|"][data-a$="|1"]'):
                 for k in range(await page.locator(sel).count()):
-                    await page.locator(sel).nth(k).click(force=True)
+                    await press(page.locator(sel).nth(k))
             go = page.locator("[data-a=tradego]")
             if await go.count():
-                await go.click(force=True)
+                await press(go)
                 return "trade offered"
-        await page.locator("[data-a=trx]").first.click(force=True)
+        await press(page.locator(".v-trade .btn[data-a=trx]"))
         return "trade closed"
     ask = page.locator("[data-a=asksq], [data-a=askend]")
     if await ask.count():
@@ -120,6 +194,8 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
         reach = page.locator("g.reach")
         if await reach.count():
             one = reach.nth(rng.randrange(await reach.count()))
+            while await dismiss(page):  # up to three wait for each other
+                await page.wait_for_timeout(350)
             box = await one.bounding_box()
             await page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             try:
@@ -143,15 +219,21 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
             await acc.click(force=True)
             return "trade accept"
     # the turn menu
-    ops = page.locator(".op5.go, .xb.go, .supq.go, .hchip.go")
+    trade = page.locator(".op5.go[data-a=trade]")
+    if await trade.count() and rng.random() < 0.12:
+        await tap(trade)
+        return "trade opened"
+    ops = page.locator(".op5.go:not([data-a=trade]), .xb.go, .supq.go, .hchip.go")
     if await ops.count() and rng.random() < 0.75:
         await shot(page, "ops", seen, shots)
         await tap(ops.nth(rng.randrange(await ops.count())))
         return "operation"
-    uses = page.locator(".dev.go, .gf6.go")
+    uses = page.locator(".dev.go, .gf6.go, #tray .bribe.go")
     if await uses.count() and rng.random() < 0.3:
-        await tap(uses.nth(rng.randrange(await uses.count())))
-        return "card use"
+        one = uses.nth(rng.randrange(await uses.count()))
+        bribe = "bribe" in (await one.get_attribute("class") or "")
+        await tap(one)
+        return "bribe" if bribe else "card use"
     end = page.locator(".btn.big.pri[data-a]")
     acts = page.locator(".arow5.go")
     if await acts.count():
@@ -164,10 +246,11 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     return None
 
 
-async def play(args: argparse.Namespace) -> int:
+async def play(args: argparse.Namespace, hero: str) -> int:
     rng = random.Random(args.seed)
     errors: list[str] = []
-    room = prepare("start", seed=args.seed)
+    met: set[str] = set()
+    room = prepare("start", seed=args.seed, heroes=(hero, *(h for h in D.HERO_ORDER if h != hero)))
     if args.epic:
         room.settings.goal = 5
     app = game_app("witcher", delay_scale=0.02)
@@ -191,18 +274,27 @@ async def play(args: argparse.Namespace) -> int:
         page.set_default_timeout(4000)
         await page.goto(url)
         await page.wait_for_selector("#tbl")
+        if await page.locator(".rot-box .btn").count():
+            await page.click(".rot-box .btn")
         idle = 0
         done = 0
         trail: list[str | None] = []
         fails = 0
-        import time
-
         t0 = time.time()
         while done < args.steps and time.time() - t0 < args.seconds:
             if errors:
                 break
+            lost = await unreachable(page, room, met)
+            if lost:
+                errors.append(f"no control for {lost[:3]}")
+                await page.screenshot(path="shots/witcher/lost.png")
+                break
             try:
                 what = await act_once(page, rng, seen, shots)
+            except Covered as e:
+                errors.append(f"covered: {e}")
+                await page.screenshot(path="shots/witcher/covered.png")
+                break
             except Exception as e:
                 fails += 1
                 if args.verbose:
@@ -278,16 +370,28 @@ async def play(args: argparse.Namespace) -> int:
                 idle = 0
                 done += 1
                 await page.wait_for_timeout(30)
-        print(f"{done} clicks")
+        if args.motion and not errors:  # the table waits for the player now: whatever happened must have ended
+            left = await quiet(page, 15000)
+            if left:
+                errors.append(f"never ends: {left}")
+        print(f"{hero}: {done} clicks; every action had a control: {' '.join(sorted(met))}")
         await browser.close()
     print("errors:", errors or "none")
     return 1 if errors else 0
 
 
+async def check(args: argparse.Namespace) -> int:
+    failed = 0
+    for hero in D.HERO_ORDER if args.hero == "all" else [args.hero]:
+        failed |= await play(args, hero)
+    return failed
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--steps", type=int, default=400)
-    ap.add_argument("--seconds", type=int, default=100)
+    ap.add_argument("--hero", default="all", choices=["all", *D.HERO_ORDER])
+    ap.add_argument("--steps", type=int, default=400, help="clicks per hero")
+    ap.add_argument("--seconds", type=int, default=100, help="at most, per hero")
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--size", default="1440x900")
     ap.add_argument("--shots", action="store_true")
@@ -296,4 +400,4 @@ if __name__ == "__main__":
     ap.add_argument(
         "--motion", action="store_true", help="keep animations on (by default the page runs with reduced motion)"
     )
-    sys.exit(asyncio.run(play(ap.parse_args())))
+    sys.exit(asyncio.run(check(ap.parse_args())))

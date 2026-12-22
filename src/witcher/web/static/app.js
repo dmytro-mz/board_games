@@ -1,6 +1,6 @@
 import { NAME_KEY, frameLoop, gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
-import { S, act, fail, game, send } from "./state.js";
+import { S, act, asked, fail, game, send } from "./state.js";
 import { sfx, unlockAudio, isMuted, setMuted, setVolume } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
@@ -16,38 +16,45 @@ const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 export const reducedMotion = () => calm.matches;
 
 // ------------------------------------------------------------------ the 1440x900 stage, scaled to the window
-// A phone (a low or narrow window) gets the compact table instead: one part at a time at a readable size, picked on a
-// tab rail (map, your sheet, the players, the log); only the board is scaled, dialogs a little.
+// A phone (a low or narrow window) gets the compact layout instead, at a readable size. The lobby becomes scrolling
+// sections. The table shows one part at a time, picked on a rail of tabs (map, your sheet, the players, the log); held
+// upright (`up`) the rail lies at the bottom and the map and your tray share one tab. Only the board is scaled, dialogs a
+// little.
 let scale = 1;
 export const stageScale = () => scale;
 export const isCompact = () => vp.classList.contains("cmp");
-const RAIL = 64;
-const HEAD = 44;
+const BOARD = [966, 644];
 function fit() {
-  const compact = mode === "table" && (innerHeight < 520 || innerWidth < 900);
+  const compact = innerHeight < 520 || innerWidth < 900;
+  const up = compact && innerHeight > innerWidth;
   vp.classList.toggle("cmp", compact);
+  vp.classList.toggle("up", up);
   if (compact) {
     scale = 1;
     stage.style.transform = "";
     stage.style.left = stage.style.top = "0px";
     vp.classList.remove("lk");
+    vp.style.setProperty("--k", 1);
+    // game.css: the rail is 64 px wide or 56 px high, the header 44 px, upright 78 px
+    const room = innerWidth - (up ? 0 : 64);
+    const high = innerHeight - (up ? 78 + 56 : 44);
     // a question about the map takes the free strip beside it (a wide phone) or a bar above it: the map stays in full view
-    const room = innerWidth - RAIL;
     const ask = aboutMap(S.state);
-    const strip = ask ? room - ((innerHeight - HEAD) * 966) / 644 : 0;
+    const strip = ask && !up ? room - (high * BOARD[0]) / BOARD[1] : 0;
     const beside = strip >= 190;
-    const above = ask && !beside ? 42 : 0;
+    const above = ask && !beside ? (up ? 58 : 42) : 0;
     const bw = room - (beside ? strip : 0);
-    const bh = innerHeight - HEAD - above;
-    const bk = Math.min(bw / 966, bh / 644) * (S.ui.mapzoom ? 1.9 : 1);
+    const bh = up ? Math.min(high - above, S.ui.mapzoom ? high * 0.6 : (bw * BOARD[1]) / BOARD[0]) : high - above;
+    const whole = Math.min(bw / BOARD[0], bh / BOARD[1]);
+    const bk = S.ui.mapzoom ? Math.max(whole * 1.9, up ? 0.8 : 0) : whole;
     vp.classList.toggle("sd", beside);
     vp.classList.toggle("mz", S.ui.mapzoom);
-    vp.style.setProperty("--k", 1);
     vp.style.setProperty("--sd", `${Math.floor(strip)}px`);
     vp.style.setProperty("--by", `${above}px`);
+    vp.style.setProperty("--bh", `${Math.floor(bh + above)}px`);
     vp.style.setProperty("--bk", bk.toFixed(4));
-    vp.style.setProperty("--bx", `${Math.max(0, (bw - 966 * bk) / 2)}px`);
-    vp.style.setProperty("--mk", Math.min(1, Math.max(innerWidth / 1125, innerHeight / 520)).toFixed(4));
+    vp.style.setProperty("--bx", `${Math.max(0, (bw - BOARD[0] * bk) / 2)}px`);
+    vp.style.setProperty("--mk", up ? 1 : Math.min(1, Math.max(innerWidth / 1125, innerHeight / 520)).toFixed(4));
     return;
   }
   const k = Math.min(innerWidth / 1440, innerHeight / 900);
@@ -62,8 +69,8 @@ function fit() {
 }
 /** Where to go, or which region: a question answered on the map. */
 function aboutMap(st) {
-  const pd = st?.game?.pending;
-  return !!pd && !st.game.over && pd.who === st.you.seat && (pd.kind === "move" || pd.kind === "region");
+  const pd = asked(st);
+  return pd?.kind === "move" || pd?.kind === "region";
 }
 addEventListener("resize", () => {
   fit();
@@ -71,24 +78,34 @@ addEventListener("resize", () => {
 });
 fit();
 
-// ------------------------------------------------------------------ a phone held upright shows the landscape table tiny: ask to turn it
-let uprightOk = false; // "keep it upright" was chosen
+// ------------------------------------------------------------------ a phone held upright: the map is small, so say once that sideways it is larger
+const UPRIGHT = "witcher.upright"; // "keep it upright" was chosen on this device
+let uprightOk = false;
+try {
+  uprightOk = !!localStorage.getItem(UPRIGHT);
+} catch {
+  /* storage blocked: the hint comes back on the next visit */
+}
 function rotateHint() {
-  const upright = innerWidth < 700 && innerHeight > innerWidth * 1.1;
+  const upright = mode === "table" && innerWidth < 700 && innerHeight > innerWidth * 1.1;
   const el = document.getElementById("rotate");
   if (!upright || uprightOk) return el?.remove();
   if (el) return;
   const close = () => {
     uprightOk = true;
+    try {
+      localStorage.setItem(UPRIGHT, "1");
+    } catch {
+      /* see above */
+    }
     rotateHint();
   };
   const phone = `<svg width="96" height="96" viewBox="0 0 96 96" fill="none" stroke="#f0d58a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><g class="rot-ph"><rect x="30" y="14" width="36" height="64" rx="7"/><path d="M44 70h8"/></g><path d="M78 30a34 34 0 0 1 4 26M82 56l-8-3M82 56l3-8" stroke="#9fb0c8" stroke-width="3"/></svg>`;
-  const box = h("div", { class: "rot-box" }, h("div", { class: "rot-ic" }), h("h2", {}, "Turn your phone sideways"), h("p", {}, "The table is wide: held sideways it is twice as big."), h("button", { class: "btn", onclick: close }, "Keep it upright"));
+  const box = h("div", { class: "rot-box" }, h("div", { class: "rot-ic" }), h("h2", {}, "Turn your phone sideways"), h("p", {}, "The table is wide: held sideways the map is larger. Upright you can play as well, with your sheet under the map."), h("button", { class: "btn", onclick: close }, "Keep it upright"));
   box.firstChild.innerHTML = phone;
   document.body.append(h("div", { id: "rotate", class: "rotate", role: "dialog", "aria-label": "Turn your phone sideways" }, box));
 }
 addEventListener("resize", rotateHint);
-rotateHint();
 
 // ------------------------------------------------------------------ routing and the socket
 const code = () => location.pathname.match(/\/r\/([A-Za-z0-9]{4,8})\/?$/)?.[1].toUpperCase() ?? null;
@@ -175,7 +192,8 @@ function applyState(next) {
   const events = next.event?.events || [];
   if (next.event?.kind === "game_start") closeAllPanels();
   if (!document.hidden) noteMoves(events);
-  if (promptKey(prev) !== promptKey(next)) S.ui.aside = false; // a new question comes to the front
+  if (promptKey(prev) !== promptKey(next)) Object.assign(S.ui, { aside: false, sel: null }); // a new question comes to the front
+  if (S.ui.trade && !next.game?.legal.some((a) => a.t === "trade" && a.s === S.ui.trade.s)) S.ui.trade = null; // they left, or the turn is over
   followPrompt(prev, next);
   render();
   // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
@@ -186,23 +204,19 @@ function applyState(next) {
   if (pg && ng && !document.hidden) playEvents(events, prev, next);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
-  const wasMine = prev?.game?.pending?.who === prev?.you.seat && prev?.game?.pending;
-  const mine = g?.pending && g.pending.who === next.you.seat;
-  if (mine && g.pending.kind === "turn" && !(wasMine && prev.game.pending.kind === "turn") && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
+  const mine = asked(next);
+  if (mine?.kind === "turn" && asked(prev)?.kind !== "turn" && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
 }
 /** What is asked of this player right now (the end of the game counts as a question of its own). */
 function promptKey(st) {
-  const g = st?.game;
-  if (g?.over) return "over";
-  return g?.pending && g.pending.who === st.you.seat ? g.pending.kind : "";
+  return st?.game?.over ? "over" : (asked(st)?.kind ?? "");
 }
 /** On the compact table a prompt of yours brings up the part it is about: the map to travel, your sheet for your turn. */
 function followPrompt(prev, next) {
   if (!isCompact() || !next.game) return;
-  const pd = next.game.pending;
-  const was = prev?.game?.pending;
-  if (!pd || pd.who !== next.you.seat || (was && was.who === pd.who && was.kind === pd.kind)) return;
+  const pd = asked(next);
+  if (!pd || asked(prev)?.kind === pd.kind) return;
   const tab = pd.kind === "move" || pd.kind === "region" ? "map" : pd.kind === "turn" || pd.kind === "row" ? "me" : null;
   if (tab) {
     S.ui.tab = tab;
@@ -243,6 +257,7 @@ export function render() {
     stage.className = want === "lobby" ? "v-lobby" : "v-table";
     if (want === "table") buildTable(stage);
     fit();
+    rotateHint();
   }
   // keyboard focus survives a re-render: patched controls keep it; a control drawn anew gets it back by its action
   const focused = keyboard && document.activeElement?.getAttribute?.("data-a");
