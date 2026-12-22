@@ -74,15 +74,7 @@ class Game(Effects, Fight, Abil):
         self.final_by: int | None = None
         self.final_left: list[int] = []
         self.round = 1
-        self.turn: dict[str, Any] = {
-            "seat": 0,
-            "n": 0,
-            "acts": [],
-            "stage": "ops",
-            "once": [],
-            "flags": {},
-            "routes": 0,
-        }
+        self.turn = self._new_turn(0)
         self.bt: dict[str, Any] | None = None
         self._pd: dict[str, Any] = {}
         self.setup_i = 0
@@ -230,8 +222,13 @@ class Game(Effects, Fight, Abil):
         self.quest_draw(seat, self.ctx(seat), first=True)
         self.setup_i += 1
 
+    @staticmethod
+    def _new_turn(seat: int) -> dict[str, Any]:
+        """What only counts this turn. once: abilities used; offered: heroes asked to trade."""
+        return {"seat": seat, "n": 0, "acts": [], "stage": "ops", "once": [], "flags": {}, "offered": []}
+
     def _begin_turn(self, seat: int) -> None:
-        self.turn = {"seat": seat, "n": 0, "acts": [], "stage": "ops", "once": [], "flags": {}, "routes": 0}
+        self.turn = self._new_turn(seat)
         self.ev("turn", s=seat, round=self.round)
         self.say(f"— {self.name(seat)}'s turn —", seat)
 
@@ -587,6 +584,7 @@ class Game(Effects, Fight, Abil):
         }
         self.say(f"{self.name(seat)} offers {self.name(o)} a trade", seat)
         self.ev("offer", s=seat, o=o)
+        self.turn["offered"].append(o)
         self.ask("trade", o, ("trade", seat, o, offer), offer=offer)
 
     def c_trade(self, a: Action, seat: int, o: int, offer: dict[str, Any]) -> None:
@@ -692,6 +690,7 @@ class Game(Effects, Fight, Abil):
                     "decks": len(p["deck"]),
                     "gf": [dict(g) for g in p["gf"]] if me else len(p["gf"]),
                     "gfn": len(p["gf"]),
+                    "gfup": [dict(g) for g in p["gf"] if g["ch"] is not None],  # in play with markers: open to all
                     "held": [self.held_public(h) for h in p["held"]],
                     "quest": p["quest"],
                     "done": list(p["done"]),
@@ -738,12 +737,20 @@ class Game(Effects, Fight, Abil):
         return {"id": h["id"], "kind": h["kind"], "ch": h.get("ch", 0), "hk": h.get("hk")}
 
     def pending_public(self, viewer: int | None) -> dict[str, Any] | None:
+        """The open prompt. Its owner gets all of it; everybody else only what they may know: who decides what kind of
+        thing because of which open card, how many cards are being looked at, and a trade offer (trades are public)."""
         pd = self.pending
         if pd is None:
             return None
-        out = {k: v for k, v in pd.items() if k not in ("hold", "secret")}
-        if "cards" in pd and viewer != pd["who"] and pd.get("secret"):
+        if viewer == pd["who"]:
+            return {k: v for k, v in pd.items() if k not in ("hold", "secret")}
+        out: dict[str, Any] = {"kind": pd["kind"], "who": pd["who"]}
+        if pd.get("src") and pd["src"] not in C.GOOD:
+            out["src"] = pd["src"]
+        if "cards" in pd:
             out["cards"] = len(pd["cards"])
+        if "offer" in pd:
+            out["offer"] = pd["offer"]
         return out
 
     def view(self, seat: int, rng: random.Random) -> Game:
@@ -766,11 +773,10 @@ class Game(Effects, Fight, Abil):
             for m in slots:
                 m["id"] = ids.pop()
             g.mstack[t] = ids
-        hidden = g.gfdeck + [x["id"] for i, p in enumerate(g.P) if i != seat for x in p["gf"]]
+        unknown = [x for i, p in enumerate(g.P) if i != seat for x in p["gf"] if x["ch"] is None]
+        hidden = g.gfdeck + [x["id"] for x in unknown]
         g.rng.shuffle(hidden)
-        for i, p in enumerate(g.P):
-            if i != seat:
-                for x in p["gf"]:
-                    x["id"] = hidden.pop()
+        for x in unknown:
+            x["id"] = hidden.pop()
         g.gfdeck = hidden
         return g

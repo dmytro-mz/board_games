@@ -11,7 +11,6 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
-from witcher.game.fx import battle, custom, wound_row
 from witcher.game.text import describe
 
 Ctx = dict[str, Any]
@@ -136,16 +135,34 @@ class Effects:
         self.ask("choose", seat, ("choose", options, ctx), opts=opts, src=ctx.get("card"))
 
     def option_ok(self, seat: int, ops: tuple[Any, ...]) -> bool:
-        if not ops:
-            return True
-        first = ops[0]
-        if first[0] == "spend":
-            cost = first[1]
-            return self.can_pay(seat, cost)
-        if any(o[0] == "custom" and o[1] == "swap3" for o in ops):
-            return sum(self.P[seat]["lead"].values()) >= 3
-        if first[0] == "dvi":
-            return len([h for h in self.P[seat]["held"] if self.is_vi(h)]) >= first[1]
+        """An option may be picked only when the hero can do what it asks (Rules Reference, "Spending")."""
+        return all(self.can_do(seat, o) for o in ops)
+
+    def can_do(self, seat: int, op: tuple[Any, ...]) -> bool:
+        p = self.P[seat]
+        k = op[0]
+        if k == "spend":
+            return self.can_pay(seat, op[1])
+        if k == "dvi":
+            return len([h for h in p["held"] if self.is_vi(h)]) >= op[1]
+        if k == "delay":
+            return not p["delayed"]
+        if k == "losevp":
+            return p["vp"] >= op[1]
+        if k == "discard_dev":
+            return bool(p["dev"])
+        if k == "discard_inv":
+            return any(h["id"] in C.INV for h in p["held"])
+        if k == "discard_gf":
+            return bool(p["gf"])
+        if k == "charge":
+            return any(C.DEV[d["id"]]["chargeable"] and d["ch"] < 3 for d in p["dev"])
+        if k == "heal":
+            return any((v == 1 and op[1]) or (v == 2 and op[2]) for _, v in self.wound_cells(seat))
+        if k == "unfate":
+            return bool(self.fate_rows(seat)) if op[2] == "sheet" else bool(self.Z[self.region(seat)]["ff"])
+        if k == "custom" and op[1] == "swap3":
+            return sum(p["lead"].values()) >= 3
         return True
 
     def c_choose(self, a: dict[str, Any], options: tuple[Any, ...], ctx: Ctx) -> None:
@@ -249,25 +266,83 @@ class Effects:
         else:
             p["rows"][key]["wd"] = v
 
-    def remove_wounds(self, seat: int, w: int | str, s: int | str) -> None:
-        for sev, cnt in ((1, w), (2, s)):
-            cells = [k for k, v in self.wound_cells(seat) if v == sev]
-            for k in cells[: (len(cells) if cnt == "all" else cnt)]:
-                self.set_cell(seat, k, 0)
-                self.ev("heal", s=seat, r=k)
+    def wound_options(self, seat: int, cells: list[tuple[str, int]]) -> list[tuple[str, int]]:
+        """Wounds the hero may tell apart: the armor spaces are alike, every action space is its own."""
+        out, armor = [], set()
+        for k, v in cells:
+            if k.startswith("armor"):
+                if v in armor:
+                    continue
+                armor.add(v)
+            out.append((k, v))
+        return out
+
+    def op_mend(self, ctx: Ctx, n: int, sev: int, how: str, armor: bool = True) -> None:
+        """Take n wounds off the sheet, the hero picking which (sev 1 minor, 2 severe, 0 either). how: heal | rest or
+        nenneke (two minor or one severe) | heart (remove a minor or flip a severe). Resting clears at most one armor
+        space (`armor` turns False after it)."""
+        seat = ctx["who"]
+        cells = [(k, v) for k, v in self.wound_cells(seat) if sev in (0, v) and (armor or not k.startswith("armor"))]
+        opts = self.wound_options(seat, cells)
+        if not cells or n <= 0:
+            return
+        if how == "rest":
+            armors = [c for c in opts if c[0].startswith("armor")]
+            cells = opts if len(armors) < 2 else cells
+        kinds = {v for _, v in cells}
+        if len(kinds) == 1 and len(cells) <= (n if sev or kinds == {1} else 1):
+            for k, v in cells:
+                self.mend_one(seat, k, v, how)
+            return
+        if len(opts) == 1:
+            return self.mend_pick(ctx, opts[0][0], n, how, armor)
+        self.ask("row", seat, ("mend", ctx, n, how, armor), rows=[k for k, _ in opts], why=how, src=ctx.get("card"))
+
+    def c_mend(self, a: dict[str, Any], ctx: Ctx, n: int, how: str, armor: bool) -> None:
+        self.mend_pick(ctx, a["r"], n, how, armor)
+
+    def mend_pick(self, ctx: Ctx, key: str, n: int, how: str, armor: bool) -> None:
+        seat = ctx["who"]
+        v = dict(self.wound_cells(seat))[key]
+        self.mend_one(seat, key, v, how)
+        if n > 1 and not (v == 2 and how in ("rest", "nenneke")):
+            keep = armor and not (how == "rest" and key.startswith("armor"))
+            self.push([("mend", n - 1, v, how, keep)], ctx)
+
+    def mend_one(self, seat: int, key: str, v: int, how: str) -> None:
+        self.set_cell(seat, key, 1 if how == "heart" and v == 2 else 0)
+        self.ev("heal", s=seat, r=key)
 
     def op_flip(self, ctx: Ctx, n: int | str) -> None:
         seat = ctx["who"]
-        cells = [k for k, v in self.wound_cells(seat) if v == 1]
-        for k in cells[: (len(cells) if n == "all" else n)]:
-            self.set_cell(seat, k, 2)
-            self.ev("wound", s=seat, r=k, sev=1, flip=1)
+        cells = [(k, v) for k, v in self.wound_cells(seat) if v == 1]
+        if n == "all" or len(cells) <= n:
+            for k, _ in cells:
+                self.flip_one(seat, k)
+            return
+        opts = self.wound_options(seat, cells)
+        if len(opts) == 1:
+            return self.c_flip({"r": opts[0][0]}, ctx, n)
+        self.ask("row", seat, ("flip", ctx, n), rows=[k for k, _ in opts], why="flip", src=ctx.get("card"))
+
+    def c_flip(self, a: dict[str, Any], ctx: Ctx, n: int) -> None:
+        self.flip_one(ctx["who"], a["r"])
+        if n > 1:
+            self.push([("flip", n - 1)], ctx)
+
+    def flip_one(self, seat: int, key: str) -> None:
+        self.set_cell(seat, key, 2)
+        self.ev("wound", s=seat, r=key, sev=1, flip=1)
 
     def op_heal(self, ctx: Ctx, w: int | str, s: int | str) -> None:
-        self.remove_wounds(ctx["who"], w, s)
+        self.push([("mend", 99 if k == "all" else k, sev, "heal") for sev, k in ((1, w), (2, s)) if k], ctx)
 
     def fate_spaces(self, seat: int) -> list[str]:
         return [r for r in D.ROWS if self.P[seat]["rows"][r]["ff"] == 0]
+
+    def fate_rows(self, seat: int) -> list[str]:
+        """The rows of the sheet with a foul fate token beside them."""
+        return [r for r in D.ROWS if self.P[seat]["rows"][r]["ff"]]
 
     def op_fate(self, ctx: Ctx, n: int, per: bool) -> None:
         n = n * (ctx.get("short", 1) if per else 1)
@@ -309,22 +384,44 @@ class Effects:
     def op_unfate(self, ctx: Ctx, n: int | str, where: str) -> None:
         seat = ctx["who"]
         if where == "sheet":
-            rows = [r for r in D.ROWS if self.P[seat]["rows"][r]["ff"]]
-            for r in rows[: (len(rows) if n == "all" else n)]:
-                self.P[seat]["rows"][r]["ff"] = 0
-                self.ev("unfate", s=seat, r=r)
+            rows = self.fate_rows(seat)
+            if n == "all" or len(rows) <= n:
+                for r in rows:
+                    self.drop_fate(seat, r)
+            else:
+                self.lift_fate(ctx, ("again", n - 1))
         elif where == "region":
             self.clear_zone_fate(self.region(seat))
         elif where == "each_region":
             for reg in D.REGIONS:
                 self.clear_zone_fate(reg)
 
+    def drop_fate(self, seat: int, row: str) -> None:
+        self.P[seat]["rows"][row]["ff"] = 0
+        self.ev("unfate", s=seat, r=row)
+
+    def lift_fate(self, ctx: Ctx, then: tuple[Any, ...]) -> None:
+        """The hero picks a foul fate token of their sheet to take off; `lf_<then[0]>(ctx, *rest)` goes on."""
+        rows = self.fate_rows(ctx["who"])
+        if len(rows) == 1:
+            return self.c_lift({"r": rows[0]}, ctx, then)
+        if rows:
+            self.ask("row", ctx["who"], ("lift", ctx, then), rows=rows, why="unfate", src=ctx.get("card"))
+
+    def c_lift(self, a: dict[str, Any], ctx: Ctx, then: tuple[Any, ...]) -> None:
+        self.drop_fate(ctx["who"], a["r"])
+        getattr(self, "lf_" + then[0])(ctx, *then[1:])
+
+    def lf_again(self, ctx: Ctx, n: int) -> None:
+        if n:
+            self.op_unfate(ctx, n, "sheet")
+
     def clear_zone_fate(self, reg: str) -> None:
         if self.Z[reg]["ff"]:
             self.Z[reg]["ff"] = 0
             self.ev("zff", reg=reg, on=0)
 
-    def op_rfate(self, ctx: Ctx, where: str, n: int) -> None:
+    def op_rfate(self, ctx: Ctx, where: str, n: int, able: bool = False) -> None:
         seat = ctx["who"]
         if where == "mine":
             return self.zone_fate(seat, self.region(seat))
@@ -338,6 +435,10 @@ class Effects:
                     self.zone_fate(seat, reg)
             return
         regs = list(D.REGION_ADJ[self.region(seat)]) if where == "adj" else list(D.REGIONS)
+        if able:  # "if able": only where the space is free
+            regs = [r for r in regs if not self.Z[r]["ff"]]
+            if not regs:
+                return
         self.ask("region", seat, ("fate_in", seat), regions=regs, why="fate", src=ctx.get("card"))
 
     def c_fate_in(self, a: dict[str, Any], seat: int) -> None:
@@ -352,29 +453,26 @@ class Effects:
         self.say(f"A foul fate token appears in the {reg} region")
 
     def cu_fate_to_region(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        rows = [r for r in D.ROWS if self.P[seat]["rows"][r]["ff"]]
-        if not rows:
-            return
-        self.P[seat]["rows"][rows[0]]["ff"] = 0
-        self.ev("unfate", s=seat, r=rows[0])
-        self.ask(
-            "region",
-            seat,
-            ("fate_in", seat),
-            regions=[r for r in D.REGIONS if not self.Z[r]["ff"]] or list(D.REGIONS),
-            why="fate",
-        )
+        self.lift_fate(ctx, ("to_region",))
+
+    def lf_to_region(self, ctx: Ctx) -> None:
+        regs = [r for r in D.REGIONS if not self.Z[r]["ff"]] or list(D.REGIONS)
+        self.ask("region", ctx["who"], ("fate_in", ctx["who"]), regions=regs, why="fate", src=ctx.get("card"))
 
     def cu_pull_fate(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        mine = self.region(seat)
+        mine = self.region(ctx["who"])
         src = [r for r in D.REGIONS if r != mine and self.Z[r]["ff"]]
-        if src and not self.Z[mine]["ff"]:
-            self.Z[src[0]]["ff"] = 0
-            self.Z[mine]["ff"] = 1
-            self.ev("zff", reg=src[0], on=0)
-            self.ev("zff", reg=mine, on=1)
+        if not src or self.Z[mine]["ff"]:
+            return
+        if len(src) == 1:
+            return self.c_pull_fate({"r": src[0]}, mine)
+        self.ask("region", ctx["who"], ("pull_fate", mine), regions=src, why="pull")
+
+    def c_pull_fate(self, a: dict[str, Any], mine: str) -> None:
+        self.Z[a["r"]]["ff"] = 0
+        self.Z[mine]["ff"] = 1
+        self.ev("zff", reg=a["r"], on=0)
+        self.ev("zff", reg=mine, on=1)
 
     # ======================================================================================= draws
     def op_ffcard(self, ctx: Ctx, n: int) -> None:
@@ -512,9 +610,7 @@ class Effects:
             for _ in range(n):
                 self.put_monster(tier, mine, up)
         elif where == "each":
-            for reg in D.REGIONS:
-                for _ in range(n):
-                    self.put_monster(tier, reg, up)
+            self.push([("spread", tier, list(D.REGIONS), up)] * n, ctx)
         elif where == "other":
             self.place_each_other(seat, tier, n, [], ctx)
         else:
@@ -532,7 +628,7 @@ class Effects:
         self.put_monster(tier, a["r"], up)
 
     def place_each_other(self, seat: int, tier: str, n: int, used: list[str], ctx: Ctx) -> None:
-        if n <= 0:
+        if n <= 0 or not self.mstack[tier]:
             return
         regs = [r for r in D.REGIONS if r not in used]
         self.ask("region", seat, ("place_other", seat, tier, n, used, ctx), regions=regs, why="monster", tier=tier)
@@ -540,6 +636,19 @@ class Effects:
     def c_place_other(self, a: dict[str, Any], seat: int, tier: str, n: int, used: list[str], ctx: Ctx) -> None:
         self.put_monster(tier, a["r"], False)
         self.place_each_other(seat, tier, n - 1, [*used, a["r"]], ctx)
+
+    def op_spread(self, ctx: Ctx, tier: str, regs: list[str], up: bool) -> None:
+        """One monster in each of the regions; when the stack runs short the hero picks which regions get one."""
+        if len(self.mstack[tier]) >= len(regs):
+            for reg in regs:
+                self.put_monster(tier, reg, up)
+        elif self.mstack[tier]:
+            cont = ("spread", ctx, tier, regs, up)
+            self.ask("region", ctx["who"], cont, regions=regs, why="monster", tier=tier, src=ctx.get("card"))
+
+    def c_spread(self, a: dict[str, Any], ctx: Ctx, tier: str, regs: list[str], up: bool) -> None:
+        self.put_monster(tier, a["r"], up)
+        self.op_spread(ctx, tier, [r for r in regs if r != a["r"]], up)
 
     def cu_place_short(self, ctx: Ctx, tier: str) -> None:
         self.op_place(ctx, tier, "mine", ctx.get("short", 1), False)
@@ -838,7 +947,7 @@ class Effects:
         self.P[ctx["who"]]["held"].append({"id": ctx["card"], "kind": "trait", "hk": None, "ch": 0})
         self.ev("held_in", s=ctx["who"], card=ctx["card"])
 
-    def op_hold(self, ctx: Ctx, kind: str) -> None:
+    def op_hold(self, ctx: Ctx, kind: str, ops: tuple[Any, ...] = ()) -> None:
         ctx["kept"] = True
         self.P[ctx["who"]]["held"].append({"id": ctx["card"], "kind": "hold", "hk": kind, "ch": 0})
         self.ev("held_in", s=ctx["who"], card=ctx["card"])
@@ -962,10 +1071,9 @@ class Effects:
         ab = [
             x for x in self.abilities(seat, when, ctx) if [x["src"], x["i"], x["a"]] not in used
         ]  # each card once per moment
-        if not ab:
-            return
-        opts = [{"ok": True, "label": self.ability_label(seat, x)} for x in ab] + [{"ok": True, "label": "Skip"}]
-        self.ask("choose", seat, ("hook", when, ab, ctx), opts=opts, why="ability", src=None)
+        if ab:
+            opts = [*self.ability_opts(seat, ab), {"ok": True, "label": "Skip"}]
+            self.ask("choose", seat, ("hook", when, ab, ctx), opts=opts, why="ability", src=None)
 
     def c_hook(self, a: dict[str, Any], when: str, ab: list[dict[str, Any]], ctx: Ctx) -> None:
         if a["i"] >= len(ab):
@@ -1032,20 +1140,15 @@ class Effects:
     def quest_draw(self, seat: int, ctx: Ctx, first: bool = False) -> None:
         p = self.P[seat]
         ctx = {**ctx, "qextra": 0}
-        heroq = D.HEROES[p["hero"]]["quest"]
-        if len(heroq) > 1:
-            opts = [
-                {
-                    "ok": bool(self.qdeck[{"r": "c", "b": "m", "p": "d"}[c]]),
-                    "label": f"Draw from the {{{c}}} quest deck",
-                }
-                for c in heroq
-            ]
-            return self.ask("choose", seat, ("quest_deck", seat, heroq, ctx, first), opts=opts, why="qdeck")
-        self.quest_draw_from(seat, {"r": "c", "b": "m", "p": "d"}[heroq[0]], ctx, first)
+        decks = [C.COL_DECK[c] for c in D.HEROES[p["hero"]]["quest"]]
+        live = [k for k in decks if self.qdeck[k] or self.qdisc[k]] or decks[:1]  # an empty deck gets its discards back
+        if len(live) == 1:
+            return self.quest_draw_from(seat, live[0], ctx, first)
+        opts = [{"ok": True, "label": f"Draw from the {{{C.DECK_COL[k]}}} quest deck"} for k in live]
+        self.ask("choose", seat, ("quest_deck", seat, live, ctx, first), opts=opts, why="qdeck")
 
-    def c_quest_deck(self, a: dict[str, Any], seat: int, heroq: tuple[str, ...], ctx: Ctx, first: bool) -> None:
-        self.quest_draw_from(seat, {"r": "c", "b": "m", "p": "d"}[heroq[a["i"]]], ctx, first)
+    def c_quest_deck(self, a: dict[str, Any], seat: int, live: list[str], ctx: Ctx, first: bool) -> None:
+        self.quest_draw_from(seat, live[a["i"]], ctx, first)
 
     def quest_draw_from(self, seat: int, deck: str, ctx: Ctx, first: bool) -> None:
         ctx = {**ctx, "deck": deck}
@@ -1148,15 +1251,37 @@ class Effects:
         if bt and bt.get("token"):
             bt["flee"] = True
 
+    def pick_obstacle(self, ctx: Ctx, reg: str, then: str, ff: bool = True) -> None:
+        """`po_<then>(ctx, reg, obstacle)` for the obstacle of the region the hero picks (no question when all of them
+        are alike). An obstacle is ("ff", 0) or ("mon", index)."""
+        z = self.Z[reg]
+        alike: dict[Any, tuple[str, int]] = {"ff": ("ff", 0)} if ff and z["ff"] else {}
+        for i in range(len(z["mon"])):
+            alike.setdefault(self.opt_sig(z, ("mon", i)), ("mon", i))
+        opts = list(alike.values())
+        if len(opts) == 1:
+            return self.c_obstacle({"i": 0}, ctx, reg, then, opts)
+        if opts:
+            labels = [{"ok": True, "label": self.opt_label(z, o)} for o in opts]
+            cont = ("obstacle", ctx, reg, then, opts)
+            self.ask("choose", ctx["who"], cont, opts=labels, why="which", src=ctx.get("card"))
+
+    def c_obstacle(self, a: dict[str, Any], ctx: Ctx, reg: str, then: str, opts: list[Any]) -> None:
+        getattr(self, "po_" + then)(ctx, reg, tuple(opts[a["i"]]))
+
+    def po_remove(self, ctx: Ctx, reg: str, o: tuple[str, int]) -> None:
+        if o[0] == "ff":
+            self.clear_zone_fate(reg)
+        else:
+            self.discard_token(reg, o[1])
+
     def cu_remove_enemy(self, ctx: Ctx) -> None:
         regs = [r for r in D.REGIONS if self.Z[r]["mon"]]
         if regs:
-            self.ask("region", ctx["who"], ("remove_enemy_in",), regions=regs, why="remove")
+            self.ask("region", ctx["who"], ("remove_enemy_in", ctx), regions=regs, why="remove")
 
-    def c_remove_enemy_in(self, a: dict[str, Any]) -> None:
-        z = self.Z[a["r"]]
-        if z["mon"]:
-            self.discard_token(a["r"], len(z["mon"]) - 1)
+    def c_remove_enemy_in(self, a: dict[str, Any], ctx: Ctx) -> None:
+        self.pick_obstacle(ctx, a["r"], "remove", ff=False)
 
     def discard_token(self, reg: str, i: int) -> None:
         m = self.Z[reg]["mon"].pop(i)
@@ -1193,27 +1318,7 @@ class Effects:
             self.discard_held(seat, h)
             self.say(f"{self.name(seat)} cannot rest: restless nights", seat)
             return
-        cells = self.wound_cells(seat)
-        minor = [k for k, v in cells if v == 1]
-        sev = [k for k, v in cells if v == 2]
-        self.push([("hook", "rest")], ctx)
-        if minor and sev:
-            return self.ask(
-                "choose",
-                seat,
-                ("rest_pick", seat),
-                opts=[{"ok": True, "label": "Remove a {ws}"}, {"ok": True, "label": "Remove up to 2 {w}"}],
-                why="rest",
-            )
-        if sev:
-            return self.remove_wounds(seat, 0, 1)
-        self.remove_wounds(seat, 2, 0)
-
-    def c_rest_pick(self, a: dict[str, Any], seat: int) -> None:
-        if a["i"] == 0:
-            self.remove_wounds(seat, 0, 1)
-        else:
-            self.remove_wounds(seat, 2, 0)
+        self.push([("mend", 2, 0, "rest"), ("hook", "rest")], ctx)
 
     def op_a_develop(self, ctx: Ctx) -> None:
         self.push([("held_develop",)], ctx)
@@ -1330,7 +1435,7 @@ class Effects:
         seat = ctx["who"]
         for h in self.held_of(seat, "dangerous_travel"):
             self.discard_held(seat, h)
-            self.push([battle(3, 0, swbad=[custom("no_move"), wound_row("travel", True)])], ctx)
+            self.push(C.INV[h["id"]]["ops"][0][2], {**ctx, "card": h["id"]})
 
     def cu_no_move(self, ctx: Ctx) -> None:
         self.turn["flags"]["nomove"] = True
@@ -1390,32 +1495,10 @@ class Effects:
 
     def arrive(self, seat: int, ctx: Ctx, leads: bool = True) -> None:
         _reg, slots, heal = D.LOCS[self.P[seat]["loc"]]
-        if heal:
-            cells = self.wound_cells(seat)
-            if any(v == 2 for _, v in cells) and any(v == 1 for _, v in cells):
-                self.ask(
-                    "choose",
-                    seat,
-                    ("heart", seat),
-                    opts=[{"ok": True, "label": "Remove a {w}"}, {"ok": True, "label": "Flip a {ws} to {w}"}],
-                    why="heart",
-                )
-            else:
-                self.heart(seat, 0 if any(v == 1 for _, v in cells) else 1)
         if slots and leads:  # leads are for moving in a travel action only
             self.push([("lead", tuple(slots))], self.ctx(seat))
-
-    def c_heart(self, a: dict[str, Any], seat: int) -> None:
-        self.heart(seat, a["i"])
-
-    def heart(self, seat: int, kind: int) -> None:
-        cells = self.wound_cells(seat)
-        want = 1 if kind == 0 else 2
-        for k, v in cells:
-            if v == want:
-                self.set_cell(seat, k, 0 if kind == 0 else 1)
-                self.ev("heal", s=seat, r=k)
-                return
+        if heal:
+            self.push([("mend", 1, 0, "heart")], self.ctx(seat))
 
     def op_goto(self, ctx: Ctx, loc: str) -> None:
         seat = ctx["who"]
@@ -1489,23 +1572,23 @@ class Effects:
             d["ch"] = 0
 
     def cu_drain_charges(self, ctx: Ctx, n: int, per: bool = False) -> None:
-        seat = ctx["who"]
-        k = n * (ctx.get("short", 1) if per else 1)
-        charged = [i for i, d in enumerate(self.P[seat]["dev"]) if d["ch"] > 0]
-        if n == 1 and not per and len(charged) > 1:  # one marker: the hero chooses which card loses it
-            cards = [self.P[seat]["dev"][i]["id"] for i in charged]
-            return self.ask(
-                "cards", seat, ("drain_one", seat), cards=cards, idx=charged, why="drain", src=ctx.get("card")
-            )
-        for d in self.P[seat]["dev"]:
-            take = min(k, d["ch"])
-            d["ch"] -= take
-            k -= take
-            if not k:
-                break
+        self.drain(ctx, n * (ctx.get("short", 1) if per else 1))
 
-    def c_drain_one(self, a: dict[str, Any], seat: int) -> None:
-        self.P[seat]["dev"][self._pd["idx"][a["i"]]]["ch"] -= 1
+    def drain(self, ctx: Ctx, k: int) -> None:
+        """Take k markers off the hero's development cards; the hero picks from which card each one comes."""
+        dev = self.P[ctx["who"]]["dev"]
+        charged = [i for i, d in enumerate(dev) if d["ch"] > 0]
+        if len(charged) <= 1 or sum(dev[i]["ch"] for i in charged) <= k:
+            for i in charged:
+                dev[i]["ch"] -= min(k, dev[i]["ch"])
+            return
+        if k > 0:
+            cards = [dev[i]["id"] for i in charged]
+            self.ask("cards", ctx["who"], ("drain", ctx, k), cards=cards, idx=charged, why="drain", src=ctx.get("card"))
+
+    def c_drain(self, a: dict[str, Any], ctx: Ctx, k: int) -> None:
+        self.P[ctx["who"]]["dev"][self._pd["idx"][a["i"]]]["ch"] -= 1
+        self.drain(ctx, k - 1)
 
     def cu_rat_king(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1621,13 +1704,9 @@ class Effects:
         self.push([("fate", 1, False)], {"who": top})  # their own choice of space; none free: 2 VP
 
     def cu_full_moon(self, ctx: Ctx) -> None:
-        for reg in D.REGIONS:
-            if not self.Z[reg]["mon"]:
-                self.put_monster("bronze", reg, False)
         for s in reversed(self.order_from(self.active)):
-            reg = self.region(s)
-            if self.Z[reg]["mon"]:
-                self.push([("full_moon_fight", s)], {"who": s})
+            self.push([("full_moon_fight", s)], {**ctx, "who": s})
+        self.op_spread(ctx, "bronze", [r for r in D.REGIONS if not self.Z[r]["mon"]], False)
 
     def op_full_moon_fight(self, ctx: Ctx, s: int) -> None:
         reg = self.region(s)
@@ -1640,13 +1719,26 @@ class Effects:
         self.ask("choose", s, ("meet", s, reg, [("mon", i) for i in range(len(z["mon"]))]), opts=labels, why="obstacle")
 
     def cu_multiply(self, ctx: Ctx) -> None:
-        for reg in D.REGIONS:
-            for i in reversed(range(len(self.Z[reg]["mon"]))):
-                m = self.Z[reg]["mon"][i]
-                if C.MONSTER[m["id"]]["tier"] == "bronze" and self.mstack["silver"]:
-                    self.discard_token(reg, i)
-                    self.Z[reg]["mon"].insert(i, {"id": self.mstack["silver"].pop(), "up": 0})
-                    self.ev("mon_in", reg=reg, tier="silver", up=0, card=None)
+        """Every bronze monster becomes a silver one; with too few silver ones the hero picks the regions."""
+        left = [(reg, i) for reg in D.REGIONS for i, m in enumerate(self.Z[reg]["mon"]) if self.is_bronze(m)]
+        if len(left) <= len(self.mstack["silver"]):
+            for reg, i in left:
+                self.promote(reg, i)
+        elif self.mstack["silver"]:
+            regs = list(dict.fromkeys(reg for reg, _ in left))
+            self.ask("region", ctx["who"], ("multiply", ctx), regions=regs, why="swap", src=ctx.get("card"))
+
+    def c_multiply(self, a: dict[str, Any], ctx: Ctx) -> None:
+        self.promote(a["r"], next(i for i, m in enumerate(self.Z[a["r"]]["mon"]) if self.is_bronze(m)))
+        self.cu_multiply(ctx)
+
+    def is_bronze(self, m: dict[str, Any]) -> bool:
+        return C.MONSTER[m["id"]]["tier"] == "bronze"
+
+    def promote(self, reg: str, i: int) -> None:
+        self.discard_token(reg, i)
+        self.Z[reg]["mon"].insert(i, {"id": self.mstack["silver"].pop(), "up": 0})
+        self.ev("mon_in", reg=reg, tier="silver", up=0, card=None)
 
     def cu_lose_most_vp(self, ctx: Ctx, n: int) -> None:
         self.with_leader(ctx["who"], ("lose", n))
@@ -1665,35 +1757,22 @@ class Effects:
         self.add_lead(seat, a["c"], -1)
         self.ask("colour", seat, ("lead1", seat), cols=[c for c in D.COLS if c != a["c"]], why="lead")
 
-    def cu_paulie(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        reg = self.region(seat)
-        z = self.Z[reg]
-        if not z["ff"] and not z["mon"]:
-            return
-        opts = []
-        if z["ff"]:
-            opts.append({"ok": True, "label": "Move the {ff}"})
-        if z["mon"]:
-            opts.append({"ok": True, "label": "Move a {en}"})
-        self.ask("choose", seat, ("paulie_what", seat, reg, bool(z["ff"])), opts=opts, why="paulie")
+    def cu_drive_off(self, ctx: Ctx) -> None:
+        self.pick_obstacle(ctx, self.region(ctx["who"]), "drive_off")
 
-    def c_paulie_what(self, a: dict[str, Any], seat: int, reg: str, has_ff: bool) -> None:
-        what = "ff" if has_ff and a["i"] == 0 else "mon"
-        self.ask("region", seat, ("paulie_to", reg, what), regions=list(D.REGION_ADJ[reg]), why="paulie")
+    def po_drive_off(self, ctx: Ctx, reg: str, o: tuple[str, int]) -> None:
+        regs = [r for r in D.REGION_ADJ[reg] if o[0] == "mon" or not self.Z[r]["ff"]]  # "if able"
+        if regs:
+            self.ask("region", ctx["who"], ("drive_to", reg, o), regions=regs, why="drive", src=ctx.get("card"))
 
-    def c_paulie_to(self, a: dict[str, Any], reg: str, what: str) -> None:
+    def c_drive_to(self, a: dict[str, Any], reg: str, o: tuple[str, int]) -> None:
         to = a["r"]
-        if what == "ff":
-            if self.Z[to]["ff"]:
-                return
-            self.Z[reg]["ff"] = 0
-            self.Z[to]["ff"] = 1
+        if o[0] == "ff":
+            self.Z[reg]["ff"], self.Z[to]["ff"] = 0, 1
             self.ev("zff", reg=reg, on=0)
             self.ev("zff", reg=to, on=1)
-        elif self.Z[reg]["mon"]:
-            m = self.Z[reg]["mon"].pop()
-            self.Z[to]["mon"].append(m)
+        else:
+            self.Z[to]["mon"].append(self.Z[reg]["mon"].pop(o[1]))
             self.ev("mon_move", a=reg, b=to)
 
     # -- good fortune and card abilities that touch other things
@@ -1722,9 +1801,7 @@ class Effects:
         ab = self.abilities(seat, "delay", ctx)
         if not ab:
             return False
-        opts = [{"ok": True, "label": self.ability_label(seat, x)} for x in ab] + [
-            {"ok": True, "label": "Become delayed"}
-        ]
+        opts = [*self.ability_opts(seat, ab), {"ok": True, "label": "Become delayed"}]
         self.ask("choose", seat, ("stop_delay", ab, ctx), opts=opts, why="ability")
         return True
 
@@ -1735,44 +1812,13 @@ class Effects:
         self.use_ability(seat, ab[a["i"]], {"who": seat})  # the card prevents the delay
 
     def cu_nenneke(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        cells = self.wound_cells(seat)
-        minor = sum(1 for _, v in cells if v == 1)
-        sev = sum(1 for _, v in cells if v == 2)
-        if minor and sev:
-            return self.ask(
-                "choose",
-                seat,
-                ("nenneke", seat),
-                opts=[{"ok": True, "label": "Remove a {ws}"}, {"ok": True, "label": "Remove up to 2 {w}"}],
-                why="heal",
-            )
-        self.remove_wounds(seat, 2 if minor else 0, 0 if minor else 1)
-
-    def c_nenneke(self, a: dict[str, Any], seat: int) -> None:
-        self.remove_wounds(seat, 0, 1) if a["i"] == 0 else self.remove_wounds(seat, 2, 0)
+        self.push([("mend", 2, 0, "nenneke")], ctx)
 
     def cu_nenneke_plus(self, ctx: Ctx) -> None:
         self.cu_heal_one(ctx)
 
     def cu_heal_one(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        cells = self.wound_cells(seat)
-        minor = any(v == 1 for _, v in cells)
-        sev = any(v == 2 for _, v in cells)
-        if minor and sev:
-            return self.ask(
-                "choose",
-                seat,
-                ("heal_pick", seat),
-                opts=[{"ok": True, "label": "Remove a {w}"}, {"ok": True, "label": "Remove a {ws}"}],
-                why="heal",
-            )
-        if minor or sev:
-            self.remove_wounds(seat, 1 if minor else 0, 0 if minor else 1)
-
-    def c_heal_pick(self, a: dict[str, Any], seat: int) -> None:
-        self.remove_wounds(seat, 1, 0) if a["i"] == 0 else self.remove_wounds(seat, 0, 1)
+        self.push([("mend", 1, 0, "heal")], ctx)
 
     def cu_ignore_all(self, ctx: Ctx) -> None:
         ctx["ign_all"] = True
@@ -1787,30 +1833,12 @@ class Effects:
         ctx["ignore_ff"] = True
 
     def cu_zoltan(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
         regs = [r for r in D.REGIONS if self.Z[r]["ff"] or self.Z[r]["mon"]]
         if regs:
-            self.ask("region", seat, ("zoltan_in", seat), regions=regs, why="remove")
+            self.ask("region", ctx["who"], ("zoltan_in", ctx), regions=regs, why="remove")
 
-    def c_zoltan_in(self, a: dict[str, Any], seat: int) -> None:
-        z = self.Z[a["r"]]
-        if z["ff"] and z["mon"]:
-            return self.ask(
-                "choose",
-                self.active,
-                ("zoltan_what", a["r"]),
-                opts=[{"ok": True, "label": "Remove the {ff}"}, {"ok": True, "label": "Remove a {en}"}],
-                why="remove",
-            )
-        if z["ff"]:
-            return self.clear_zone_fate(a["r"])
-        self.discard_token(a["r"], len(z["mon"]) - 1)
-
-    def c_zoltan_what(self, a: dict[str, Any], reg: str) -> None:
-        if a["i"] == 0:
-            self.clear_zone_fate(reg)
-        else:
-            self.discard_token(reg, len(self.Z[reg]["mon"]) - 1)
+    def c_zoltan_in(self, a: dict[str, Any], ctx: Ctx) -> None:
+        self.pick_obstacle(ctx, a["r"], "remove")
 
     def cu_carole(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1903,26 +1931,27 @@ class Effects:
         if k:
             self.draw_inv(ctx["who"], C.INV[ctx["drawn"][0]]["col"], k, 0, {"who": ctx["who"]})
 
+    def all_decks(self) -> list[tuple[str, list[str], list[str]]]:
+        """Every deck on the table: what it is called, its cards and its discard pile."""
+        out = [(f"{{{c}}} investigation", self.idecks[c], self.idisc[c]) for c in D.COLS]
+        out += [("Foul fate", self.ffdeck, self.ffdisc), ("Good fortune", self.gfdeck, self.gfdisc)]
+        out += [(f"{{{C.DECK_COL[k]}}} quest", self.qdeck[k], self.qdisc[k]) for k in self.qdeck]
+        out += [(f"{self.name(s)}: development", self.P[s]["deck"], []) for s in self.order_from(self.active)]
+        return out
+
     def cu_divination(self, ctx: Ctx) -> None:
-        seat = ctx["who"]
-        self.deck_ask(seat, ("div_deck", seat), ctx)
+        opts = [{"ok": len(deck) + len(disc) >= 2, "label": name} for name, deck, disc in self.all_decks()]
+        self.ask("choose", ctx["who"], ("div_deck", ctx["who"]), opts=opts, why="anydeck", src=ctx.get("card"))
 
     def c_div_deck(self, a: dict[str, Any], seat: int) -> None:
-        col = D.COLS[a["i"]]
-        deck = self.idecks[col]
-        ids = [self.draw_from(deck, self.idisc[col]) for _ in range(2)]
-        ids = [c for c in ids if c]
-        if len(ids) < 2:
-            deck.extend(reversed(ids))
-            return
-        self.ev("peek", s=seat, cards=ids)
-        self.pick_cards(seat, ids, ("div_pick", seat, col, ids), why="top", hold=ids, secret=True)
+        _name, deck, disc = self.all_decks()[a["i"]]
+        ids = [self.draw_from(deck, disc) for _ in range(2)]
+        self.pick_cards(seat, ids, ("div_pick", a["i"], ids), why="top", hold=ids, secret=True)
 
-    def c_div_pick(self, a: dict[str, Any], seat: int, col: str, ids: list[str]) -> None:
-        top = ids[a["i"]]
-        other = ids[1 - a["i"]]
-        self.idecks[col].insert(0, other)
-        self.idecks[col].append(top)
+    def c_div_pick(self, a: dict[str, Any], k: int, ids: list[str]) -> None:
+        deck = self.all_decks()[k][1]
+        deck.append(ids[a["i"]])
+        deck.insert(0, ids[1 - a["i"]])
 
     def cu_signet(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1939,23 +1968,36 @@ class Effects:
         self.ev("peek", s=seat, cards=deck[-2:][::-1])
 
     def cu_lodge_ring(self, ctx: Ctx) -> None:
+        """The ring's marker goes back on the Spell that just spent one (offered by `op_ring_offer`)."""
+        i = next((i for i, d in enumerate(self.P[ctx["who"]]["dev"]) if d["id"] == ctx.get("spell")), None)
+        if i is not None:
+            self.add_charge(ctx["who"], i, 1)
+
+    def op_ring_offer(self, ctx: Ctx, spell: str) -> None:
         seat = ctx["who"]
-        p = self.P[seat]
-        idx = [i for i, d in enumerate(p["dev"]) if C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3]
-        if idx:
-            self.ask("cards", seat, ("prepare", seat, 1), cards=[p["dev"][i]["id"] for i in idx], idx=idx, why="charge")
+        ctx = {"who": seat, "spell": spell}
+        ab = self.abilities(seat, "spell", ctx)
+        if ab:
+            opts = [
+                {"ok": True, "label": f'Put a {{ch}} back on "{C.DEV[spell]["title"]}" with the Lodge Ring'},
+                {"ok": True, "label": "Not now"},
+            ]
+            self.ask("choose", seat, ("ring", ab[0], ctx), opts=opts, why="ability", src=self.src_id(seat, ab[0]))
+
+    def c_ring(self, a: dict[str, Any], x: dict[str, Any], ctx: Ctx) -> None:
+        if a["i"] == 0:
+            self.use_ability(ctx["who"], x, ctx)
 
     def cu_bernie(self, ctx: Ctx) -> None:
         self.turn["flags"]["bernie"] = True
 
     def cu_myhrman(self, ctx: Ctx) -> None:
+        if any(self.region(s) == self.region(ctx["who"]) for s in self.order_from(ctx["who"])[1:]):
+            self.lift_fate(ctx, ("myhrman",))
+
+    def lf_myhrman(self, ctx: Ctx) -> None:
         seat = ctx["who"]
         others = [s for s in self.order_from(seat)[1:] if self.region(s) == self.region(seat)]
-        rows = [r for r in D.ROWS if self.P[seat]["rows"][r]["ff"]]
-        if not others or not rows:
-            return
-        self.P[seat]["rows"][rows[0]]["ff"] = 0
-        self.ev("unfate", s=seat, r=rows[0])
         if len(others) == 1:
             return self.push([("fate", 1, False)], {"who": others[0]})
         self.ask(

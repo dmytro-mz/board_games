@@ -1,5 +1,5 @@
-"""Screenshots of the overlays of a pre-played table: hero sheet, card zoom, chat, menu, rules; keyboard focus; then
-the compact phone table (844x390): each tab and the hero sheet.
+"""Screenshots of the overlays of a pre-played table: hero sheet, card zoom, chat, menu, rules; keyboard focus; the
+compact phone table (844x390): each tab and the hero sheet; a full hand; the quest card; a battle over in one step.
 
 uv run python scripts/witcher/shot.py [--turns 9] [--size 1440x900] [--out shots/witcher/views]
 """
@@ -17,8 +17,36 @@ sys.path.insert(0, str(Path(__file__).parent))
 from demo import prepare, serving
 
 from boardgames.testing import game_app
+from witcher.web.room import Room
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+def full_hand(room: Room) -> int:
+    """Triss holds as many cards as she ever may; returns her seat."""
+    game = room.game
+    assert game is not None
+    game.stack.clear()
+    seat = game.active
+    game.pending, game.cont = {"kind": "turn", "who": seat}, ("menu",)
+    p = game.P[seat]
+    p["dev"] = [{"id": f"XPTC_{i}", "ch": 1} for i in range(1, 9)]
+    p["gf"] = [{"id": f"GFC_{i}", "ch": None} for i in (5, 6, 13, 16)]
+    room._emit({"kind": "move", "seat": seat, "events": []})
+    return seat
+
+
+def one_step_battle(room: Room, seat: int) -> None:
+    game = room.game
+    assert game is not None
+    game.P[seat].update(dev=[], gf=[], held=[])
+    for z in game.Z.values():
+        z["mon"] = [m for m in z["mon"] if m["id"] != "ESC_8"]
+    game.mstack["bronze"] = [m for m in game.mstack["bronze"] if m != "ESC_8"]
+    game.Z[game.region(seat)] = {"ff": 0, "mon": [{"id": "ESC_8", "up": 1}]}
+    game.turn.update(n=2, acts=["travel", "rest"])
+    room.delay_scale = 50.0  # the next hero waits while we look
+    room._apply(seat, {"t": "end"})
 
 
 async def main() -> None:
@@ -88,6 +116,21 @@ async def main() -> None:
         await page.click("[data-a='tab|players']")
         await page.click(".hero.me .av")
         await snap("phone-sheet")
+        await page.keyboard.press("Escape")
+        # a full hand (eight development and four good fortune cards) on both tables, and the quest card
+        me = full_hand(room)
+        await page.click("[data-a='tab|me']")
+        await snap("phone-full")
+        await page.set_viewport_size({"width": w, "height": h})
+        await snap("full")
+        await page.click(".qcard")
+        await snap("quest")
+        await page.keyboard.press("Escape")
+        # a battle with nothing to decide: the result card over the board
+        one_step_battle(room, me)
+        await page.wait_for_selector(".bres", timeout=3000)
+        await page.wait_for_timeout(1300)
+        await snap("battle-result")
         await browser.close()
     print("errors:", errors or "none")
 

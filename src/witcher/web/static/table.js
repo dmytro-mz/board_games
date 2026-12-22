@@ -69,9 +69,9 @@ const fTok = (s = 22) => once(`ft${s}`, () => A.fateTok(s));
 export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60">${A.pawn2(id, r, active)}</svg>`);
 const ROWNAME = { travel: "Travel", investigate: "Investigate", develop: "Develop", rest: "Rest" };
 const ROWICON = { travel: "boot", investigate: "ritual", develop: "book", rest: "heart" };
-const SPECIAL = { brew: ["Brew", "flask"], prepare: ["Prepare", "flame"], sing: ["Sing", "lute"], command: ["Command", "axe"] };
+export const SPECIAL = { brew: ["Brew", "flask"], prepare: ["Prepare", "flame"], sing: ["Sing", "lute"], command: ["Command", "axe"] };
 const MAPK = { x0: 30 - 12.5 + 120 * 0.4391, k: 0.4391, y0: 8 };
-const REGN = { gray: "Gray", purple: "Purple", red: "Red", blue: "Blue", yellow: "Yellow", green: "Green" };
+export const REGN = { gray: "Gray", purple: "Purple", red: "Red", blue: "Blue", yellow: "Yellow", green: "Green" };
 
 const legalSet = () => {
   const g = game();
@@ -166,7 +166,7 @@ function zonesHtml(g) {
       const z = g.zones[reg];
       const stack = z.mon.map((m) => [m.t, m.up ? { shape: shapeOf(m.id), sw: card(m.id).att || card(m.id).sp, sh: card(m.id).def } : 0]);
       const pick = g.pending?.kind === "region" && g.pending.who === mySeat() && g.pending.regions.includes(reg);
-      return `<div class="zone4${pick ? " go" : ""}" data-key="z-${reg}" ${pick ? `data-a="act|${aj({ t: "reg", r: reg })}"` : ""}>${zoneSvg(reg, z.ff, stack)}</div>`;
+      return `<div class="zone4${pick ? " go" : z.mon.length ? " look" : ""}" data-key="z-${reg}" ${pick ? `data-a="act|${aj({ t: "reg", r: reg })}"` : z.mon.length ? `data-a="mons|${reg}" title="${REGN[reg]} region: look at the monsters"` : ""}>${zoneSvg(reg, z.ff, stack)}</div>`;
     });
 }
 
@@ -339,6 +339,9 @@ function heldChips(p, seat) {
     .join("");
 }
 
+/** Good fortune cards another hero has in play (Bodyguard, a Dwarven Armorer…): open, with their markers. */
+const openCards = (p) => p.gfup.map((x) => `<span class="hchip gfch" data-a="zoom|${x.id}" title="${esc(card(x.id).title)}: ${x.ch} left">${A.sv("crown", 13, "#f0c860")}<i>${x.ch}</i></span>`).join("");
+
 function autoBtn(st, seat) {
   const s = st.seats[seat];
   if (!isHost() || s.bot || s.member === st.you.member) return "";
@@ -365,7 +368,7 @@ function playerCard(st, g, seat) {
   return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
 <div><div class="nm">${hd.name}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
 <div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
-<div class="hrow"><span class="pipsq">${flags}</span>${sup}${heldChips(p, seat)}${autoBtn(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div></div>`;
+<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autoBtn(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div></div>`;
 }
 
 function sideHtml(st, g, vs) {
@@ -412,7 +415,7 @@ function devHtml(g, p, vsMine) {
       const mine = vsMine && uses.some((a) => a.i === i);
       const m = c.chargeable ? Array.from({ length: 3 }, (_, k) => `<span class="mrk${k < d.ch ? "" : " e"}"></span>`).join("") : "";
       const sig = c.text.split(/\. (?=[A-Z])/)[0];
-      return `<div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}" data-key="dv-${i}-${d.id}" data-a="${mine ? "usecard|dev|" + i : "zoom|" + d.id + "|" + d.ch}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx">${fmt(c.text, true)}</div><div class="mk2">${m}</div></div>`;
+      return `<div class="dvs"><div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}" data-key="dv-${i}-${d.id}" data-a="${mine ? "usecard|dev|" + i : "zoom|" + d.id + "|" + d.ch}" title="${esc(c.text.replace(/\{\w+\}/g, ""))}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx">${fmt(c.text, true)}</div><div class="mk2">${m}</div></div></div>`;
     })
     .join("");
 }

@@ -41,7 +41,7 @@ export const S = {
   log: [],
   state: null,
   reacts: {},
-  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, pend: false, sel: null, picks: [], trade: null, qdetail: null, ask: null, asked: new Set() },
+  ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, mons: null, pend: false, sel: null, picks: [], trade: null, qdetail: null, ask: null, asked: new Set() },
   hooks: { render() {}, renderLog() {}, appendLog() {} },
 };
 try {

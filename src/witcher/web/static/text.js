@@ -24,10 +24,10 @@ export const ICONS = {
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-/** "Receive {r}{r}" -> html with the icons drawn (`dark`: for parchment). An icon and the stop after it stay together. */
+/** "Receive {r}{r}" -> html with the icons drawn (`dark`: for parchment). A number, its icon and the stop after it stay together. */
 export function fmt(text, dark = false) {
-  return esc(text ?? "").replace(/\{(\w+)\}([.,:;)]?)/g, (m, k, stop) => {
+  return esc(text ?? "").replace(/(\d*)\{(\w+)\}([.,:;)]?)/g, (m, n, k, stop) => {
     if (!ICONS[k]) return m;
-    return stop ? `<span class="tp">${ICONS[k](dark)}${stop}</span>` : ICONS[k](dark);
+    return n || stop ? `<span class="tp">${n}${ICONS[k](dark)}${stop}</span>` : ICONS[k](dark);
   });
 }

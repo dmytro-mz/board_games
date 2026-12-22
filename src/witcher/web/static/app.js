@@ -310,6 +310,7 @@ document.addEventListener("keydown", (e) => {
   const u = S.ui;
   if (u.zoom) u.zoom = null;
   else if (u.view) u.view = null;
+  else if (u.mons) u.mons = null;
   else if (u.sheet != null) u.sheet = null;
   else if (u.trade) u.trade = null;
   else if (dismissReveal()) return;

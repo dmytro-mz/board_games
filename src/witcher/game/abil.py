@@ -6,6 +6,7 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
+from witcher.game.text import use_text
 
 Ab = dict[str, Any]
 RESULT_COSTS = ("sp", "sign", "dg", "sw", "sh")
@@ -82,7 +83,7 @@ class Abil:
             if n in ("heal_one", "nenneke"):
                 return bool(self.wound_cells(seat))
             if n == "lodge_ring":
-                return any(C.DEV[d["id"]]["trait"] == "Spell" and d["ch"] < 3 for d in p["dev"])
+                return bool(ctx and ctx.get("spell"))
             if n in ("ignore_all", "ignore_monsters", "ignore_ff"):
                 z = self.Z[self.region(seat)]
                 return bool((z["ff"] and n != "ignore_monsters") or (z["mon"] and n != "ignore_ff"))
@@ -124,23 +125,17 @@ class Abil:
                                 out.append({"src": src, "i": i, "a": j, "p": plus, "alt": alt})
         return out
 
-    def ability_label(self, seat: int, x: dict[str, Any]) -> str:
-        _inst, card = self.src_card(seat, x["src"], x["i"])
-        ab = card["abil"][x["a"]]
-        title = card["title"]
-        if x["p"]:
-            return f"{title}: also spend {self.cost_label(ab['plus'][0])}"
-        if isinstance(ab["give"], list):
-            alt = ab["give"][x["alt"]]
-            return f"{title}: produce " + " ".join(
-                "{" + k + "}" * 1 if v == 1 else f"{v}{{{k}}}" for k, v in alt.items()
-            )
-        return title
+    def src_id(self, seat: int, x: dict[str, Any]) -> str:
+        return self.src_card(seat, x["src"], x["i"])[0]["id"]
 
-    def cost_label(self, c: dict[str, int]) -> str:
-        from witcher.game.text import cost_text
-
-        return cost_text(c)
+    def ability_opts(self, seat: int, ab: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The options of a "Use a card?" prompt: the card and what using it costs and does (for its owner only)."""
+        out = []
+        for x in ab:
+            card = self.src_card(seat, x["src"], x["i"])[1]
+            text = use_text(card["abil"][x["a"]], x["p"])
+            out.append({"ok": True, "label": card["title"], "text": text})
+        return out
 
     def ability_actions(self, seat: int, when: str) -> list[dict[str, Any]]:
         return [
@@ -205,3 +200,5 @@ class Abil:
             self.push(ops, ctx)
         if paid:
             self.push(paid, self.ctx(seat))
+        if x["src"] == "dev" and card["trait"] == "Spell" and cost.get("ch"):
+            self.push([("ring_offer", inst["id"])], self.ctx(seat))

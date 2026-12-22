@@ -87,6 +87,8 @@ class Room(Table):
         self.game_no = 0
         self._autopilot = make_bot("wolf", self.rng.randrange(2**31))
         self._step = 0  # counts game steps so bot delays restart after each one
+        self._timed_out: set[tuple[Any, ...]] = set()  # clock keys: the autopilot plays that seat this turn
+        self._paused: tuple[tuple[Any, ...], float] | None = None  # the active hero's clock while another seat decides
 
     # ------------------------------------------------------------------ members
     def _new_seat(self, member: Member) -> Seat:
@@ -257,6 +259,8 @@ class Room(Table):
         self.game_no += 1
         self.status = "playing"
         self._step = 0
+        self._timed_out = set()
+        self._paused = None
         log.info("table %s: game %d started: %s", self.id, self.game_no, self._lineup())
         self._say(f"🐺 Game {self.game_no}: {self._lineup()}")
         events = self.game.start()
@@ -290,7 +294,12 @@ class Room(Table):
 
     def _is_auto(self, seat: int) -> bool:
         s = self.seats[seat]
-        return s.is_bot or s.autoplay
+        return s.is_bot or s.autoplay or self._clock_key(seat) in self._timed_out
+
+    def _clock_key(self, seat: int) -> tuple[Any, ...]:
+        """One seat's thinking time in one turn (the setup, when quests are picked, counts as a turn of its own)."""
+        g = self.game
+        return (self.game_no, g.phase, g.round, g.active, seat) if g else (self.game_no, seat)
 
     def _agent(self, seat: int) -> Bot:
         return self.seats[seat].agent or self._autopilot
@@ -307,6 +316,8 @@ class Room(Table):
             self.seats[seat].autoplay = False
         if self._actor(game) != seat:
             raise RoomError("It's not your turn")
+        if self._is_auto(seat):
+            raise RoomError("Your time ran out: the autopilot finishes this turn")
         self._apply(seat, action)
 
     def _auto_move(self, seat: int) -> None:
@@ -369,23 +380,29 @@ class Room(Table):
             self.delay_scale = scale
 
     def _refresh_deadline(self) -> None:
+        """Every seat has the full timer for its own turn. When somebody else decides in between (a trade offer, a card
+        that hits another hero) the active hero's clock is stopped, not set back to the full time."""
         timer = self.settings.turn_timer
         key: tuple[Any, ...] | None = None
         game = self.game
         if timer and self.status == "playing" and game is not None and not self._is_auto(self._actor(game)):
-            key = ("turn", self.game_no, game.round, game.active, self._actor(game))
+            key = self._clock_key(self._actor(game))
+        now = time.monotonic()
+        old = self._deadline
+        if old is not None and old[0] != key and old[0][-1] == old[0][-2]:  # it was the active hero's own clock
+            self._paused = (old[0], max(0.0, old[1] - now))
         if key is None:
             self._deadline = None
-        elif self._deadline is None or self._deadline[0] != key:
-            self._deadline = (key, time.monotonic() + timer)
+        elif old is None or old[0] != key:
+            left = self._paused[1] if self._paused is not None and self._paused[0] == key else timer
+            self._deadline = (key, now + left)
 
     def _timeout(self) -> None:
-        game = self._game()
-        seat = self._actor(game)
+        """Time is up: from here on `plan()` plays this seat like a bot until the turn is over."""
+        seat = self._actor(self._game())
+        self._timed_out.add(self._clock_key(seat))
         self._say(f"⏱ {self.seats[seat].name} ran out of time; the autopilot finishes the turn")
-        turn = (game.round, game.active)
-        while self.status == "playing" and (game.round, game.active) == turn and self._actor(game) == seat:
-            self._auto_move(seat)
+        self._emit({"kind": "presence"})
 
     # ------------------------------------------------------------------ output
     def _filter_event(self, event: dict[str, Any] | None, you: int | None) -> dict[str, Any] | None:

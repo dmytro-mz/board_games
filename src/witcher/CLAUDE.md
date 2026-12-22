@@ -18,7 +18,8 @@ witcher/game/      rules engine, pure Python, no I/O                            
   effects.py       the interpreter: `op_<name>` per op, hero actions, obstacles, war track, `cu_<name>` card specials
   fight.py         battle: dice, card modifications, outcome clauses
   abil.py          abilities of development and good fortune cards: who can use what now, and using it
-witcher/bots/      wolf.py (heuristic player) · base.py (Bot, RandomBot) · REGISTRY: wolf
+witcher/bots/      wolf.py (heuristic player: prompts, battle, turn plan) · worth.py (what effects, wounds, fights and
+                   regions are worth to a hero; one `Worth` per decision) · base.py (Bot, RandomBot) · REGISTRY: wolf
 witcher/runner.py  play_game(bots, heroes, seed)        witcher/cli.py  `bg witcher eval -a wolf,random -n 50`
 witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (vanilla ES-module client)
 ```
@@ -28,7 +29,8 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Tests: `uv run pytest tests/witcher -n 8` (rules, data, web protocol, bots)
 - Random games with the invariants checked after every step: `uv run python scripts/witcher/fuzz.py -n 100 [--epic]`
 - Bot strength: `uv run bg witcher eval -a wolf,random -n 50` · `uv run python scripts/witcher/duel.py -n 20 -a wolf,wolf,random`
-- See the UI: `uv run python scripts/witcher/demo.py --stage lobby|start|play|over --out shots/witcher/x.png`
+- See the UI: `uv run python scripts/witcher/demo.py --stage lobby|start|play|over --out shots/witcher/x.png` · every
+  overlay, the phone table, a full hand and a battle result: `uv run python scripts/witcher/shot.py`
 - Click through whole games in Chrome: `uv run python scripts/witcher/ui_check.py [--steps 3000] [--shots] [--size WxH]`
 
 ## Rules engine
@@ -44,12 +46,19 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   turns your next action into `stand`. The end comes when someone completes the 3rd (5th) main quest: they finish the turn,
   every other hero plays one more turn. Ranking: VP, quests, leads+gold (proof turned back into leads), earliest last turn.
 - Dice: three battle dice plus the hero's dice; results are counted live (`bt_res`), cards modify (`adj`), a dodge and a sword
-  make a shield. When nothing can be played the battle resolves itself. Clauses run sword, shield, ritual.
+  make a shield. When nothing can be played the battle resolves itself (the client then shows the result from the events:
+  `fx.js` `unseenBattles`). Clauses run sword, shield, ritual.
+- The hero decides whatever the rules leave open: which wound, foul fate token, marker or monster goes (`op_mend`, `op_flip`,
+  `lift_fate`, `drain`, `pick_obstacle`), which regions get a monster when the stack runs short (`op_spread`). A prompt opens
+  only when the candidates differ. An option the hero cannot fulfil is never offered (`can_do`).
 - Card text → rules: effects are the ops in `cards.py`; kept cards (tasks, trait cards, standing effects) live in `held`; a
   few cards need a special (`cu_*`). `tests/witcher/test_data.py` fails when a card uses an op nobody implemented.
 - Hidden information: others' good fortune hands, decks and their order, face-down monsters (identity), the cards a hero is
-  choosing between (`pending.secret`). `snapshot(viewer)` never carries them; `view(seat, rng)` deals everything unknown again
-  for a bot.
+  choosing between. `snapshot(viewer)` never carries them: a prompt goes to everybody but its owner as an allow-list
+  (`pending_public`: kind, who, an open source card, a card count, a trade offer), so a new prompt field is hidden by default.
+  Good fortune cards in play with markers are open (`gfup`). `view(seat, rng)` deals everything unknown again for a bot.
+- Turn timer (`room.py`): the active hero's clock stops while another seat decides. When it runs out the seat is marked and
+  `plan()` plays it like a bot until the turn ends.
 
 ## Readings of the rules (ambiguous or decided here; ask the owner before changing)
 
@@ -61,4 +70,8 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   2 VP each. A wound with no free woundable space also costs 2 VP. VP never drop below 0 and the track wraps past 80.
 - Kept good fortune cards with markers (Bodyguard, Dwarven Armorer, Healer's Tools) enter play with three markers when first used.
 - Yarpen's and Geralt's chargeable development cards enter with no markers (Brew / companions / quest rewards place them).
+- Card texts follow the physical edition where it is known to differ from the digital data: Divination looks at any deck (the
+  shared ones and every hero's development deck), the Lodge Ring returns a marker to the Spell that just spent one, Regan
+  Dahlberg drives an obstacle off and Paulie Dahlberg places markers.
+- Yarpen's rest clears at most one armor space; other healing has no such limit.
 - "Setback" cards are the ones the digital data marks as such (10 per deck).
