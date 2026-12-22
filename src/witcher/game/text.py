@@ -70,7 +70,7 @@ CUSTOM: dict[str, str] = {
     "codringher": "Draw 1 more investigation card, resolve 1",
     "ignore_monsters": "Ignore all {en} in your region",
     "bernie": "Complete the support quest of a hero elsewhere in your region",
-    "carmen": "Take a good fortune card from the discard pile",
+    "carmen": "Take that card",
     "myhrman": "Remove a {ff} from your sheet: another hero in your region suffers {ff}",
     "ignore_sheet_fate": "Ignore the {ff} on your sheet",
     "ignore_ff": "Ignore the {ff} in your region",

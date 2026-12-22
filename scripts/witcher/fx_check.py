@@ -23,6 +23,7 @@ from demo import prepare, serving
 from shot import CHROME, clean, own, resolve, show
 
 from boardgames.testing import game_app
+from witcher.game import cards as C
 from witcher.web.room import Room
 
 # Counts what the page starts: sounds, scripted animations, animation frames, and every element that comes and goes.
@@ -119,6 +120,44 @@ def richer(room: Room) -> None:
     resolve(room, [("gold", 2), ("vp", 3), ("lead", ("r",))], s)
 
 
+def healed(room: Room) -> None:
+    g, s = clean(room)
+    g.P[s]["rows"]["travel"]["wd"] = 1
+    resolve(room, [("heal", 1, 0)], s)
+
+
+def rival_healed(room: Room) -> None:
+    g, s = clean(room)
+    o = (s + 1) % g.n
+    g.P[o]["rows"]["travel"]["wd"] = 2
+    resolve(room, [("heal", 0, 1)], o)
+    clean(room)
+
+
+def marker(card: str, before: int, n: int, rival: bool = False) -> Callable[[Room], None]:
+    """A marker comes onto a card (n 1) or leaves it (n -1)."""
+
+    def make(room: Room) -> None:
+        g, s = clean(room)
+        who = (s + 1) % g.n if rival else s
+        keep = g.P[who]["dev"]
+        g.P[who]["dev"] = [{"id": card, "ch": before}]
+        resolve(room, [("charge", 1, 1) if n > 0 else ("custom", "drain_charges", (1,))], who)
+        clean(room)
+        if rival:
+            g.P[who]["dev"] = keep
+
+    return make
+
+
+def breakthrough(room: Room) -> None:
+    """The kept investigation card gets a marker when its hero develops and the roll succeeds."""
+    g, s = clean(room)
+    card = next(i for i, c in C.INV.items() if any(op[:2] == ("hold", "breakthrough") for op in c["ops"]))
+    g.P[s]["held"] = [{"id": card, "kind": "hold", "hk": "breakthrough", "ch": 1}]
+    room._emit({"kind": "move", "seat": s, "events": [{"e": "held_ch", "s": s, "card": card, "n": 1}]})
+
+
 def next_turn(room: Room) -> None:
     g, s = clean(room)
     other = (s + 1) % g.n
@@ -138,6 +177,13 @@ EVENTS: dict[str, tuple[Callable[[Room], None], str, str]] = {
     "a monster comes": (monster_comes, "flyer", ""),
     "a task is done": (task_done, "floater", "Task done"),
     "a wound": (wounded, "", ""),
+    "a wound heals": (healed, "floater", "−1"),
+    "another hero heals": (rival_healed, "floater", "−1"),
+    "a marker comes": (marker("XPTC_4", 0, 1), "floater", "+1"),
+    "a marker goes": (marker("XPTC_4", 2, -1), "floater", "−1"),
+    "another hero's marker comes": (marker("XPGC_7", 0, 1, rival=True), "floater", "Blizzard Potion"),
+    "another hero's marker goes": (marker("XPGC_7", 2, -1, rival=True), "floater", "Blizzard Potion"),
+    "a kept card gets a marker": (breakthrough, "floater", "+1"),
     "gold, points and a lead": (richer, "floater", "VP"),
     "a new turn": (next_turn, "banner", "Your turn"),
 }

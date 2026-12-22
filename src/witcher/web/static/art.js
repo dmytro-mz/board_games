@@ -253,14 +253,15 @@ function boardFrame(marks, W = 966, H = 644) {
 }
 /* the space of score n on the frame (the track runs up the left side, along the bottom, down the right side) */
 function framePos(n, W, H) { const S = 30; if (n <= 20) return [15, 20 + n * (H - S - 20 - 8) / 20]; if (n <= 60) return [S + 4 + (n - 21) * ((W - 2 * S - 8) / 39), H - 15]; return [W - 15, (H - S - 8) - (n - 61) * ((H - S - 28) / 19)]; }
-/* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset */
+/* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset, always away from the edges of the board */
 function frameMarks(marks, W = 966, H = 644) {
   const seen = {}; let s = '';
   for (const [id, vp] of marks) {
     const lap = Math.max(0, Math.ceil(vp / 80) - 1), v = vp - lap * 80; // past 80 the marker starts another round
     const [x, y] = framePos(v, W, H), k = seen[v] = (seen[v] || 0) + 1, off = (k - 1) * 5;
+    const dx = v > 60 ? -off : off, dy = y < H / 2 ? off : -off;
     const flag = lap ? lapFlag(HERO[id], lap, v >= 79 ? 19.5 : -19.5) : '';
-    s += `<g transform="translate(${x + off} ${y - off})">${flag}${vpDisc(id, v, 12.8)}</g>`;
+    s += `<g transform="translate(${x + dx} ${y + dy})">${flag}${vpDisc(id, v, 12.8)}</g>`;
   }
   return s;
 }

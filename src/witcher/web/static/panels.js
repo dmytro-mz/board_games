@@ -1,11 +1,11 @@
 // Everything that opens over the table: the prompt dock, battle, hero sheets, card zoom, trade, chat, game over.
 import { h, openDialog } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { cardFace, enemyFace, monsterFace } from "./cards.js";
+import { cardFace, costIcons, enemyFace, monsterFace } from "./cards.js";
 import { fmt } from "./text.js";
-import { S, act, asked, card, game, hero, isHost, mySeat, send, timedOut } from "./state.js";
+import { S, act, asked, card, game, hero, holds, isHost, mySeat, send, timedOut } from "./state.js";
 import { isMuted, getVolume, sfx } from "./sound.js";
-import { REGN, SPECIAL, aj, avatar, bribeBtn, ds, esc, patch, sh, sheetBlock } from "./table.js";
+import { REGN, SPECIAL, aj, autopilot, avatar, bribeBtn, ds, esc, isAway, patch, sh, sheetBlock } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 const legalOf = (t) => (game()?.legal || []).filter((a) => a.t === t);
@@ -41,6 +41,10 @@ const ROWHINT = {
   rest: "One severe wound, or two minor ones.", nenneke: "One severe wound, or two minor ones.",
   heart: "A minor wound is removed, a severe one becomes minor.",
 };
+/** What the wound or token question adds; the sheet itself can be clicked unless a battle covers it. */
+const rowHint = (g, pd) => [ROWHINT[pd.why], !g.bt && "Click a space of your sheet, or pick here."].filter(Boolean).join(" ");
+/** The number chosen so far for a "how many" question, always one it allows. */
+const countOf = (pd) => Math.max(pd.min ?? 0, Math.min(pd.max, S.ui.count ?? pd.min ?? 0));
 /** The card a question comes from, with its words: they say what the answer buys or costs. */
 function SRC(pd) {
   const c = pd.src && card(pd.src);
@@ -88,12 +92,12 @@ function dockBody(g, pd) {
     const names = { travel: "Travel", investigate: "Investigate", develop: "Develop", special: SPECIAL[hero(g.players[mySeat()].hero).special][0], rest: "Rest", armor0: "Armor", armor1: "Armor" };
     const me = g.players[mySeat()];
     const there = (r) => (pd.why === "unfate" ? A.fateTok(18) : ((v) => (v ? A.woundTok(v === 2, 18) : ""))(r.startsWith("armor") ? me.armor[+r[5]] : me.rows[r].wd));
-    return `${src}<h3>${title}</h3><div class="sub2">${ROWHINT[pd.why] ? ROWHINT[pd.why] + " " : ""}Click a space of your sheet, or pick here.</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}">${okey(i)}<span class="ol">${names[r]}</span>${there(r)}</div>`).join("")}</div>`;
+    return `${src}<h3>${title}</h3><div class="sub2">${rowHint(g, pd)}</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}">${okey(i)}<span class="ol">${names[r]}</span>${there(r)}</div>`).join("")}</div>`;
   }
   if (k === "region") return `${src}<h3>${title}</h3>${pd.peek ? `<div class="foes peek"><b>${esc(card(pd.peek).title)}</b>${foeText({ mon: pd.peek })}</div>` : ""}<div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}">${okey(i)}<span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
   if (k === "move") return `<h3>Where do you go?</h3><div class="sub2">${pd.src && card(pd.src) ? `${esc(card(pd.src).title)}. ` : ""}Click a glowing place on the map.</div>`;
   if (k === "count") {
-    const n = S.ui.count ?? Math.min(pd.max, pd.min ?? 0);
+    const n = countOf(pd);
     return `${src}<h3>${title}</h3>${pd.note ? `<div class="sub2">${fmt(pd.note)}</div>` : ""}<div class="stepper"><div class="btn" data-a="cnt|-1">−</div><b>${n}</b><div class="btn" data-a="cnt|1">+</div></div><div class="btn pri wide" data-a="cntok">Confirm</div>`;
   }
   if (k === "trade") {
@@ -111,18 +115,26 @@ const backPill = (label) => `<div class="dock pill"><div class="btn pri" data-a=
 
 const WAIT = { choose: "choosing", colour: "choosing a colour", row: "choosing", region: "choosing a region", cards: "choosing a card", move: "choosing the road", count: "deciding", trade: "answering the trade", dice: "rerolling", btstart: "preparing for battle", battle: "fighting", turn: "playing" };
 
-function useMenu(g) {
-  const u = S.ui.usemenu;
-  if (!u) return "";
+/** What I can do with this card right now: one button each, in its large view. A click on a card only ever opens that. */
+function cardActions(g, id) {
   const me = g.players[mySeat()];
-  const inst = u.src === "dev" ? me.dev[u.i] : me.gf[u.i];
-  if (!inst) return "";
-  const c = card(inst.id);
-  const uses = legalOf("use").filter((a) => a.src === u.src && a.i === u.i);
-  if (!uses.length) return "";
-  const how = ({ pay, plus, effect }, more) => (more ? `Also ${plus}` : pay ? `${pay[0].toUpperCase()}${pay.slice(1)}: ${effect[0].toLowerCase()}${effect.slice(1)}` : effect);
-  const label = (a) => fmt(how(c.abil[a.a], a.p));
-  return `<div class="dock"><div class="srcc">${esc(c.title)}</div><h3>How do you use it?</h3><div class="sub2">${fmt(c.text)}</div><div class="opts">${uses.map((a, i) => `<div class="opt go" data-a="act|${aj(a)}">${okey(i)}<span class="ol">${label(a)}</span></div>`).join("")}<div class="opt go" data-a="usex"><span class="ol">Cancel</span></div></div></div>`;
+  if (!me) return [];
+  const out = [];
+  const btn = (a, label, sub = "") => `<div class="btn pri act" data-a="act|${aj(a)}"><b>${label}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const how = ({ pay, plus, effect }, more) => (more ? `Also ${plus}` : pay ? `${cap(pay)}: ${effect[0].toLowerCase()}${effect.slice(1)}` : effect);
+  for (const [src, list] of [["dev", me.dev], ["gf", me.gf]]) {
+    const i = list.findIndex((x) => x.id === id);
+    if (i < 0) continue;
+    for (const a of legalOf("use")) if (a.src === src && a.i === i) out.push(btn(a, "Use", fmt(how(card(id).abil[a.a], a.p), true)));
+    if (src === "dev" && legalOf("bribe").some((a) => a.i === i)) out.push(bribeBtn(i, me.dev[i], " btn pri"));
+  }
+  for (const a of legalOf("task")) if (me.held[a.i].id === id) out.push(btn(a, "Complete the task"));
+  for (const a of legalOf("sup")) {
+    const cost = `<span class="tp">${costIcons(card(id).sup, 17)}</span>`;
+    if (g.players[a.s].quest.id === id) out.push(btn(a, `Help ${heroName(a.s)}`, `Spend ${cost}: 6 VP for you, 3 VP for ${heroName(a.s)}`));
+  }
+  return out.filter(Boolean);
 }
 
 /** Ending the turn with a free "go to" side quest still waiting asks once. */
@@ -149,9 +161,10 @@ function dockHtml(st, g) {
   const pd = g.pending;
   const mine = asked();
   if (S.ui.ask && mine?.kind === "turn") return askHtml();
-  if (S.ui.usemenu && mine?.kind === "turn") return useMenu(g);
   if (!pd || g.over) return "";
   if (timedOut() && pd.who === mySeat()) return `<div class="dock wait"><span class="dots"></span> Your time ran out: the autopilot finishes this turn</div>`;
+  const seat = st.seats[pd.who];
+  if (!mine && isAway(seat) && !(g.bt && pd.kind !== "turn" && !S.ui.aside)) return `<div class="dock wait gone"><span class="dots"></span> ${esc(seat.name)} (${heroName(pd.who)}) is away${isHost() ? "" : ". The host can let the autopilot play"}${autopilot(st, pd.who)}</div>`;
   if (pd.kind === "turn" || ["btstart", "battle", "dice"].includes(pd.kind) || mine?.kind === "cards") return "";
   if (!mine) return `<div class="dock wait"><span class="dots"></span> ${heroName(pd.who)} is ${WAIT[pd.kind] || "deciding"}…</div>`;
   return `<div class="dock${pd.kind === "move" ? " slim" : ""}">${dockBody(g, pd)}</div>`;
@@ -170,13 +183,12 @@ function cardsModal(pd) {
   return `<div class="dim"></div><div class="modal v-pick${size}"><div class="mh"><h2>${title}</h2><span class="sub">${left}</span><span style="flex:1"></span>${asideBtn}</div>${why}<div class="pickrow">${faces}</div>${skip}</div>`;
 }
 
-function zoomModal() {
-  const z = S.ui.zoom;
-  if (!z) return "";
-  const own = game().players[mySeat()]?.dev ?? [];
-  const i = own.findIndex((d) => d.id === z.id); // a card of mine: its markers as they are now, and what I can do with it
-  const face = cardFace(z.id, { ch: i < 0 ? z.ch : own[i].ch, mine: z.mine });
-  return `<div class="dim" data-a="zoomx"></div><div class="modal v-zoom" data-a="zoomx"><div class="zoomc big">${face}</div>${i < 0 ? "" : bribeBtn(i, own[i], " btn pri")}</div>`;
+function zoomModal(g) {
+  const { id, ch } = S.ui.zoom;
+  const inPlay = g.players.flatMap((p) => [...p.dev, ...p.gfup]).find((x) => x.id === id); // its markers as they are now
+  const quest = g.players.find((p) => p.quest?.id === id)?.quest;
+  const acts = cardActions(g, id);
+  return `<div class="dim" data-a="zoomx"></div><div class="modal v-zoom" data-a="zoomx"><div class="zoomc big">${cardFace(id, { ch: inPlay ? inPlay.ch : ch, mine: quest })}</div>${acts.length ? `<div class="zact">${acts.join("")}<div class="btn" data-a="zoomx">Close</div></div>` : ""}</div>`;
 }
 
 function sheetModal(g) {
@@ -282,7 +294,7 @@ function battleModal(g) {
   }
   const opts = [...rows, ...dim].join("") || (rolled && !mine ? `<div class="dwait">${heroName(bt.who)} decides what to play…</div>` : "");
   const more = rows.length + dim.length > 4 ? " many" : "";
-  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : `${heroName(bt.who)} is fighting`}</div>`;
+  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : `${isAway(S.state.seats[bt.who]) ? `${esc(S.state.seats[bt.who].name)} is away` : `${heroName(bt.who)} is fighting`}`}</div>`;
   return `<div class="dim"></div><div class="modal v-battle"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span><span style="flex:1"></span>${asideBtn}</div>
 <div class="body"><div id="mon">${enemyFace(bt.card, clauseMark(bt))}</div>
 <div class="bmid"><div class="tray2"><div class="row" id="dice">${dice}</div></div><div class="tray2${more}" id="opts">${opts}</div></div>
@@ -312,8 +324,9 @@ function tradeModal(g) {
 function viewModal(g) {
   const v = S.ui.view;
   if (!v) return "";
-  const ids = (v === "ffd" ? g.ffd : g.gfd).slice().reverse();
-  return `<div class="dim" data-a="viewx"></div><div class="modal v-pick"><div class="mh"><h2>${v === "ffd" ? "Foul fate discard pile" : "Good fortune discard pile"}</h2><span style="flex:1"></span><div class="btn" data-a="viewx">✕</div></div><div class="pickrow">${ids.map((id) => `<div class="zoomc" style="cursor:default">${cardFace(id)}</div>`).join("") || '<div style="padding:30px;color:#8a95a8">Empty</div>'}</div></div>`;
+  const ids = g[v].slice().reverse();
+  const n = ids.length > 1 ? `<span class="sub">${ids.length} cards, the latest first</span>` : "";
+  return `<div class="dim" data-a="viewx"></div><div class="modal v-pick${ids.length > 4 ? " pile" : ""}"><div class="mh"><h2>${v === "ffd" ? "Foul fate discard pile" : "Good fortune discard pile"}</h2>${n}<span style="flex:1"></span><div class="btn" data-a="viewx">✕</div></div><div class="pickrow">${ids.map((id) => `<div class="zoomc" style="cursor:default">${cardFace(id)}</div>`).join("") || '<div style="padding:30px;color:#8a95a8">Empty</div>'}</div></div>`;
 }
 
 /** The monsters of a region, face up ones readable (clicked on the board). */
@@ -394,9 +407,9 @@ export function renderPanels(root, st) {
   const u = S.ui;
   // what the player opened themselves goes over everything; below it the question of the game, which may step aside
   let modal = "";
-  if (u.zoom) modal = zoomModal();
+  if (u.zoom) modal = zoomModal(g);
   else if (u.view) modal = viewModal(g);
-  else if (u.mons && g.zones[u.mons].mon.length) modal = monsModal(g);
+  else if (u.mons) modal = monsModal(g);
   else if (u.sheet != null) modal = sheetModal(g);
   else if (u.trade) modal = tradeModal(g);
   const own = !!modal;
@@ -417,10 +430,6 @@ export function renderPanels(root, st) {
     renderLogFeed();
     $("chatin")?.focus();
   }
-}
-
-export function closeAllPanels() {
-  Object.assign(S.ui, { zoom: null, sheet: null, view: null, mons: null, trade: null, picks: [], count: null, aside: false });
 }
 
 // ------------------------------------------------------------------ clicks of the panels
@@ -472,31 +481,19 @@ export function panelClick(name, arg) {
       S.ui.aside = name === "aside";
       r();
       return true;
-    case "usecard": {
-      const [src, i] = arg.split("|");
-      const uses = legalOf("use").filter((a) => a.src === src && a.i === Number(i));
-      if (uses.length === 1) act(uses[0]);
-      else if (uses.length) S.ui.usemenu = { src, i: Number(i) };
+    case "card": // one I can do something with: its large view says what
+      S.ui.zoom = { id: arg, own: holds(g.players[mySeat()], arg) };
       r();
       return true;
-    }
     case "asksq": {
-      const a = S.ui.ask;
-      S.ui.ask = null;
-      act({ t: "sq", i: a.i });
+      act({ t: "sq", i: S.ui.ask.i });
       return true;
     }
     case "askend": {
-      const a = S.ui.ask;
-      S.ui.asked.add(a.key);
-      S.ui.ask = null;
+      S.ui.asked.add(S.ui.ask.key);
       act({ t: "end" });
       return true;
     }
-    case "usex":
-      S.ui.usemenu = null;
-      r();
-      return true;
     case "die": {
       const i = Number(arg);
       const pd = g.pending;
@@ -508,23 +505,18 @@ export function panelClick(name, arg) {
       return true;
     }
     case "rrgo": {
-      const dice = [...S.ui.picks].sort((a, b) => a - b);
-      S.ui.picks = [];
-      act({ t: "rr", dice });
+      act({ t: "rr", dice: [...S.ui.picks].sort((a, b) => a - b) });
       return true;
     }
     case "cnt": {
       const pd = g.pending;
-      const n = Math.max(pd.min ?? 0, Math.min(pd.max, (S.ui.count ?? pd.min ?? 0) + Number(arg)));
-      S.ui.count = n;
+      S.ui.count = countOf(pd) + Number(arg);
+      S.ui.count = countOf(pd);
       r();
       return true;
     }
     case "cntok": {
-      const pd = g.pending;
-      const n = S.ui.count ?? pd.min ?? 0;
-      S.ui.count = null;
-      act({ t: "n", n });
+      act({ t: "n", n: countOf(g.pending) });
       return true;
     }
     case "trade": {
@@ -554,7 +546,6 @@ export function panelClick(name, arg) {
     case "tradego": {
       const t = S.ui.trade;
       if (!t) return true;
-      S.ui.trade = null;
       act({ t: "trade", s: t.s, give: { ...t.give }, get: { ...t.get } });
       return true;
     }

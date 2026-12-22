@@ -39,6 +39,8 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Click through whole games in Chrome, once as every hero: `uv run python scripts/witcher/ui_check.py [--hero dandelion]
   [--steps 3000] [--shots] [--size WxH] [--motion]`. It presses controls where a finger would: one that something else covers
   is an error, and so is an animation that never ends.
+- Does everything fit: every card wherever it can appear, no word cut: `uv run python scripts/witcher/fits.py [--shots]`.
+  `shot.py` asks the same (`unfit`) of every view it takes: nothing leaves its dialog, lies on its neighbour or is cut off
 - Toasts, sounds and motion of every kind of event, on the desktop and on a phone: `uv run python scripts/witcher/fx_check.py
   [--shots]` (each shows and sounds, ends, asks for no frames afterwards, and leaves no nodes or listeners behind)
 
@@ -57,7 +59,8 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Dice: three battle dice plus the hero's dice; results are counted live (`bt_res`), cards modify (`adj`), a dodge and a sword
   make a shield. When nothing can be played the battle resolves itself (the client then shows the result from the events:
   `fx.js` `unseenBattles`). Clauses run sword, shield, ritual. `battle_public` names the monster or card being fought; the
-  client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`).
+  client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`). Geralt rolls six dice:
+  a row of dice shrinks to its box (`game.css`), never fix its size.
 - Every roll of the hero dice outside a battle goes through `show_rolls` (a `roll` event and a log line); the client shows it
   and holds the question that follows back until the dice lie (`fx.js` `holdBack`).
 - A card is offered only when one of its effects would do something now (`Abil.does`), with the extra cost only when that part
@@ -89,6 +92,21 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - **(owner)** It is mainly for testing; people play this game mostly against each other. The heroes are uneven when it plays all
   of them (with four Wolves Geralt wins about half the games, Triss about one in ten in Epic): known, and not to be tuned
   further with long self-play runs. A rule change still has to reach it (legal, never stalling).
+
+## Client state and controls
+
+- **What the player has open, picked or answered lives in `S.ui`; only `state.js` `syncUi` takes it away when the game moves
+  on** (`atTable` lists the fields). A question is named by `step` in the state (game number and step count): when it changes,
+  a number, dice, a place, a trade offer or the "side quest is waiting" question of the one before are gone; another game
+  clears everything. A new temporary field goes into `atTable` and, if a question owns it, into that line of `syncUi`;
+  `tests/witcher/test_browser.py` plays these cases in Chrome.
+- **A click on a card never uses it.** `card|<id>` opens its large view, which has a button for each thing it can do now
+  (`panels.js` `cardActions`: use, bribe, complete a task, help with a support quest). Only labelled buttons and tiles that
+  show cost and effect act at once. Refer to cards by id, never by their place in the hand.
+- What the engine refuses is told to the player in plain words (`IllegalMove.plain`, else `room.py` `STALE`); the details go
+  to the server log.
+- A full hand slides under each other: the visible strip of a card (`.dvs`) is what can be hit, and its button is as wide.
+- Every player card shows who plays the hero and whether they are away; only the host can hand a seat to the autopilot.
 
 ## Client layouts
 

@@ -140,7 +140,9 @@ function headerHtml(st, g, vs) {
   const flags = Array.from({ length: goal }, (_, i) => `<svg width="20" height="20" viewBox="0 0 32 32">${A.I.flag(i < done ? "#ffe08a" : "#4a4030")}</svg>`).join("");
   const name = hero(ap.hero).name;
   const title = g.over ? "Game over" : mine ? "Your turn" : `${name}'s turn`;
-  const sub = g.final != null && !g.over ? `Final round · round ${g.round}` : `round ${g.round}`;
+  const s = st.seats[act];
+  const who = g.over || mine || s.bot ? "" : `${esc(s.name)}${s.connected ? "" : " (away)"} · `;
+  const sub = `${who}${g.final != null && !g.over ? "final round" : `round ${g.round}`}`;
   const timer = g.time_left != null ? `<div class="chip" id="timer" data-total="${g.time_total}" data-left="${g.time_left}">⏱ ${Math.floor(g.time_left / 60)}:${String(Math.floor(g.time_left % 60)).padStart(2, "0")}</div>` : "";
   return `<div class="who">${avatar(ap.hero, 44, 25, true)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
 <div class="hsep"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
@@ -356,7 +358,7 @@ ${opts.map((o) => `<div class="l"><span>${A.sv("boot", 18, "#cfd8e6")}</span><sp
 }
 
 // ------------------------------------------------------------------ the player column
-const SQ = (cost, go, a) => `<span class="supq${go ? " go" : ""}" ${go ? `data-a="act|${aj(a)}"` : ""} title="Support quest: at the same place, return this to the supply; you get 6 VP, the owner 3 VP"><svg width="15" height="15" viewBox="0 0 32 32">${A.I.trade("#c9b48a")}</svg>${cost}</span>`;
+const SQ = (cost, go, id) => `<span class="supq${go ? " go" : ""}" ${go ? `data-a="card|${id}"` : ""} title="Support quest: at the same place, return this to the supply; you get 6 VP, the owner 3 VP"><svg width="15" height="15" viewBox="0 0 32 32">${A.I.trade("#c9b48a")}</svg>${cost}</span>`;
 const toks = (w, s, f) => Array(w).fill(wTok(0)).join("") + Array(s).fill(wTok(1)).join("") + (f && (w || s) ? '<span class="tsep"></span>' : "") + Array(f).fill(fTok()).join("");
 const lead = (c, n, p) => `<span class="res">${ds(c, 16)}${n}${p ? `<i>·</i>${sh(c, 14)}${p}` : ""}</span>`;
 
@@ -381,7 +383,7 @@ function heldChips(p, seat) {
       const c = card(h.id) || card("held:" + h.hk);
       const icon = h.kind === "task" ? "flag" : h.kind === "trait" ? "scroll" : "hour";
       const ready = seat === mySeat() && legalOf("task").some((a) => a.i === i);
-      return `<span class="hchip${ready ? " go" : ""}" ${ready ? `data-a="act|${aj({ t: "task", i })}"` : `data-a="zoom|${h.id}"`} title="${esc(c.title)}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}</span>`;
+      return `<span class="hchip${ready ? " go" : ""}" data-a="${ready ? "card" : "zoom"}|${h.id}" title="${esc(c.title)}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}</span>`;
     })
     .join("");
 }
@@ -389,13 +391,21 @@ function heldChips(p, seat) {
 /** Good fortune cards another hero has in play (Bodyguard, a Dwarven Armorer…): open, with their markers. */
 const openCards = (p) => p.gfup.map((x) => `<span class="hchip gfch" data-a="zoom|${x.id}|${x.ch}" title="${esc(card(x.id).title)}: ${x.ch} left">${A.sv("crown", 13, "#f0c860")}<i>${x.ch}</i></span>`).join("");
 
-function autoBtn(st, seat) {
+/** Who plays for a seat when its player does not: the host can hand it over while they are away, everybody can see it. */
+export function autopilot(st, seat) {
   const s = st.seats[seat];
   if (s.timed_out) return `<span class="autob on" title="Time is up: the autopilot finishes this turn">🤖 Autopilot</span>`;
-  if (!isHost() || s.bot || s.member === st.you.member) return "";
-  if (!s.autoplay && s.connected) return "";
-  return `<span class="autob${s.autoplay ? " on" : ""}" data-a="send|${aj({ type: "autoplay", seat, on: !s.autoplay })}" title="Let the autopilot play for ${esc(s.name)}">${s.autoplay ? "🤖 Autopilot on" : "🤖 Autopilot"}</span>`;
+  if (s.bot || (!s.autoplay && s.connected)) return "";
+  if (!isHost() || s.member === st.you.member) return s.autoplay ? `<span class="autob on" title="The autopilot plays for ${esc(s.name)}">🤖 Autopilot</span>` : "";
+  return `<span class="autob act${s.autoplay ? " on" : ""}" data-a="send|${aj({ type: "autoplay", seat, on: !s.autoplay })}" title="Let the autopilot play for ${esc(s.name)}">${s.autoplay ? "🤖 Autopilot on" : "🤖 Autopilot"}</span>`;
 }
+/** Has the player of this seat left, with nobody playing for them? */
+export const isAway = (s) => !s.bot && !s.connected && !s.autoplay;
+/** The player behind a hero, on their player card. */
+const person = (st, seat) => {
+  const s = st.seats[seat];
+  return `<span class="pn">${s.bot ? "bot" : esc(s.name)}</span>${s.bot || s.connected ? "" : '<span class="away" title="Not at the table right now">away</span>'}`;
+};
 
 /** With two or three heroes their cards have room: the quest they are on and, with two, the cards they have in play. */
 function planHtml(p, players) {
@@ -419,7 +429,7 @@ function playerCard(st, g, seat) {
   const sup = q ? (() => {
         const cost = card(q.id).sup;
         const target = legalOf("sup").find((a) => a.s === seat);
-        return q.sup ? `<span class="supq done" title="Support quest done">${A.sv("check", 13, "#7fe0a6")}</span>` : SQ(costIcons(cost, 15), !!target, { t: "sup", s: seat });
+        return q.sup ? `<span class="supq done" title="Support quest done">${A.sv("check", 13, "#7fe0a6")}</span>` : SQ(costIcons(cost, 15), !!target, q.id);
       })() : "";
   const [w, s, f] = wounds(p);
   const done = p.done.length;
@@ -427,10 +437,10 @@ function playerCard(st, g, seat) {
   const res = ["r", "b", "p"].map((c) => lead(c, p.lead[c], p.proof[c])).join("");
   const react = S.reacts[seat] ? `<span class="react">${S.reacts[seat]}</span>` : "";
   const playing = seat === g.turn.seat && !g.over;
-  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
-<div><div class="nm">${hd.name}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
+  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}${st.seats[seat].connected ? "" : " gone"}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
+<div><div class="nm"><b>${hd.name}</b>${person(st, seat)}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
 <div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
-<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autoBtn(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div>${g.players.length < 4 ? planHtml(p, g.players.length) : ""}</div>`;
+<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autopilot(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div>${g.players.length < 4 ? planHtml(p, g.players.length) : ""}</div>`;
 }
 
 function sideHtml(st, g, vs) {
@@ -477,13 +487,14 @@ function arow(g, p, key, vsMine, three = false) {
 export function bribeBtn(i, d, cls = "") {
   if (!card(d.id).friend || d.ch >= 3) return "";
   const can = legalOf("bribe").some((a) => a.i === i);
-  return `<div class="bribe${cls}${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "bribe", i })}"` : ""} title="Bribe this friend, any time during your turn: spend 1 gold, place a marker here">Bribe: 1${A.sv("coin", 14)}</div>`;
+  return `<div class="bribe${cls}${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "bribe", i })}"` : ""} title="Bribe this friend, any time during your turn: spend 1 gold, place a marker here"><span class="bw">Bribe:</span>1${A.sv("coin", 14)}</div>`;
 }
 /** Yarpen's four companions, face up in his play area: his Command action uses two of them. */
 const companions = (p) => p.comp.length ? `<div class="dvs"><div class="dev comps" style="--rc:#d9a93a" data-key="comps"><div class="rib"></div><div class="tt">Companions</div>${p.comp.map((id) => `<div class="cpn" data-a="zoom|${id}" title="${esc(plain(card(id).text))}"><b>${esc(card(id).title.split(" ")[0])}</b><span>${fmt(card(id).brief, true)}</span></div>`).join("")}</div></div>` : ""; // fmt: skip
 const plain = (text) => text.replace(/\{(\w+)\}/g, (_, k) => WORDS[k] || "");
 const WORDS = { r: "red lead", b: "blue lead", p: "purple lead", L: "lead", rp: "red proof", bp: "blue proof", pp: "purple proof", gold: " gold", sw: " sword", sh: " shield", sp: " ritual", sign: " witcher sign", dg: " dodge", w: " wound", ws: " severe wound", ff: " foul fate", ch: " marker", en: "monster" };
 
+// A full hand slides under each other: what can be hit is the strip of a card that shows (`.dvs`), never its covered part.
 function devHtml(g, p, vsMine) {
   const uses = legalOf("use").filter((a) => a.src === "dev");
   return companions(p) + p.dev
@@ -491,8 +502,9 @@ function devHtml(g, p, vsMine) {
       const c = card(d.id);
       const mine = vsMine && uses.some((a) => a.i === i);
       const m = c.chargeable ? Array.from({ length: 3 }, (_, k) => `<span class="mrk${k < d.ch ? "" : " e"}"></span>`).join("") : "";
-      const words = vsMine ? c.text.replace(/ Bribe, .*/, "") : c.text; // my own friends have a button for it
-      return `<div class="dvs"><div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}" data-key="dv-${i}-${d.id}" data-a="${mine ? "usecard|dev|" + i : "zoom|" + d.id + "|" + d.ch}" title="${esc(plain(c.text))}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx${words.length > 105 ? " lng" : ""}">${fmt(words, true)}</div>${m ? `<div class="mk2">${m}</div>` : ""}${vsMine ? bribeBtn(i, d) : ""}</div></div>`;
+      const words = c.text.replace(/ Bribe, .*/, ""); // the button says it; the large view has the whole text
+      const long = words.replace(/\{\w+\}/g, "xx").length;
+      return `<div class="dvs${mine ? " go" : ""}" data-key="dv-${d.id}" data-a="${mine ? `card|${d.id}` : `zoom|${d.id}|${d.ch}`}" title="${esc(plain(c.text))}"><div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx${long > 115 ? " xlng" : long > 85 ? " lng" : ""}">${fmt(words, true)}</div>${m ? `<div class="mk2">${m}</div>` : ""}${vsMine ? bribeBtn(i, d) : ""}</div></div>`;
     })
     .join("");
 }
@@ -523,7 +535,7 @@ const gfTile = (g, p, vsMine) => {
       const c = card(x.id);
       const can = vsMine && uses.some((a) => a.i === i);
       const ch = x.ch != null ? `<span class="gch">${x.ch}</span>` : ""; // in play, open to all, with its markers
-      return `<div class="gf6${can ? " go" : ""}${ch ? " keep" : ""}" data-key="gf-${i}-${x.id}" data-a="${can ? "usecard|gf|" + i : `zoom|${x.id}${x.ch == null ? "" : "|" + x.ch}`}" title="${esc(plain(c.text))}"><span class="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
+      return `<div class="gf6${can ? " go" : ""}${ch ? " keep" : ""}" data-key="gf-${x.id}" data-a="${can ? `card|${x.id}` : `zoom|${x.id}${x.ch == null ? "" : "|" + x.ch}`}" title="${esc(plain(c.text))}"><span class="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
     })
     .join("");
 };
@@ -563,8 +575,8 @@ function trayHtml(st, g, vs) {
   const mainBody = q ? `${A.sv("flag", 14, canMain ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${q.loc}</span>${canMain ? `<i>→</i><b>+${q.vp}</b>${A.sv("vp", 14, "#f0d58a")}` : ""}` : "";
   const trades = mine ? lg("trade") : [];
   const here = g.players.filter((o, i) => i !== vs && o.loc === p.loc).map((o) => hero(o.hero).name);
-  const tradeBody = `<span class="pl">${!here.length ? "nobody here" : mine && asked()?.kind === "turn" && !trades.length ? "nothing to trade" : here.length > 2 ? `${here.length} heroes here` : `with ${here.join(", ")}`}</span>`;
-  const tasks = mine ? lg("task").map((a) => opTile("Task", `${A.sv("check", 14, "#f3dc9c")}<span class="pl">${esc(card(p.held[a.i].id).title)}</span>`, true, a).replace('class="op5 ', 'class="op5 task ')).join("") : "";
+  const tradeBody = `<span class="pl${here.length === 2 ? " two" : ""}">${!here.length ? "nobody here" : mine && asked()?.kind === "turn" && !trades.length ? "nothing to trade" : here.length > 2 ? `${here.length} heroes here` : `with ${here.join(", ")}`}</span>`;
+  const tasks = mine ? lg("task").map((a) => p.held[a.i].id).map((id) => `<div class="op5 go task" data-a="card|${id}"><div class="oc">Task ready</div><div class="of">${A.sv("check", 14, "#f3dc9c")}<span class="pl">${esc(card(id).title)}</span></div></div>`).join("") : "";
   const ops = `<div class="ops5">${tasks}${sqs.join("")}${opTile("Main quest", mainBody, canMain, { t: "main" }, true)}
 <div class="op5 ${trades.length ? "go" : "dis"}" ${trades.length ? `data-a="trade"` : ""}><div class="oc">Trade</div><div class="of">${tradeBody}</div></div>
 ${bigBtn(g, vs, mine)}</div>`;

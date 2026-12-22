@@ -20,6 +20,7 @@ from wt_helpers import (
 
 from witcher.game import cards as C
 from witcher.game import data as D
+from witcher.game.text import ability_text
 
 
 def names(g):
@@ -1044,3 +1045,23 @@ def test_disturbing_news_shows_the_monster_to_its_reader_only():
     exec_ops(g, [("custom", "disturbing_news", ())])
     assert g.pending["peek"] == top and g.snapshot(0)["pending"]["peek"] == top
     assert top not in str(g.snapshot(1)) and top not in str(g.events)
+
+
+@pytest.mark.parametrize("name", ["poisoned", "rat_king"])
+def test_a_hero_with_only_severe_wounds_suffers_a_minor_one(name):
+    """Poisoned! and The Rat King flip minor wounds; "with no minor wound" is true of a sheet full of severe ones."""
+    g = ready()
+    rows = g.P[0]["rows"]
+    rows["travel"]["wd"] = 2
+    exec_ops(g, [("custom", name, ())])
+    assert g.pending["kind"] == "row"
+    answer(g, "row", t="row", r="develop")
+    assert (rows["travel"]["wd"], rows["develop"]["wd"]) == (2, 1)
+    exec_ops(g, [("custom", name, ())])  # now there is a minor one: it is flipped, nothing is suffered
+    assert (rows["travel"]["wd"], rows["develop"]["wd"]) == (2, 2)
+    assert sum(1 for r in rows.values() if r["wd"]) == 2
+
+
+def test_carmen_says_which_card_she_takes():
+    text = ability_text(C.DEV["XPDC_7"]["abil"][0])
+    assert "take that card" in text and "discard pile" not in text

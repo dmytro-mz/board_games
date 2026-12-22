@@ -1,11 +1,11 @@
 import { NAME_KEY, frameLoop, gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
-import { S, act, asked, fail, game, send } from "./state.js";
+import { S, act, asked, fail, game, send, syncUi } from "./state.js";
 import { sfx, unlockAudio, isMuted, setMuted, setVolume } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
 import { clearResults, clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
-import { closeAllPanels, panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
+import { panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
 const stage = document.getElementById("app");
@@ -187,13 +187,10 @@ function onMessage(msg) {
 function applyState(next) {
   const prev = S.state;
   S.state = next;
-  S.ui.pend = false;
+  syncUi(prev, next);
   timerEnd = next.game?.time_left != null ? performance.now() + next.game.time_left * 1000 : 0;
   const events = next.event?.events || [];
-  if (next.event?.kind === "game_start") closeAllPanels();
   if (!document.hidden) noteMoves(events);
-  if (promptKey(prev) !== promptKey(next)) Object.assign(S.ui, { aside: false, sel: null }); // a new question comes to the front
-  if (S.ui.trade && !next.game?.legal.some((a) => a.t === "trade" && a.s === S.ui.trade.s)) S.ui.trade = null; // they left, or the turn is over
   followPrompt(prev, next);
   render();
   // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
@@ -208,7 +205,7 @@ function applyState(next) {
   if (mine?.kind === "turn" && asked(prev)?.kind !== "turn" && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
 }
-/** What is asked of this player right now (the end of the game counts as a question of its own). */
+/** What kind of thing is asked of this player right now (the end of the game counts as a question of its own). */
 function promptKey(st) {
   return st?.game?.over ? "over" : (asked(st)?.kind ?? "");
 }
@@ -332,7 +329,8 @@ function endGameDialog() {
 }
 
 // ------------------------------------------------------------------ keyboard play: Enter or Space presses the focused control, 1-9 pick a prompt's option
-const KEYOPTS = ".dock:not(.wait) .opt.go, .dock .colb, .v-pick .pickc";
+// only what is in sight: a card or another panel over the table hides the prompt, and so do dice that still roll
+const KEYOPTS = "#dockw:not(.landing) .dock:not(.wait) .opt.go, #dockw:not(.landing) .dock .colb, #modal:not(.wait) .v-pick .pickc";
 document.addEventListener("keydown", (e) => {
   const t = e.target;
   if (e.altKey || e.ctrlKey || e.metaKey || t.closest?.("input, textarea, select, .backdrop")) return;
@@ -342,7 +340,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (/^[1-9]$/.test(e.key) && mode === "table") {
-    const opt = document.querySelectorAll(KEYOPTS)[Number(e.key) - 1];
+    const opt = document.querySelectorAll(document.querySelector("#pnl.own") ? ".v-zoom .zact [data-a^='act|']" : KEYOPTS)[Number(e.key) - 1];
     if (opt) {
       e.preventDefault();
       opt.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -359,7 +357,6 @@ document.addEventListener("keydown", (e) => {
   else if (u.trade) u.trade = null;
   else if (dismissReveal()) return;
   else if (u.ask) u.ask = null;
-  else if (u.usemenu) u.usemenu = null;
   else if (u.sel) u.sel = null;
   else if (u.chat) u.chat = false;
   else if (u.menu) u.menu = false;

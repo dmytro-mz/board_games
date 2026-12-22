@@ -179,6 +179,35 @@ def test_only_the_actor_can_move_and_illegal_actions_are_refused():
         room.handle(host.member_id, {"type": "action", "action": "end"})
 
 
+def test_a_refused_action_is_told_in_plain_words_and_its_details_are_logged(caplog):
+    room, (host, _guest, _spec) = _two_players_and_a_spectator()
+    bad = [{"t": "ex", "c": "r"}, {"t": "n", "n": 3}, {"t": "act", "r": ["x"]}, {"t": None}, {}, {"t": "trade"}]
+    with caplog.at_level("INFO", logger="witcher.web.room"):
+        for action in bad:
+            with pytest.raises(RoomError) as e:
+                room.handle(host.member_id, {"type": "action", "action": action})
+            assert str(e.value) in ("That is no longer possible", "You can only trade with a hero at your place")
+    assert "refused {'t': 'n', 'n': 3}" in caplog.text
+    for msg in ({"type": "nonsense"}, {"type": 3}, {"type": "start", "x": 1}):
+        with pytest.raises(RoomError) as e:
+            room.handle(host.member_id, msg)
+        assert "nonsense" not in str(e.value) and "'" not in str(e.value)
+
+
+def test_the_state_names_the_open_question_and_the_whole_discard_piles():
+    room, (host, _guest, spectator) = _two_players_and_a_spectator()
+    game = room.game
+    before = host.last_state["step"]
+    room._emit({"kind": "presence"})
+    assert host.last_state["step"] == before  # the same question
+    room.handle(host.member_id, {"type": "action", "action": next(a for a in game.legal_actions(0) if a["t"] == "act")})
+    assert host.last_state["step"] != before
+    game.ffdisc += [game.ffdeck.pop() for _ in range(9)]
+    room._emit({"kind": "presence"})
+    seen = spectator.last_state["game"]
+    assert seen["ffd"] == game.ffdisc and len(seen["ffd"]) == seen["piles"]["ffd"] >= 9
+
+
 def test_snapshots_hide_other_players_hands_and_quest_choices():
     room, (host, guest) = _room(humans=2, bots=0)
     room.handle(guest.member_id, {"type": "hero", "hero": "geralt"})
