@@ -1,6 +1,6 @@
 // The client's one state object and the few actions every view needs.
 import { NAME_KEY, TOKEN_KEY } from "/static/shared/platform.js";
-import { toast } from "/static/shared/dom.js";
+import { openDialog, toast } from "/static/shared/dom.js";
 import { sfx } from "./sound.js";
 
 const URL_TOKEN = (() => {
@@ -51,6 +51,7 @@ export const S = {
   reacts: {},
   ui: { menu: false, chat: false, unread: 0, mapzoom: false, tab: null, pend: false, ...atTable() },
   hooks: { render() {} },
+  dialogs: new Set(), // how to close each dialog that lies over the whole page (rules, a new name, ending the game)
 };
 try {
   localStorage.setItem(TOKEN_KEY, S.token);
@@ -76,6 +77,14 @@ const gameNo = (st) => (st?.game ? st.step.split(".")[0] : "");
 /** Names the question this player has to answer: every step of the game opens a new one. "": nothing is asked. */
 const question = (st) => (st?.game?.over ? "over" : asked(st) ? st.step : "");
 
+/** A question of yours (or the end of the game) opens: whatever you were looking at gives way, so that nothing can hide
+ * it. The turn menu is no such question: the table shows it, and a card may stay open while you play from it. */
+function clearView() {
+  Object.assign(S.ui, { zoom: null, sheet: null, view: null, mons: null, menu: false });
+  if (document.getElementById("vp").classList.contains("cmp")) S.ui.chat = false; // on a phone the log covers the table
+  for (const close of [...S.dialogs]) close();
+}
+
 /** A new state came in: drop everything the player had open, picked or answered that no longer fits it. */
 export function syncUi(prev, next) {
   const u = S.ui;
@@ -87,7 +96,10 @@ export function syncUi(prev, next) {
     if (!g) return;
   }
   // answers to a question die with it: it was answered, the time ran out, or somebody else decides now
-  if (question(prev) !== question(next)) Object.assign(u, { aside: false, sel: null, count: null, picks: [], ask: null, trade: null });
+  if (question(prev) !== question(next)) {
+    Object.assign(u, { aside: false, sel: null, count: null, picks: [], ask: null, trade: null });
+    if (question(next) && asked(next)?.kind !== "turn") clearView();
+  }
   const p = g.players[next.you.seat];
   if (u.zoom?.own && !holds(p, u.zoom.id)) u.zoom = null; // the card was used
   if (u.mons && !g.zones[u.mons].mon.length) u.mons = null;
@@ -118,6 +130,18 @@ export function fail(message) {
   S.ui.pend = false;
   toast(message, true);
   sfx.error();
+}
+
+/** A dialog over the whole page that a question of the game may close. Returns how to close it. */
+export function pageDialog(content, onClose) {
+  const close = openDialog(content, {
+    onClose() {
+      S.dialogs.delete(close);
+      onClose?.();
+    },
+  });
+  S.dialogs.add(close);
+  return close;
 }
 
 /** Keyboard play: every control (an element with data-a) of freshly parsed html gets a tab stop and a role.

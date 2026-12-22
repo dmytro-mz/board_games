@@ -1,7 +1,7 @@
 import { NAME_KEY, frameLoop, gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
-import { S, act, asked, fail, game, send, syncUi } from "./state.js";
-import { sfx, unlockAudio, isMuted, setMuted, setVolume } from "./sound.js";
+import { S, act, asked, fail, game, pageDialog, send, syncUi } from "./state.js";
+import { sfx, unlockAudio, setMuted, setVolume, toggleSound } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
 import { clearResults, clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
@@ -193,16 +193,19 @@ function applyState(next) {
   if (!document.hidden) noteMoves(events);
   followPrompt(prev, next);
   render();
-  // card reveals never stand between you and a decision: a new prompt of yours or a new turn drops the old ones
+  // card reveals never stand between you and a decision: a new prompt of yours drops the old ones
   const pg = prev?.game;
   const ng = next.game;
-  if (pg && ng && (pg.turn.seat !== ng.turn.seat || (promptKey(next) && promptKey(next) !== promptKey(prev)))) clearReveals();
+  if (pg && ng && promptKey(next) && promptKey(next) !== promptKey(prev)) clearReveals();
   if (next.event?.kind === "game_start" || !ng) clearResults();
   if (pg && ng && !document.hidden) playEvents(events, prev, next);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
   const mine = asked(next);
   if (mine?.kind === "turn" && asked(prev)?.kind !== "turn" && g.turn.n === 0 && !document.hidden) setTimeout(() => sfx.turn(), 250);
+  // the turn menu does not close what you are reading: a word says that it is your turn
+  const covered = S.ui.zoom || S.ui.sheet != null || S.ui.view || S.ui.mons || S.dialogs.size;
+  if (mine?.kind === "turn" && pg && pg.turn.seat !== g.turn.seat && covered) toast("It is your turn");
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
 }
 /** What kind of thing is asked of this player right now (the end of the game counts as a question of its own). */
@@ -308,9 +311,10 @@ document.addEventListener("click", (e) => {
   if (name === "copy") return copyInvite();
   if (name === "rules") return rulesDialog(S.cfg);
   if (name === "mute") {
-    unlockAudio();
-    setMuted(!isMuted());
-    return render();
+    toggleSound();
+    render();
+    sfx.select(); // heard at once: this loud
+    return;
   }
   if (name === "send") return send(JSON.parse(arg));
   if (name === "rename") return renamePrompt();
@@ -324,13 +328,13 @@ function endGameDialog() {
   let close = null;
   const yes = h("button", { class: "btn pri", onclick: () => (close(), send({ type: "to_lobby" })) }, "End the game");
   const box = h("div", { class: "modal2", role: "alertdialog", "aria-label": "End the game" }, h("h2", {}, "End the game?"), h("p", { class: "sub" }, "The game ends for everyone and the table goes back to the lobby. This cannot be undone."), h("div", { class: "actions" }, h("button", { class: "btn", onclick: () => close() }, "Keep playing"), yes));
-  close = openDialog(box);
+  close = pageDialog(box);
   yes.focus();
 }
 
 // ------------------------------------------------------------------ keyboard play: Enter or Space presses the focused control, 1-9 pick a prompt's option
 // only what is in sight: a card or another panel over the table hides the prompt, and so do dice that still roll
-const KEYOPTS = "#dockw:not(.landing) .dock:not(.wait) .opt.go, #dockw:not(.landing) .dock .colb, #modal:not(.wait) .v-pick .pickc";
+const KEYOPTS = "#dockw:not(.landing):not(.wait) .dock:not(.wait) :is(.opt.go, .colb), #modal:not(.wait) .v-pick .pickc";
 document.addEventListener("keydown", (e) => {
   const t = e.target;
   if (e.altKey || e.ctrlKey || e.metaKey || t.closest?.("input, textarea, select, .backdrop")) return;
@@ -367,6 +371,7 @@ document.addEventListener("input", (e) => {
   if (e.target.matches("[data-vol]")) {
     setVolume(Number(e.target.value) / 100);
     setMuted(Number(e.target.value) === 0);
+    render(); // the entry above the slider says whether there is sound
   }
 });
 
@@ -398,10 +403,11 @@ export function askName(title, dismissable = false) {
       } catch {
         /* storage blocked (private mode): the name lasts for this visit */
       }
+      resolve(name); // before `close`, which gives up without one
       close();
-      resolve(name);
     };
-    close = openDialog(h("div", { class: "modal2" }, h("h2", {}, title), h("p", { class: "sub" }, "Pick a name the others will see."), h("form", { onsubmit: done }, input, h("div", { class: "actions" }, h("button", { class: "btn pri", type: "submit" }, "Join the table")))), { dismissable, onClose: () => resolve(null) });
+    const box = h("div", { class: "modal2" }, h("h2", {}, title), h("p", { class: "sub" }, "Pick a name the others will see."), h("form", { onsubmit: done }, input, h("div", { class: "actions" }, h("button", { class: "btn pri", type: "submit" }, dismissable ? "Change it" : "Join the table"))));
+    close = dismissable ? pageDialog(box, () => resolve(null)) : openDialog(box, { dismissable });
     input.focus();
   });
 }

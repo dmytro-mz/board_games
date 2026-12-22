@@ -17,14 +17,21 @@ from witcher.game.text import (
     describe,
     effect_text,
     pay_text,
+    use_text,
 )
 
 
 def _enemy(stats: dict[str, int], clauses: dict[str, Any]) -> dict[str, Any]:
-    """An enemy to fight: its numbers and its outcome clauses (`keys`: which clause each line is, for highlighting)."""
-    found = clause_lines(clauses)
+    """An enemy to fight: its numbers, the order in which they count (`order`) and its outcome clauses (`keys`: which
+    clause each line is, for highlighting)."""
+    found = clause_lines(stats, clauses)
     out: dict[str, Any] = {k: stats[k] for k in ("att", "def", "sp")}
-    return {**out, "lines": [text for _, text in found], "keys": [key for key, _ in found]}
+    return {
+        **out,
+        "order": [stat for stat, _, _ in D.outcome_order(stats)],
+        "lines": [text for _, text in found],
+        "keys": [key for key, _ in found],
+    }
 
 
 def battle_of(ops: Any) -> dict[str, Any] | None:
@@ -47,7 +54,7 @@ def _abil(c: dict[str, Any]) -> list[dict[str, Any]]:
                 "text": ability_text(a),
                 "cost": cost_text(a["cost"]),  # the icons alone, for the battle dialog
                 "pay": pay_text(a["cost"]),  # in words: spend or suffer
-                "plus": pay_text(a["plus"][0]) if a["plus"] else None,
+                "plus": a["plus"] and use_text(a, 1).rstrip("."),  # what all of it costs and does
                 "give": [" ".join(("{" + k + "}") * n for k, n in alt.items()) for alt in gives],  # one, or a choice
                 "effect": effect[:1].upper() + effect[1:],
             }

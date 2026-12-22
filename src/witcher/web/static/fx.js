@@ -1,15 +1,34 @@
 // Motion and sound for what just happened: floating numbers, dice, card reveals, banners. Everything here ends by itself.
 import { toast } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { cardFace, enemyFace } from "./cards.js";
+import { cardFace, enemyFace, enemyOf } from "./cards.js";
 import { S, asked, card, hero, mySeat } from "./state.js";
 import { sfx } from "./sound.js";
 import { ICONS } from "./text.js";
-import { reducedMotion, stageScale } from "./app.js";
+import { isCompact, reducedMotion, stageScale } from "./app.js";
 import { avatar, esc } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 const later = (fn, ms) => setTimeout(fn, ms);
+
+const FLASH = new WeakMap(); // element -> {class: its timer}
+/** Give an element a class for a while. The same again starts over: the timer of the first never ends the second. */
+function flash(el, cls, ms, delay = 0) {
+  if (!el) return;
+  const timers = FLASH.get(el) ?? {};
+  FLASH.set(el, timers);
+  if (el.classList.contains(cls)) {
+    clearTimeout(timers[cls]);
+    el.classList.remove(cls);
+    void el.offsetWidth; // the animation begins again
+  }
+  el.style.animationDelay = delay ? `${delay}ms` : "";
+  el.classList.add(cls);
+  timers[cls] = later(() => {
+    el.classList.remove(cls);
+    el.style.animationDelay = "";
+  }, ms + delay);
+}
 
 function at(el, dx = 0, dy = 0) {
   const s = $("app").getBoundingClientRect();
@@ -64,94 +83,131 @@ function cardSpot(seat, id) {
   return [...(own ? document.querySelectorAll(`#tray [data-key="dv-${id}"], #tray [data-key="gf-${id}"]`) : [])].find(inView) ?? spot(seat, ".hrow");
 }
 
-// ------------------------------------------------------------------ reveals: a card that turns over beside the board
-// A reveal sits over the player column, under every dock and dialog, lasts at most 1.4 s (less while others wait), at
-// most three wait (the oldest goes first), and they are dropped when a decision of yours opens or the turn passes.
-// A click or Escape dismisses the one showing.
-const queue = [];
-let cur = null;
-let gen = 0;
-export function reveal(id, label) {
-  revealMany([id], label);
-}
-/** Several cards at once lie side by side over the board, and stay a little longer. */
-function revealMany(ids, label, ms = 0) {
-  queue.push({ ids, label, ms });
-  while (queue.length > 3) queue.shift();
-  if (!cur) nextReveal();
-}
-function nextReveal() {
-  const item = queue.shift();
-  const w = $("revealw");
-  if (!item || !w) {
-    cur = null;
-    return;
-  }
-  const el = document.createElement("div");
-  const many = item.ids.length > 1;
-  el.className = many ? "reveal many" : "reveal";
-  el.title = "Click to dismiss";
-  const face = (id) => (card(id).kind === "monster" ? enemyFace(id) : cardFace(id));
-  el.innerHTML = `<div class="rcap">${item.label}</div><div class="rcards">${item.ids.map((id, i) => `<div class="rcard"><div class="rface"${many ? ` style="animation-delay:${i * 90}ms"` : ""}>${face(id)}</div></div>`).join("")}</div>`;
-  const entry = { el, done: false, timer: 0 };
-  entry.close = () => {
-    if (entry.done) return;
-    entry.done = true;
-    clearTimeout(entry.timer);
-    el.classList.add("out");
-    later(() => {
-      el.remove();
-      if (cur === entry) nextReveal();
-    }, 260);
+// ------------------------------------------------------------------ what lies over the table for a moment: cards that turn over, results of dice, banners
+// Each of them is an item with a place (`lane`): a single card lies over the player column ("side"), everything else over
+// the middle of the board; on a phone all of them share that one place. In one place they show one after the other, in the
+// order they happened, and the one on show leaves sooner when others wait. They lie under every dock and dialog, a click or
+// Escape dismisses one, and of each kind at most three wait (the oldest goes first).
+// An item: {kind, wide, due (not before), full, least (ms on show: alone, with others waiting), make() -> element or null,
+// sound(), onEnd()}
+const waiting = [];
+const showing = new Set();
+let wake = 0;
+const laneOf = (item) => (item.wide || isCompact() ? "board" : "side");
+const rivals = (list, item) => [...list].filter((x) => laneOf(x) === laneOf(item));
+
+function finish(item, now = false) {
+  if (item.done) return;
+  item.done = true;
+  clearTimeout(item.timer);
+  item.onEnd?.();
+  if (!item.el) return void waiting.splice(waiting.indexOf(item), 1); // it never came to show
+  const gone = () => {
+    item.el.remove();
+    showing.delete(item);
+    pump();
   };
-  el.addEventListener("click", entry.close);
-  w.append(el);
-  cur = entry;
-  entry.timer = later(entry.close, item.ms || (reducedMotion() ? 1000 : queue.length ? 900 : 1400));
+  if (now) return gone();
+  item.el.classList.add("out");
+  item.timer = later(gone, OUT);
 }
-/** Dismiss the reveal, roll or battle result on show (Escape); false when there is none. */
+const OUT = 240; // the fading of .out (game.css)
+function begin(item) {
+  item.el = item.make();
+  if (!item.el) return finish(item);
+  waiting.splice(waiting.indexOf(item), 1);
+  showing.add(item);
+  $(item.kind === "result" ? "pnl" : "revealw").append(item.el);
+  if (!document.hidden) item.sound?.();
+  item.end = performance.now() + (rivals(waiting, item).length ? item.least : item.full);
+  item.start = performance.now();
+  item.timer = later(() => finish(item), item.end - item.start);
+}
+/** Show what can be shown now: the first in line of every free place. */
+function pump() {
+  clearTimeout(wake);
+  if (!$("revealw")) return;
+  const now = performance.now();
+  const busy = new Set([...showing].map(laneOf));
+  let next = 0;
+  for (const item of [...waiting]) {
+    const lane = laneOf(item);
+    if (item.done || busy.has(lane)) continue;
+    if (item.due > now) next = Math.min(next || item.due, item.due);
+    else begin(item);
+    if (!item.done) busy.add(lane); // its turn: the others keep behind it even if it is not due yet
+  }
+  if (next) wake = later(pump, next - now + 1);
+}
+function show(item) {
+  waiting.push(item);
+  const same = waiting.filter((x) => x.kind === item.kind);
+  if (same.length > 3) finish(same[0]);
+  for (const x of rivals(showing, item)) {
+    const end = Math.max(performance.now(), x.start + x.least);
+    if (x.done || end >= x.end) continue;
+    clearTimeout(x.timer);
+    x.end = end;
+    x.timer = later(() => finish(x), end - performance.now());
+  }
+  pump();
+}
+/** In how many ms an item that waits will come to show. */
+function eta(item) {
+  const now = performance.now();
+  let t = now;
+  for (const x of rivals(showing, item)) if (x !== item) t = Math.max(t, (x.done ? now : x.end) + OUT);
+  for (const x of rivals(waiting, item)) {
+    t = Math.max(t, x.due);
+    if (x === item) break;
+    t += x.least + OUT;
+  }
+  return showing.has(item) ? 0 : t - now;
+}
+const drop = (test) => [...waiting, ...showing].filter(test).forEach((x) => finish(x, true));
+/** Dismiss the result or card on show (Escape); false when there is none. */
 export function dismissReveal() {
-  if (fight) {
-    fight.close();
-    return true;
-  }
-  if (!cur || cur.done) return false;
-  cur.close();
-  return true;
+  const item = [...showing].find((x) => x.kind === "result") ?? [...showing].find((x) => x.kind === "reveal" && !x.done);
+  if (item) finish(item);
+  return !!item;
 }
-/** Drop every reveal, shown, waiting or scheduled. Results of rolls and battles stay: they block nothing. */
-export function clearReveals() {
-  gen++;
-  queue.length = 0;
-  if (cur) {
-    cur.done = true;
-    clearTimeout(cur.timer);
-    cur.el.remove();
-    cur = null;
-  }
-}
-/** The game is gone: drop the results on show and those waiting, and whatever was held back for them. */
+/** Drop every card, shown or waiting. Results of rolls and battles stay: they block nothing. */
+export const clearReveals = () => drop((x) => x.kind === "reveal");
+/** The game is gone: drop everything, and show whatever was held back for it. */
 export function clearResults() {
-  fights.length = 0;
-  fight?.drop();
-  clearTimeout(held);
-  for (const x of [$("modal"), $("dockw")]) x?.classList.remove("landing", "wait");
-}
-/** A reveal a little later, unless the reveals were cleared in between. */
-function revealLater(ms, fn) {
-  const g = gen;
-  later(() => g === gen && fn(), ms);
+  drop(() => true);
+  clearTimeout(landed);
+  QUESTIONS().forEach((x) => x.classList.remove("landing", "wait"));
 }
 
-function banner(text, cls = "") {
-  const w = $("revealw");
-  if (!w || reducedMotion() || overlayOpen()) return;
-  w.querySelectorAll(".banner").forEach((x) => x.remove());
-  const b = document.createElement("div");
-  b.className = `banner ${cls}`;
-  b.textContent = text;
-  w.append(b);
-  later(() => b.remove(), 1700);
+/** A card (or several, side by side) that turns over. */
+function reveal(ids, label, { due = 0, sound = sfx.flip, full = 1400, least = 900 } = {}) {
+  const many = ids.length > 1;
+  const face = (id) => (card(id).kind === "monster" ? enemyFace(id) : cardFace(id));
+  const item = { kind: "reveal", wide: many, due: performance.now() + due, full, least, sound };
+  item.make = () => {
+    const el = document.createElement("div");
+    el.className = many ? "reveal many" : "reveal";
+    el.title = "Click to dismiss";
+    el.innerHTML = `<div class="rcap">${label}</div><div class="rcards">${ids.map((id, i) => `<div class="rcard"><div class="rface"${many ? ` style="animation-delay:${i * 90}ms"` : ""}>${face(id)}</div></div>`).join("")}</div>`;
+    el.addEventListener("click", () => finish(item));
+    return el;
+  };
+  return item;
+}
+
+/** Whose turn it is, across the board. Yours and the final round wait for their place; the others are left out when it is taken. */
+function banner(text, cls, due) {
+  const item = { kind: "banner", wide: true, due: performance.now() + due, full: 1700, least: cls ? 1100 : 500 };
+  if (!cls && rivals([...waiting, ...showing], item).length) return;
+  item.make = () => {
+    if (reducedMotion() || overlayOpen()) return null;
+    const el = document.createElement("div");
+    el.className = `banner ${cls}`;
+    el.textContent = text;
+    return el;
+  };
+  show(item);
 }
 
 // ------------------------------------------------------------------ flights: one-off, transform and opacity only, under 0.7 s
@@ -160,7 +216,7 @@ const bump = (el) => !reducedMotion() && el?.animate([{ transform: "scale(1)" },
 /** A monster flies to an obstacle zone (from the war track, or from the zone it leaves), which gives a small bump when it lands. */
 function monsterFlight(from, reg) {
   const zone = zoneEl(reg);
-  if (reducedMotion()) return;
+  if (reducedMotion() || overlayOpen()) return;
   if (!shown(zone)) return float(tabEl("map"), A.sv("monster", 26, "#f0c890"), "up"); // a phone that shows something else
   if (!shown(from)) return bump(zone);
   const [x0, y0] = at(from);
@@ -236,26 +292,25 @@ const land = (el, frames, ms) => el?.animate(frames, { duration: ms, easing: "ea
 // ------------------------------------------------------------------ results: a battle that was over in one step, a roll of the hero dice
 // With nothing to decide, a battle starts and ends inside one update and the battle dialog never opens; a card that says
 // "roll your hero dice" never opens one at all. Then a card over the board tells what happened, written from the events:
-// the dice, the totals or "Success"/"Failure", what it brought. It blocks nothing, goes away by itself (or on a click or
-// Escape), and several of them wait for each other. A question of yours that follows from it waits until the dice lie.
-const fights = [];
-let fight = null;
+// the dice, the totals or "Success"/"Failure", and what the card that asked for them brought (`by` in an event names the
+// card it comes from). A question of yours that follows from it waits until the dice lie.
 const LAND = 900; // a die's tumble (game.css)
 const READ = 1000; // the time to read a roll before the question it leads to
-const STAT = [["att", "sw", "sword", "#f08b95"], ["def", "sh", "shield", "#8cc3f2"], ["sp", "sp", "ritual", "#c9a8ff"]];
+const STAT = { att: ["sw", "sword", "#f08b95"], def: ["sh", "shield", "#8cc3f2"], sp: ["sp", "ritual", "#c9a8ff"] };
 
-/** The rolls of hero dice (and Archery Training's battle dice) in these events: one result per card that asked. */
+/** The rolls of hero dice (and Archery Training's battle dice) in these events: one result per card that asked. `i`: where
+ * among the events it stands. */
 function heroRolls(events) {
   const out = [];
   let last = null;
-  for (const e of events) {
+  events.forEach((e, i) => {
     if (e.e !== "roll") {
-      if (last && e.s === last.rolls.at(-1).s) last.got.push(e);
-      continue;
-    }
-    if (last && last.card === e.card) last.rolls.push(e);
-    else out.push((last = { rolls: [e], card: e.card, s: e.s, got: [] }));
-  }
+      const from = e.by && out.findLast((r) => r.card === e.by);
+      if (from && e.s === from.rolls.at(-1).s) from.got.push(e);
+      if (["invcard", "ffcard", "battle", "action", "turn"].includes(e.e)) last = null; // something else begins
+    } else if (last && last.card === e.card) last.rolls.push(e);
+    else out.push((last = { rolls: [e], card: e.card, s: e.s, got: [], i }));
+  });
   return out;
 }
 
@@ -264,20 +319,20 @@ function unseenBattles(events, prev) {
   const open = [];
   const out = [];
   const bt = prev.game.bt;
-  if (bt) open.push({ s: bt.who, enemy: bt.enemy, title: bt.title, dice: bt.dice, token: bt.token, fresh: false, got: [] });
-  for (const e of events) {
+  if (bt) open.push({ s: bt.who, enemy: bt.enemy, card: bt.card, title: bt.title, dice: bt.dice, token: bt.token, fresh: false, got: [], i: -1 });
+  events.forEach((e, i) => {
     const b = open.at(-1);
-    if (e.e === "battle") open.push({ s: e.s, enemy: e.enemy, title: e.title, dice: [], token: e.token, fresh: true, got: [] });
-    else if (!b) continue;
-    else if (e.e === "broll" || e.e === "brerolled") Object.assign(b, { dice: e.dice, fresh: true });
+    if (e.e === "battle") open.push({ s: e.s, enemy: e.enemy, card: e.card, title: e.title, dice: [], token: e.token, fresh: true, got: [], i: -1 });
+    else if (!b) return;
+    else if (e.e === "broll" || e.e === "brerolled") Object.assign(b, { dice: e.dice, fresh: true, i: b.i < 0 ? i : b.i });
     else if (e.e === "bmod" || e.e === "ability") b.fresh = true;
-    else if (e.e === "bresult") b.res = e.res;
+    else if (e.e === "bresult") Object.assign(b, { res: e.res, i: b.i < 0 ? i : b.i });
     else if (e.e === "bend") {
       b.won = e.won;
       open.pop();
       if (b.fresh && b.res) out.push(b);
-    } else if (e.s === b.s) b.got.push(e);
-  }
+    } else if (e.s === b.s && e.by === b.card) b.got.push(e);
+  });
   return out;
 }
 
@@ -296,7 +351,7 @@ const after = (dice) => (reducedMotion() ? "" : ` style="animation-delay:${LAND 
 function battleResult(b, seats) {
   const heroId = seats[b.s].hero;
   const dice = tumbling(b.dice.map((d) => d.f), (i) => (b.dice[i].s === "h" ? heroId : null), 56);
-  const stats = STAT.filter(([need]) => b.enemy[need]).map(([need, have, icon, col]) => `<span class="bst ${b.res[have] >= b.enemy[need] ? "ok" : "bad"}">${A.glyph(icon, col, 20)}<b>${b.res[have]}</b><small>/ ${b.enemy[need]}</small></span>`).join("");
+  const stats = enemyOf(b.card).order.map((need) => [need, ...STAT[need]]).map(([need, have, icon, col]) => `<span class="bst ${b.res[have] >= b.enemy[need] ? "ok" : "bad"}">${A.glyph(icon, col, 20)}<b>${b.res[have]}</b><small>/ ${b.enemy[need]}</small></span>`).join("");
   const end = b.token ? (b.won ? "Defeated!" : "It stands its ground") : "The battle is over";
   return `<div class="brh">${avatar(heroId, 40, 25)}<b>${hero(heroId).name}</b><span>${b.token ? "fights" : "in the battle of"}</span><b>${esc(b.title)}</b></div><div class="brd">${dice}</div>
 <div class="brr"${after(b.dice.length)}><div class="brs">${stats}</div><div class="bre ${b.won ? "ok" : ""}">${end}</div><div class="brg">${gotHtml(b.got)}</div></div>`;
@@ -320,86 +375,75 @@ const diceOf = (b) => (b.rolls ? b.rolls.reduce((n, r) => n + r.faces.length, 0)
 /** How long until the last die of a result lies still. */
 const settled = (b) => (reducedMotion() ? 0 : LAND + diceOf(b) * 45);
 
-function nextFight() {
-  const b = fights.shift();
-  const root = $("pnl");
-  const g = S.state?.game;
-  if (!b || !root || !g) return;
+const QUESTIONS = () => [$("modal"), $("dockw")].filter(Boolean);
+let holding = null; // the result that keeps your next question out of sight until it was shown and read (or put away)
+/** The card over the board that tells a roll or a battle. `hold`: a question of yours waits for it. */
+function result(b, hold) {
   const mine = b.s === mySeat();
-  const el = document.createElement("div");
-  el.className = `bres${mine ? " mine" : ""}`;
-  el.title = "Click to dismiss";
-  el.setAttribute("role", "status");
-  el.innerHTML = b.rolls ? rollResult(b, g.players) : battleResult(b, g.players);
-  const me = { drop() {
-    clearTimeout(me.timer);
-    el.remove();
-    if (fight === me) fight = null;
-  }, close() {
-    if (el.classList.contains("out")) return;
-    el.classList.add("out");
-    clearTimeout(me.timer);
-    me.timer = later(() => {
-      me.drop();
-      nextFight();
-    }, 220);
-  } }; // fmt: skip
-  el.addEventListener("click", me.close);
-  root.append(el);
-  if (!document.hidden) later(() => sfx.dice(), 40);
-  const read = b.hold ? READ : fights.length ? 1500 : mine ? 3500 : 2100;
-  me.timer = later(me.close, settled(b) + read);
-  fight = me;
-}
-function showResults(list) {
-  fights.push(...list);
-  while (fights.length > 3) fights.shift();
-  if (!fight) nextFight();
+  const lies = settled(b);
+  const item = { kind: "result", wide: true, due: 0, full: lies + (hold ? READ : mine ? 3500 : 2100), least: lies + (hold ? READ : 1500), sound: () => later(() => sfx.dice(), 40) };
+  if (hold) {
+    holding = item;
+    QUESTIONS().forEach((x) => x.classList.add("wait"));
+    item.onEnd = () => holding === item && QUESTIONS().forEach((x) => x.classList.remove("wait"));
+  }
+  item.make = () => {
+    const el = document.createElement("div");
+    const seats = S.state.game.players;
+    el.className = `bres${mine ? " mine" : ""}`;
+    el.title = "Click to dismiss";
+    el.setAttribute("role", "status");
+    el.innerHTML = b.rolls ? rollResult(b, seats) : battleResult(b, seats);
+    el.addEventListener("click", () => finish(item));
+    return el;
+  };
+  return item;
 }
 
-/** The totals, and a question that follows from a roll, appear when the dice have landed, not while they tumble. */
-let held = 0;
+/** The totals, and what is asked beside them, appear when the dice of a battle have landed, not while they tumble. */
+let landed = 0;
 function landing(ms) {
-  const els = [$("modal"), $("dockw")].filter(Boolean);
+  const els = QUESTIONS();
   els.forEach((x) => x.classList.add("landing"));
-  clearTimeout(held);
-  held = later(() => els.forEach((x) => x.classList.remove("landing", "wait")), ms);
-}
-/** Keep the next question of this player out of sight until the roll before it was shown. */
-function holdBack(ms) {
-  landing(ms);
-  $("modal")?.classList.add("wait");
+  clearTimeout(landed);
+  landed = later(() => els.forEach((x) => x.classList.remove("landing")), ms);
 }
 
 // ------------------------------------------------------------------ the events
+const LONGEST = 4000; // what an event shows never comes later than this: the game goes on
 const LEADN = { r: "red", b: "blue", p: "purple" };
 export function playEvents(events, prev, next) {
   const g = next.game;
   const me = mySeat();
-  let lag = 0; // what follows from a roll waits for the dice to land
+  let lag = 0; // what follows from a roll waits for the dice to land (but never so long that the game runs ahead)
   let rolled = 0;
   const later = (fn, ms) => setTimeout(fn, ms + lag);
   const seen = {};
-  const rolls = heroRolls(events);
-  const results = [...unseenBattles(events, prev), ...rolls];
+  const battles = unseenBattles(events, prev);
+  const results = [...battles, ...heroRolls(events)].sort((a, b) => a.i - b.i);
   const mine = asked(next); // a question of this player's own
   const waits = !!mine && mine.kind !== "turn";
-  if (results.length) {
-    const last = results.at(-1);
-    if (waits && last.s === me) {
-      last.hold = true; // it goes away as the question appears
-      const before = results.slice(-3, -1).reduce((ms, b) => ms + settled(b) + 1720, 0);
-      holdBack(before + settled(last) + READ);
-    }
-    showResults(results);
-    if (rolls.length) lag += settled(rolls[0]);
-  }
+  const hold = waits && results.at(-1)?.s === me ? results.at(-1) : null; // it goes away as the question appears
+  /** A card that turns over `ms` after what came before it, unless it would only keep you from your question. */
+  const turnOver = (i, ids, label, opts = {}) => {
+    const item = reveal(ids, label, { ...opts, due: lag + (opts.due ?? 150) });
+    if (hold && i < hold.i && laneOf(item) === "board") return;
+    show(item);
+    lag = Math.max(lag, Math.min(LONGEST, eta(item))); // what the card does comes with it
+  };
   const step = (kind, ms = 130) => {
     const d = seen[kind] ?? 0;
     seen[kind] = d + ms;
     return d;
   };
-  for (const e of events) {
+  if (hold) drop((x) => laneOf(x) === "board"); // what is left of earlier moments does not keep you waiting
+  const items = new Map(results.map((b) => [b, result(b, b === hold)]));
+  events.forEach((e, i) => {
+    for (const [b, item] of items) {
+      if (b.i !== i) continue;
+      show(item);
+      lag = Math.max(lag, Math.min(LONGEST, eta(item) + settled(b)));
+    }
     switch (e.e) {
       case "gold":
         later(() => (float(spot(e.s, ".res.gold"), `${e.n > 0 ? "+" : ""}${e.n} ${ICONS.gold()}`, e.n > 0 ? "up" : "down"), e.n > 0 ? sfx.coin() : sfx.spend()), step("gold"));
@@ -414,7 +458,7 @@ export function playEvents(events, prev, next) {
         later(() => (float(spot(e.s, ".vp"), `${e.n > 0 ? "+" : ""}${e.n} VP`, e.n > 0 ? "up vp" : "down vp"), e.n > 0 ? sfx.vp() : sfx.loseVp()), step("vp", 260) + 120);
         break;
       case "turn":
-        later(() => banner(e.s === me ? "Your turn" : `${hero(g.players[e.s].hero).name}'s turn`, e.s === me ? "mine" : ""), 100);
+        banner(e.s === me ? "Your turn" : `${hero(g.players[e.s].hero).name}'s turn`, e.s === me ? "mine" : "", lag + 100);
         break;
       case "move":
         later(() => sfx.travel(), 60);
@@ -423,32 +467,24 @@ export function playEvents(events, prev, next) {
         later(() => (sfx.token(), land(slotTok(next, e.s, e.r, ".tok.act"), DROP, 480)), step("act", 120));
         break;
       case "broll":
-        rolled = reducedMotion() ? 0 : LAND + e.dice.length * 45;
+        rolled = reducedMotion() || battles.length ? 0 : LAND + e.dice.length * 45;
         if (!results.length && rolled) landing(rolled + 60);
         later(() => {
           if (!document.querySelector(".v-battle #dice .dcell")) return; // the result card plays its own dice
           sfx.dice();
           if (!reducedMotion()) {
-            document.querySelectorAll(".v-battle #dice .dcell").forEach((d, i) => {
-              d.classList.add("rolling");
-              d.style.animationDelay = `${i * 45}ms`;
-              setTimeout(() => d.classList.remove("rolling"), LAND + i * 45);
-            });
+            document.querySelectorAll(".v-battle #dice .dcell").forEach((d, k) => flash(d, "rolling", LAND, k * 45));
           }
         }, 60);
         break;
       case "brerolled":
-        rolled = reducedMotion() ? 0 : LAND;
+        rolled = reducedMotion() || battles.length ? 0 : LAND;
         if (!results.length && rolled) landing(LAND + 60);
         later(() => {
           if (!document.querySelector(".v-battle #dice .dcell")) return;
           sfx.dice();
           if (reducedMotion()) return;
-          e.idx.forEach((i) => {
-            const d = document.getElementById(`die-${i}`);
-            d?.classList.add("rolling");
-            setTimeout(() => d?.classList.remove("rolling"), LAND);
-          });
+          e.idx.forEach((k) => flash($(`die-${k}`), "rolling", LAND));
         }, 60);
         break;
       case "bresult": {
@@ -477,8 +513,7 @@ export function playEvents(events, prev, next) {
       case "war":
         later(() => {
           sfx.war();
-          document.querySelector(".wt4")?.classList.add("pulse");
-          setTimeout(() => document.querySelector(".wt4")?.classList.remove("pulse"), 1200);
+          flash(document.querySelector(".wt4"), "pulse", 1200);
         }, 200);
         break;
       case "mon_in":
@@ -498,21 +533,18 @@ export function playEvents(events, prev, next) {
         const picking = mine?.kind === "cards";
         if (!e.reveal || !e.cards || (e.s === me && picking)) break;
         const who = e.s === me ? "You reveal" : `${hero(g.players[e.s].hero).name} reveals`;
-        revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), revealMany(e.cards, `${who} ${e.cards.length === 1 ? "a card" : `${e.cards.length} cards`}`, 2400 + e.cards.length * 500)));
+        turnOver(i, e.cards, `${who} ${e.cards.length === 1 ? "a card" : `${e.cards.length} cards`}`, { full: 2400 + e.cards.length * 500, least: 1200 + e.cards.length * 300 });
         break;
       }
       case "ffcard":
-        revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} draws a foul fate card`)));
+        turnOver(i, [e.card], `${hero(g.players[e.s].hero).name} draws a foul fate card`);
         break;
       case "invcard":
-        revealLater(lag + step("rev", 400) + 150, () => (sfx.flip(), reveal(e.card, `${hero(g.players[e.s].hero).name} resolves an investigation card`)));
+        turnOver(i, [e.card], `${hero(g.players[e.s].hero).name} resolves an investigation card`);
         break;
       case "gfdraw":
-        revealLater(lag + step("rev", 400) + 150, () => {
-          sfx.draw();
-          if (e.s === me && e.card) reveal(e.card, "You draw a good fortune card");
-          else float(spot(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up");
-        });
+        if (e.s === me && e.card) turnOver(i, [e.card], "You draw a good fortune card", { sound: sfx.draw });
+        else later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("crown", 16, "#f0c860")}`, "up")), step("rev", 400) + 150);
         break;
       case "dev":
         later(() => (sfx.draw(), float(spot(e.s), `+1 ${A.sv("book", 16, "#9fb0c8")}`, "up")), step("dev", 300));
@@ -550,7 +582,7 @@ export function playEvents(events, prev, next) {
         later(() => (sfx.coin(), e.s === me && toast(`${hero(g.players[e.o].hero).name} accepts your trade`)), 60);
         break;
       case "peek":
-        if (e.s === me && e.cards) revealLater(lag + 100, () => (sfx.flip(), revealMany(e.cards, "On top of the deck, the first one on the left", 6000)));
+        if (e.s === me && e.cards) turnOver(i, e.cards, "On top of the deck, the first one on the left", { due: 100, full: 6000, least: 2500 });
         break;
       case "side":
       case "support":
@@ -567,7 +599,7 @@ export function playEvents(events, prev, next) {
         later(() => sfx.select(), 50);
         break;
       case "final":
-        later(() => banner("Final round!", "fin"), 300);
+        banner("Final round!", "fin", lag + 300);
         break;
       case "over":
         later(() => (e.winner === me ? sfx.fanfare() : sfx.lose()), 600);
@@ -576,24 +608,21 @@ export function playEvents(events, prev, next) {
         later(() => sfx.chat(), 50);
         break;
     }
-  }
+  });
 }
 
-function hit(seat) {
-  const el = playerEl(seat);
-  if (!el) return;
-  el.classList.add("hit");
-  later(() => el.classList.remove("hit"), 600);
-}
-
+const hit = (seat) => flash(playerEl(seat), "hit", 600);
+const reactions = new Map(); // seat -> the timer that takes its reaction away: a new one starts it again
 export function showReaction(msg) {
   if (msg.seat == null) return;
   S.reacts[msg.seat] = msg.emoji;
   S.hooks.render();
   sfx.chat();
   float(spot(msg.seat, ".av"), `<span style="font-size:34px">${msg.emoji}</span>`, "emoji");
-  later(() => {
+  clearTimeout(reactions.get(msg.seat));
+  const over = () => {
     delete S.reacts[msg.seat];
     S.hooks.render();
-  }, 4000);
+  };
+  reactions.set(msg.seat, later(over, 4000));
 }

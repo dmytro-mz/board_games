@@ -94,18 +94,21 @@ export function enemyFace(id, mark = () => "") {
 }
 export const monsterFace = (id) => enemyFace(id);
 
+/** The enemy of a card: a monster token itself, or what an investigation, foul fate or quest card makes you fight. */
+export const enemyOf = (id) => (card(id).kind === "monster" ? card(id) : card(id).enemy);
+
 function drawEnemy(id) {
   const c = card(id);
-  const e = c.kind === "monster" ? c : c.enemy;
+  const e = enemyOf(id);
   const lines = e.lines.map((l, i) => {
     const [head, ...rest] = l.split(": ");
     return `<span class="ln" data-k="${e.keys[i]}"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
   });
   const kind = c.kind === "monster" ? c.tier : c.kind === "fate" ? "fate" : QKIND[c.deck || c.col];
   const ink = "#1d150e";
-  const stats = [[A.I.sword(ink), e.att], [A.I.shield(ink, "#f6efdc"), e.def], [A.I.ritual(ink), e.sp]].filter(([, n]) => n);
-  if (!e.att && !e.sp) stats.unshift(null); // a shield number alone keeps its place on the right
-  else if (!e.att && e.def) stats.reverse(); // no swords: the ritual number stands on the left
+  const icon = { att: A.I.sword(ink), def: A.I.shield(ink, "#f6efdc"), sp: A.I.ritual(ink) };
+  const stats = e.order.map((k) => [icon[k], e[k]]); // no swords: the ritual number stands on the left
+  if (e.order[0] === "def") stats.unshift(null); // a shield number alone keeps its place on the right
   const rows = e.lines.reduce((n, l) => n + Math.ceil(l.replace(/\{\w+\}/g, "xx").length / 31), 0);
   return A.monsterBig(c.title, kind, stats, lines.join("") || '<span class="ln">No other effect.</span>', shapeOf(id), rows > 4);
 }

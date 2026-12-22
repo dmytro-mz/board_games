@@ -1,10 +1,10 @@
 // Everything that opens over the table: the prompt dock, battle, hero sheets, card zoom, trade, chat, game over.
-import { h, openDialog } from "/static/shared/dom.js";
+import { h } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { cardFace, costIcons, enemyFace, monsterFace } from "./cards.js";
+import { cardFace, costIcons, enemyFace, enemyOf, monsterFace } from "./cards.js";
 import { fmt } from "./text.js";
-import { S, act, asked, card, game, hero, holds, isHost, mySeat, send, timedOut } from "./state.js";
-import { isMuted, getVolume, sfx } from "./sound.js";
+import { S, act, asked, card, game, hero, holds, isHost, mySeat, pageDialog, send, timedOut } from "./state.js";
+import { getVolume, isSilent, sfx } from "./sound.js";
 import { REGN, SPECIAL, aj, autopilot, avatar, bribeBtn, ds, esc, isAway, patch, sh, sheetBlock } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +15,7 @@ const heroName = (seat) => hero(game().players[seat].hero).name;
 /** The sound entry of both menus (table and lobby): what it is now, a click switches it. */
 export function soundItems() {
   const vol = Math.round(getVolume() * 100);
-  const off = isMuted() || !vol;
+  const off = isSilent();
   return `<div data-a="mute" title="${off ? "Turn the sound on" : "Turn the sound off"}">${off ? "🔇 Sound is off" : "🔊 Sound is on"}</div><div class="vol"><input type="range" min="0" max="100" value="${vol}" data-vol aria-label="Volume"></div>`;
 }
 export function menuHtml() {
@@ -122,11 +122,11 @@ function cardActions(g, id) {
   const out = [];
   const btn = (a, label, sub = "") => `<div class="btn pri act" data-a="act|${aj(a)}"><b>${label}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
-  const how = ({ pay, plus, effect }, more) => (more ? `Also ${plus}` : pay ? `${cap(pay)}: ${effect[0].toLowerCase()}${effect.slice(1)}` : effect);
+  const how = ({ pay, plus, effect }, more) => (more ? plus : pay ? `${cap(pay)}: ${effect[0].toLowerCase()}${effect.slice(1)}` : effect);
   for (const [src, list] of [["dev", me.dev], ["gf", me.gf]]) {
     const i = list.findIndex((x) => x.id === id);
     if (i < 0) continue;
-    for (const a of legalOf("use")) if (a.src === src && a.i === i) out.push(btn(a, "Use", fmt(how(card(id).abil[a.a], a.p), true)));
+    for (const a of legalOf("use")) if (a.src === src && a.i === i) out.push(btn(a, a.p ? "Pay and use" : "Use", fmt(how(card(id).abil[a.a], a.p), true)));
     if (src === "dev" && legalOf("bribe").some((a) => a.i === i)) out.push(bribeBtn(i, me.dev[i], " btn pri"));
   }
   for (const a of legalOf("task")) if (me.held[a.i].id === id) out.push(btn(a, "Complete the task"));
@@ -214,6 +214,11 @@ function sheetModal(g) {
 <div class="hr">${quest}<div class="hdev">${devs}</div></div></div></div>`;
 }
 
+const BARS = {
+  att: ["sw", ["sword", "#f08b95"], "#c8404f,#f0707c"],
+  def: ["sh", ["shield", "#8cc3f2"], "#3f93d8,#7cc0f5"],
+  sp: ["sp", ["ritual", "#c9a8ff"], "#8a5bd0,#b690ee"],
+};
 /** Which outcome clauses apply to the roll as it stands: they stand out, the others step back. */
 function clauseMark(bt) {
   const rolled = bt.dice.length > 0;
@@ -272,10 +277,11 @@ function battleModal(g) {
       }).join("")
     : `<div class="dwait">Before the dice are rolled…</div>`;
   const bar = (have, need, icon, col) => `<div class="cmp${rolled ? (have >= need ? " ok" : " no") : ""}"><div class="n">${have}<small> / ${need}</small></div><div style="flex:1"><div style="margin-bottom:7px">${icon}</div><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;background:${col}"></i></div></div></div>`;
-  const stats = [];
-  if (e.att) stats.push(bar(bt.res.sw, e.att, A.glyph("sword", "#f08b95", 24), "linear-gradient(90deg,#c8404f,#f0707c)"));
-  if (e.def) stats.push(bar(bt.res.sh, e.def, A.glyph("shield", "#8cc3f2", 24), "linear-gradient(90deg,#3f93d8,#7cc0f5)"));
-  if (e.sp) stats.push(bar(bt.res.sp, e.sp, A.glyph("ritual", "#c9a8ff", 24), "linear-gradient(90deg,#8a5bd0,#b690ee)"));
+  const foe = enemyOf(bt.card);
+  const stats = foe.order.map((k) => bar(bt.res[BARS[k][0]], e[k], A.glyph(...BARS[k][1], 24), `linear-gradient(90deg,${BARS[k][2]})`));
+  const mark = clauseMark(bt);
+  // on a phone the words of the token would be tiny: they stand below it instead (game.css shows one or the other)
+  const words = foe.lines.map((l, i) => `<div class="fl ${mark(foe.keys[i])}">${fmt(l)}</div>`).join("") || '<div class="fl">No other effect.</div>';
   let rows = [];
   let dim = [];
   if (actor && pd.kind === "dice") {
@@ -294,11 +300,14 @@ function battleModal(g) {
   }
   const opts = [...rows, ...dim].join("") || (rolled && !mine ? `<div class="dwait">${heroName(bt.who)} decides what to play…</div>` : "");
   const more = rows.length + dim.length > 4 ? " many" : "";
-  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : `${isAway(S.state.seats[bt.who]) ? `${esc(S.state.seats[bt.who].name)} is away` : `${heroName(bt.who)} is fighting`}`}</div>`;
+  const s = S.state.seats[bt.who];
+  const idle = actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : isAway(s) ? `${esc(s.name)} is away` : `${heroName(bt.who)} is fighting`;
+  const takeOver = !actor && !mine && isAway(s) && isHost() ? `<div class="btn pri" data-a="send|${aj({ type: "autoplay", seat: bt.who, on: true })}" title="Let the autopilot play for ${esc(s.name)}">🤖 Autopilot</div>` : "";
+  const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${idle}</div>${takeOver}`;
   return `<div class="dim"></div><div class="modal v-battle"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span><span style="flex:1"></span>${asideBtn}</div>
-<div class="body"><div id="mon">${enemyFace(bt.card, clauseMark(bt))}</div>
+<div class="body"><div id="mon">${enemyFace(bt.card, mark)}</div><div class="foelines">${words}</div>
 <div class="bmid"><div class="tray2"><div class="row" id="dice">${dice}</div></div><div class="tray2${more}" id="opts">${opts}</div></div>
-<div class="tray2 bend"><div class="bstat">${stats.join("")}</div>${end}</div></div></div>`;
+<div class="tray2 bend"><div class="bstat">${stats.join("")}</div><div class="bgo">${end}</div></div></div></div>`;
 }
 
 // ------------------------------------------------------------------ trade composer
@@ -560,10 +569,10 @@ export function rulesDialog() {
   let close = null;
   const ok = h("button", { class: "btn pri", onclick: () => close() }, "Got it");
   body.append(h("div", { class: "actions" }, ok));
-  close = openDialog(body);
+  close = pageDialog(body);
   ok.focus();
 }
-const RULES = `<p class="sub">Be the hero with the most victory points after someone finishes their ${"third"} quest (the fifth in Epic Adventuring); everyone else takes one more turn.</p>
+const RULES = `<p class="sub">Be the hero with the most victory points after someone finishes their third quest (the fifth in Epic Adventuring); everyone else takes one more turn.</p>
 <h3>Your turn</h3><ol><li><b>Operations</b> any time, as often as you like: exchange leads for proof, complete side quests, help another hero's support quest, complete your main quest, trade with a hero at your place, use cards. Dandelion may also bribe his Friends: 1 gold places a marker on a Friend card, up to three.</li>
 <li><b>Two actions</b>: Travel, Investigate, Develop, your hero action or Rest. Never the same one twice in a turn. An action needs an open space on your sheet: no action token, no wound.</li>
 <li><b>Obstacles</b>: at the end of your turn you meet one obstacle (a foul fate token or a monster) in your region. With none there, the war track advances.</li></ol>

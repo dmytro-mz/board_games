@@ -378,10 +378,9 @@ def roll_text(op: tuple[Any, ...]) -> str:
 
 def battle_text(e: dict[str, int], cl: dict[str, Any]) -> str:
     stats = ""
-    for k, icon in (("att", "sw"), ("def", "sh"), ("sp", "sp")):
-        if e[k]:
-            stats += f"{e[k]}{{{icon}}} "
-    lines = [text for _key, text in clause_lines(cl)]
+    for k, icon, _word in D.outcome_order(e):
+        stats += f"{e[k]}{{{icon}}} "
+    lines = [text for _key, text in clause_lines(e, cl)]
     return ". ".join([f"Fight: {stats.strip()}", *lines])
 
 
@@ -396,9 +395,10 @@ CLAUSES = {
 }
 
 
-def clause_lines(cl: dict[str, Any]) -> list[tuple[str, str]]:
+def clause_lines(e: dict[str, int], cl: dict[str, Any]) -> list[tuple[str, str]]:
     """The outcome clauses of an enemy, in the order they are resolved: (key, words)."""
-    return [(k, f"{label}: {clause_text(k, cl[k])}") for k, label in CLAUSES.items() if cl.get(k)]
+    keys = ["before", *(key + how for _stat, key, _word in D.outcome_order(e) for how in ("ok", "bad"))]
+    return [(k, f"{CLAUSES[k]}: {clause_text(k, cl[k])}") for k in keys if cl.get(k)]
 
 
 def describe(ops: Any) -> str:
@@ -428,13 +428,16 @@ def effect_text(a: dict[str, Any], ops: Any = None) -> str:
 
 def use_text(a: dict[str, Any], plus: int = 0) -> str:
     """What using the ability costs and does, for the prompt that offers it (plus: with its extra cost)."""
-    cost, ops = dict(a["cost"]), list(a["ops"])
+    cost, ops, twice = dict(a["cost"]), list(a["ops"]), ""
     if plus and a["plus"]:
         extra, more, instead = a["plus"]
         for k, v in extra.items():
             cost[k] = cost.get(k, 0) + v
-        ops = list(more) if instead else ops + list(more)
-    text = effect_text(a, ops)
+        if list(more) == ops and not instead:
+            twice = ", twice"  # the extra cost buys the same once more
+        else:
+            ops = list(more) if instead else ops + list(more)
+    text = effect_text(a, ops) + twice
     text = f"{pay_text(cost)}: {text}" if cost else text
     return text[:1].upper() + text[1:] + "."
 
