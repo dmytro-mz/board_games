@@ -4,23 +4,28 @@ import { cardFace } from "./cards.js";
 import { S, card, hero, mySeat } from "./state.js";
 import { sfx } from "./sound.js";
 import { ICONS } from "./text.js";
-import { reducedMotion } from "./app.js";
+import { reducedMotion, stageScale } from "./app.js";
 
 const $ = (id) => document.getElementById(id);
 const later = (fn, ms) => setTimeout(fn, ms);
-const stageK = () => ($("app").getBoundingClientRect().width || 1440) / 1440;
 
 function at(el, dx = 0, dy = 0) {
   const s = $("app").getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  const k = stageK();
+  const k = stageScale();
   return [(r.left - s.left + r.width / 2) / k + dx, (r.top - s.top + r.height / 2) / k + dy];
+}
+const shown = (el) => !!el && el.getClientRects().length > 0;
+
+/** A dialog, prompt, travel card or menu is open: floating numbers and banners would draw over it, so they are left out. */
+function overlayOpen() {
+  return !!($("modal")?.firstChild || $("popwrap")?.firstChild || document.querySelector("#dockw .dock:not(.wait), #dockw .ask, .backdrop, .menu"));
 }
 
 function float(el, html, cls = "") {
-  if (!el || reducedMotion()) return;
+  if (!shown(el) || reducedMotion() || overlayOpen()) return;
   const [x0, y] = at(el);
-  const x = Math.min(x0, 1440 - 70);
+  const x = Math.min(x0, $("app").offsetWidth - 70);
   const f = document.createElement("div");
   f.className = `floater ${cls}`;
   f.style.left = `${x}px`;
@@ -96,7 +101,7 @@ function revealLater(ms, fn) {
 
 function banner(text, cls = "") {
   const w = $("revealw");
-  if (!w || reducedMotion()) return;
+  if (!w || reducedMotion() || overlayOpen()) return;
   w.querySelectorAll(".banner").forEach((x) => x.remove());
   const b = document.createElement("div");
   b.className = `banner ${cls}`;
@@ -104,6 +109,58 @@ function banner(text, cls = "") {
   w.append(b);
   later(() => b.remove(), 1700);
 }
+
+// ------------------------------------------------------------------ flights: one-off, transform and opacity only, under 0.7 s
+/** A new monster flies from the war track to its obstacle zone, which gives a small bump when it lands. */
+function monsterFlight(reg) {
+  const from = document.querySelector(".wt4");
+  const zone = document.querySelector(`.zone4[data-key="z-${reg}"]`);
+  if (reducedMotion() || !shown(from) || !shown(zone)) return;
+  const [x0, y0] = at(from);
+  const [x1, y1] = at(zone);
+  const f = document.createElement("div");
+  f.className = "flyer";
+  f.innerHTML = A.sv("monster", 30, "#f0c890");
+  f.style.left = `${x1}px`;
+  f.style.top = `${y1}px`;
+  $("tbl").append(f);
+  const a = f.animate(
+    [
+      { transform: `translate(-50%,-50%) translate(${x0 - x1}px, ${y0 - y1}px) scale(.6)`, opacity: 0 },
+      { opacity: 1, offset: 0.15 },
+      { transform: `translate(-50%,-50%) translate(${(x0 - x1) / 2}px, ${(y0 - y1) / 2 - 60}px) scale(1.25)`, offset: 0.55 },
+      { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.9 },
+      { transform: "translate(-50%,-50%) scale(.8)", opacity: 0 },
+    ],
+    { duration: 620, easing: "ease-in-out" },
+  );
+  a.onfinish = a.oncancel = () => {
+    f.remove();
+    zone.animate([{ transform: "scale(1)" }, { transform: "scale(1.07)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+  };
+}
+
+/** The token that just landed on a space of the sheet in the tray (when the tray shows that hero). */
+function slotTok(next, seat, row, which) {
+  if (reducedMotion() || seat !== (mySeat() ?? next.game.turn.seat)) return null;
+  const r = document.querySelector(`#tray .arow5[data-key="ar-${row}"]`);
+  return r?.querySelector(which) ?? null;
+}
+const DROP = [
+  { transform: "translateY(-26px) scale(1.7)", opacity: 0 },
+  { transform: "translateY(2px) scale(.92)", opacity: 1, offset: 0.6 },
+  { transform: "translateY(-3px) scale(1.04)", offset: 0.8 },
+  { transform: "none", opacity: 1 },
+];
+const SHAKE = [
+  { transform: "translateY(-22px) scale(1.6)", opacity: 0 },
+  { transform: "none", opacity: 1, offset: 0.4 },
+  { transform: "translateX(-3px) rotate(-8deg)", offset: 0.55 },
+  { transform: "translateX(3px) rotate(7deg)", offset: 0.7 },
+  { transform: "translateX(-2px) rotate(-4deg)", offset: 0.85 },
+  { transform: "none", opacity: 1 },
+];
+const land = (el, frames, ms) => el?.animate(frames, { duration: ms, easing: "ease-out" });
 
 // ------------------------------------------------------------------ the events
 const LEADN = { r: "red", b: "blue", p: "purple" };
@@ -138,7 +195,7 @@ export function playEvents(events, prev, next) {
         later(() => sfx.travel(), 60);
         break;
       case "action":
-        later(() => sfx.token(), step("act", 120));
+        later(() => (sfx.token(), land(slotTok(next, e.s, e.r, ".tok.act"), DROP, 480)), step("act", 120));
         break;
       case "broll":
         later(() => {
@@ -171,14 +228,14 @@ export function playEvents(events, prev, next) {
         later(() => (e.won ? sfx.defeat() : sfx.shield()), 500);
         break;
       case "wound":
-        later(() => (e.sev ? sfx.severe() : sfx.wound(), hit(e.s)), step("wound", 200));
+        later(() => (e.sev ? sfx.severe() : sfx.wound(), hit(e.s), land(slotTok(next, e.s, e.r, ".sp.ac > svg"), SHAKE, 600)), step("wound", 200));
         break;
       case "heal":
         later(() => sfx.heal(), step("heal", 200));
         break;
       case "fate":
       case "zff":
-        if (e.e === "fate" || e.on) later(() => (sfx.fate(), e.s != null && hit(e.s)), step("fate", 250));
+        if (e.e === "fate" || e.on) later(() => (sfx.fate(), e.s != null && hit(e.s), e.e === "fate" && land(slotTok(next, e.s, e.r, ".sp.ff > svg"), DROP, 520)), step("fate", 250));
         break;
       case "war":
         later(() => {
@@ -188,7 +245,7 @@ export function playEvents(events, prev, next) {
         }, 200);
         break;
       case "mon_in":
-        later(() => sfx.monster(), step("mon", 300));
+        later(() => (sfx.monster(), monsterFlight(e.reg)), step("mon", 300));
         break;
       case "mon_flip":
         later(() => sfx.flip(), 80);

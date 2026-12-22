@@ -16,11 +16,20 @@ function newToken() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// storage can be blocked (private mode, strict settings): then the identity lasts for this visit only
+const stored = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
 export const S = {
   cfg: null,
-  token: URL_TOKEN || localStorage.getItem(TOKEN_KEY) || newToken(),
+  token: URL_TOKEN || stored(TOKEN_KEY) || newToken(),
   urlToken: URL_TOKEN,
-  name: localStorage.getItem(NAME_KEY) || "",
+  name: stored(NAME_KEY) || "",
   code: null,
   ws: null,
   retry: 0,
@@ -35,7 +44,11 @@ export const S = {
   ui: { menu: false, chat: false, unread: 0, zoom: null, sheet: null, pend: false, sel: null, picks: [], trade: null, qdetail: null, ask: null, asked: new Set() },
   hooks: { render() {}, renderLog() {}, appendLog() {} },
 };
-localStorage.setItem(TOKEN_KEY, S.token);
+try {
+  localStorage.setItem(TOKEN_KEY, S.token);
+} catch {
+  /* see stored() */
+}
 
 export const hero = (id) => S.cfg.heroes[id];
 export const card = (id) => S.cfg.cards[id];
@@ -64,4 +77,22 @@ export function fail(message) {
   S.ui.pend = false;
   toast(message, true);
   sfx.error();
+}
+
+/** Keyboard play: every control (an element with data-a) of freshly parsed html gets a tab stop and a role.
+ * Done on the parsed nodes before they are patched in, so the attributes are part of what morph compares. */
+export function keyable(nodes) {
+  for (const n of nodes) {
+    if (n.nodeType !== 1) continue;
+    const list = n.matches("[data-a]") ? [n, ...n.querySelectorAll("[data-a]")] : n.querySelectorAll("[data-a]");
+    for (const el of list) {
+      if (!el.getAttribute("data-a") || el.classList.contains("dim") || el.hasAttribute("tabindex")) continue;
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("role", "button");
+      // a button is named by its words; one drawn with icons only says what it does in its title
+      const title = el.getAttribute("title");
+      if (title && !el.hasAttribute("aria-label")) el.setAttribute("aria-label", title);
+    }
+  }
+  return nodes;
 }

@@ -14,7 +14,7 @@ import random
 import sys
 from pathlib import Path
 
-from playwright.async_api import Page, async_playwright
+from playwright.async_api import Locator, Page, async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from demo import prepare, serving
@@ -30,6 +30,19 @@ async def shot(page: Page, name: str, seen: set[str], shots: Path | None) -> Non
         shots.mkdir(parents=True, exist_ok=True)
         await page.wait_for_timeout(450)
         await page.screenshot(path=str(shots / f"{name}.png"))
+
+
+# On the compact (phone) table only one part shows at a time: a control in a hidden part is reached through its tab.
+TAB_OF = "el => el.closest('.side') ? 'players' : el.closest('.tray') ? 'me' : el.closest('.board') ? 'map' : null"
+
+
+async def tap(loc: Locator) -> None:
+    """Click `loc` as a player would: on the compact table, first open the tab that shows it."""
+    if not await loc.is_visible():
+        tab = await loc.evaluate(TAB_OF)
+        if tab:
+            await loc.page.locator(f"[data-a='tab|{tab}']").click(force=True)
+    await loc.click(force=True)
 
 
 async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path | None) -> str | None:
@@ -114,7 +127,7 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
             return "select place"
         for sel in (".zone4.go", ".arow5.pickrow", ".armor .go"):
             if await page.locator(sel).count():
-                await page.locator(sel).first.click(force=True)
+                await tap(page.locator(sel).first)
                 return "pick space"
         acc = page.locator("[data-a^='act|'][data-a*='accept']")
         if await acc.count():
@@ -124,20 +137,20 @@ async def act_once(page: Page, rng: random.Random, seen: set[str], shots: Path |
     ops = page.locator(".op5.go, .xb.go, .supq.go, .hchip.go")
     if await ops.count() and rng.random() < 0.75:
         await shot(page, "ops", seen, shots)
-        await ops.nth(rng.randrange(await ops.count())).click(force=True)
+        await tap(ops.nth(rng.randrange(await ops.count())))
         return "operation"
     uses = page.locator(".dev.go, .gf6.go")
     if await uses.count() and rng.random() < 0.3:
-        await uses.nth(rng.randrange(await uses.count())).click(force=True)
+        await tap(uses.nth(rng.randrange(await uses.count())))
         return "card use"
     end = page.locator(".btn.big.pri[data-a]")
     acts = page.locator(".arow5.go")
     if await acts.count():
         await shot(page, "turn", seen, shots)
-        await acts.nth(rng.randrange(await acts.count())).click(force=True)
+        await tap(acts.nth(rng.randrange(await acts.count())))
         return "action"
     if await end.count():
-        await end.click(force=True)
+        await tap(end)
         return "end turn"
     return None
 

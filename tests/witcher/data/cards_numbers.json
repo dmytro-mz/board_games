@@ -1,0 +1,480 @@
+{
+"monsters": {
+"EBC_1": {
+"att": 4,
+"def": 4,
+"sp": 0
+},
+"EBC_2": {
+"att": 5,
+"def": 4,
+"sp": 0
+},
+"EBC_3": {
+"att": 5,
+"def": 5,
+"sp": 0
+},
+"EBC_4": {
+"att": 3,
+"def": 4,
+"sp": 0
+},
+"EBC_5": {
+"att": 5,
+"def": 0,
+"sp": 0
+},
+"EBC_6": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"EBC_7": {
+"att": 4,
+"def": 4,
+"sp": 0
+},
+"EBC_8": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"EMC_1": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"EMC_10": {
+"att": 2,
+"def": 3,
+"sp": 0
+},
+"EMC_11": {
+"att": 3,
+"def": 2,
+"sp": 0
+},
+"EMC_2": {
+"att": 4,
+"def": 2,
+"sp": 0
+},
+"EMC_3": {
+"att": 3,
+"def": 2,
+"sp": 0
+},
+"EMC_4": {
+"att": 0,
+"def": 3,
+"sp": 1
+},
+"EMC_5": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"EMC_6": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"EMC_7": {
+"att": 4,
+"def": 2,
+"sp": 0
+},
+"EMC_8": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"EMC_9": {
+"att": 3,
+"def": 2,
+"sp": 0
+},
+"ESC_1": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"ESC_10": {
+"att": 2,
+"def": 2,
+"sp": 0
+},
+"ESC_11": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"ESC_2": {
+"att": 2,
+"def": 0,
+"sp": 0
+},
+"ESC_3": {
+"att": 3,
+"def": 2,
+"sp": 0
+},
+"ESC_4": {
+"att": 2,
+"def": 1,
+"sp": 0
+},
+"ESC_5": {
+"att": 1,
+"def": 3,
+"sp": 0
+},
+"ESC_6": {
+"att": 0,
+"def": 0,
+"sp": 1
+},
+"ESC_7": {
+"att": 2,
+"def": 1,
+"sp": 0
+},
+"ESC_8": {
+"att": 2,
+"def": 1,
+"sp": 0
+},
+"ESC_9": {
+"att": 3,
+"def": 2,
+"sp": 0
+}
+},
+"quests": {
+"QCC_1": {
+"fight": null,
+"loc": "Ard Carraigh",
+"vp": 16
+},
+"QCC_10": {
+"fight": {
+"att": 5,
+"def": 3,
+"sp": 0
+},
+"loc": "Cintra",
+"vp": 12
+},
+"QCC_11": {
+"fight": {
+"att": 5,
+"def": 3,
+"sp": 0
+},
+"loc": "Jaruga",
+"vp": 16
+},
+"QCC_12": {
+"fight": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"loc": "Rivia",
+"vp": 8
+},
+"QCC_13": {
+"fight": {
+"att": 5,
+"def": 2,
+"sp": 0
+},
+"loc": "Kaer Morhen",
+"vp": 12
+},
+"QCC_14": {
+"fight": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"loc": "Brokilon",
+"vp": 8
+},
+"QCC_15": {
+"fight": {
+"att": 3,
+"def": 3,
+"sp": 0
+},
+"loc": "Maribor",
+"vp": 8
+},
+"QCC_16": {
+"fight": {
+"att": 5,
+"def": 3,
+"sp": 0
+},
+"loc": "Vengerberg",
+"vp": 12
+},
+"QCC_2": {
+"fight": null,
+"loc": "Wyzima",
+"vp": 16
+},
+"QCC_3": {
+"fight": null,
+"loc": "Shaerrawedd",
+"vp": 12
+},
+"QCC_4": {
+"fight": {
+"att": 5,
+"def": 5,
+"sp": 0
+},
+"loc": "Oxenfurt",
+"vp": 12
+},
+"QCC_5": {
+"fight": null,
+"loc": "Mahakam",
+"vp": 12
+},
+"QCC_6": {
+"fight": {
+"att": 3,
+"def": 0,
+"sp": 0
+},
+"loc": "Novigrad",
+"vp": 8
+},
+"QCC_7": {
+"fight": {
+"att": 5,
+"def": 3,
+"sp": 0
+},
+"loc": "Tretogor",
+"vp": 8
+},
+"QCC_8": {
+"fight": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"loc": "Du\u00e9n Canell",
+"vp": 8
+},
+"QCC_9": {
+"fight": {
+"att": 4,
+"def": 3,
+"sp": 0
+},
+"loc": "Ellander",
+"vp": 16
+},
+"QDC_1": {
+"fight": {
+"att": 0,
+"def": 3,
+"sp": 0
+},
+"loc": "Tretogor",
+"vp": 16
+},
+"QDC_10": {
+"fight": null,
+"loc": "Novigrad",
+"vp": 8
+},
+"QDC_11": {
+"fight": null,
+"loc": "Wyzima",
+"vp": 12
+},
+"QDC_12": {
+"fight": null,
+"loc": "Cintra",
+"vp": 12
+},
+"QDC_13": {
+"fight": null,
+"loc": "Ard Carraigh",
+"vp": 8
+},
+"QDC_14": {
+"fight": null,
+"loc": "Dol Blathanna",
+"vp": 16
+},
+"QDC_15": {
+"fight": null,
+"loc": "Shaerrawedd",
+"vp": 8
+},
+"QDC_16": {
+"fight": null,
+"loc": "Vengerberg",
+"vp": 8
+},
+"QDC_2": {
+"fight": null,
+"loc": "Du\u00e9n Canell",
+"vp": 8
+},
+"QDC_3": {
+"fight": null,
+"loc": "Rivia",
+"vp": 12
+},
+"QDC_4": {
+"fight": null,
+"loc": "Ellander",
+"vp": 12
+},
+"QDC_5": {
+"fight": null,
+"loc": "Tretogor",
+"vp": 12
+},
+"QDC_6": {
+"fight": null,
+"loc": "Maribor",
+"vp": 16
+},
+"QDC_7": {
+"fight": null,
+"loc": "Oxenfurt",
+"vp": 8
+},
+"QDC_8": {
+"fight": null,
+"loc": "Brokilon",
+"vp": 16
+},
+"QDC_9": {
+"fight": null,
+"loc": "Jaruga",
+"vp": 12
+},
+"QMC_1": {
+"fight": null,
+"loc": "Wyzima",
+"vp": 16
+},
+"QMC_10": {
+"fight": null,
+"loc": "Brokilon",
+"vp": 8
+},
+"QMC_11": {
+"fight": null,
+"loc": "Dol Blathanna",
+"vp": 16
+},
+"QMC_12": {
+"fight": null,
+"loc": "Shaerrawedd",
+"vp": 8
+},
+"QMC_13": {
+"fight": null,
+"loc": "Maribor",
+"vp": 12
+},
+"QMC_14": {
+"fight": null,
+"loc": "Ellander",
+"vp": 12
+},
+"QMC_15": {
+"fight": null,
+"loc": "Vengerberg",
+"vp": 8
+},
+"QMC_16": {
+"fight": null,
+"loc": "Tretogor",
+"vp": 12
+},
+"QMC_2": {
+"fight": null,
+"loc": "Tretogor",
+"vp": 16
+},
+"QMC_3": {
+"fight": null,
+"loc": "Oxenfurt",
+"vp": 12
+},
+"QMC_4": {
+"fight": null,
+"loc": "Jaruga",
+"vp": 12
+},
+"QMC_5": {
+"fight": null,
+"loc": "Kaer Morhen",
+"vp": 8
+},
+"QMC_6": {
+"fight": null,
+"loc": "Ard Carraigh",
+"vp": 8
+},
+"QMC_7": {
+"fight": null,
+"loc": "Cintra",
+"vp": 8
+},
+"QMC_8": {
+"fight": null,
+"loc": "Mahakam",
+"vp": 12
+},
+"QMC_9": {
+"fight": null,
+"loc": "Cintra",
+"vp": 16
+}
+},
+"setbacks": [
+"TCD_3",
+"TCD_31",
+"TCD_32",
+"TCD_33",
+"TCD_34",
+"TCD_35",
+"TCD_36",
+"TCD_37",
+"TCD_38",
+"TCD_39",
+"TDD_30",
+"TDD_31",
+"TDD_32",
+"TDD_33",
+"TDD_34",
+"TDD_35",
+"TDD_36",
+"TDD_37",
+"TDD_38",
+"TDD_39",
+"TMD_31",
+"TMD_32",
+"TMD_33",
+"TMD_34",
+"TMD_35",
+"TMD_36",
+"TMD_37",
+"TMD_38",
+"TMD_39",
+"TMD_40"
+]
+}

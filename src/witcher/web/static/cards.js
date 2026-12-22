@@ -1,7 +1,7 @@
 // Card faces: every card of the catalogue drawn with the card art of the kit.
 import * as A from "./art.js";
 import { fmt } from "./text.js";
-import { S, card, hero } from "./state.js";
+import { card } from "./state.js";
 
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const QTYPE = { c: "Combat", m: "Magic", d: "Diplomacy" };
@@ -21,23 +21,46 @@ export function costIcons(cost, s = 15) {
     .join("");
 }
 
+// quest cards print a short story; ours are our own words, one of a few per kind of quest (the same card always gets the same)
+const FLAV = {
+  c: ["Steel is the only argument this job understands.", "Someone has to stand between the village and what hunts it.", "A notice on a post, a fat purse and no questions asked."],
+  m: ["Old power stirs here, and the Lodge wants to know why.", "A spell gone wrong leaves traces only a trained eye can read.", "A forgotten tower keeps a secret worth the trouble."],
+  d: ["A word in the right ear is worth more than a sword.", "Nobles quarrel and merchants scheme: someone must broker peace.", "Promises, favours and a little flattery open every gate."],
+}; // fmt: skip
+const GO = ["Ask around in <b>{}</b>: go there.", "A witness waits in <b>{}</b>: go there.", "Check an old rumour: go to <b>{}</b>."];
+const SPEND = ["Follow the trail: spend {}.", "Loosen a few tongues: spend {}.", "Dig through the records: spend {}."];
+
 export function questFace(id, mine) {
   const q = card(id);
+  const k = hash(id);
   const done = mine ? [...mine.sq, mine.sup] : [0, 0, 0];
   const type = QTYPE[q.deck];
   const req = Object.entries(q.req);
   const proofs = req.filter(([c]) => c !== "g").flatMap(([c, n]) => Array(n).fill(PROOF[c]));
   const res = q.req.g ? `<span class="cnt" style="font-size:13px">${A.sv("coin", 16)}${q.req.g}</span>` : "";
-  const side = (s) => (s.kind === "go" ? `Go to <b>${s.arg}</b>.` : s.kind === "defeat" ? "Defeat a monster." : `Spend ${fmt(s.text, true).replace(/(<\/svg>)(?=<svg)/g, "$1")}.`);
+  const side = (s, i) => {
+    if (s.kind === "go") return GO[(k + i) % 3].replace("{}", s.arg);
+    if (s.kind === "defeat") return "Clear the road: defeat a monster.";
+    const price = fmt(s.text, true).replace(/(<\/svg>)(?=<svg)/g, "$1");
+    return s.kind === "gold" ? `Pay an informant: spend ${price}.` : SPEND[(k + i) % 3].replace("{}", price);
+  };
   const costOf = (s) => (s.kind === "go" || s.kind === "defeat" ? "go" : s.kind === "gold" ? [s.arg, "gold"] : [Object.values(s.arg)[0], Object.keys(s.arg)[0]]);
   const supCost = q.sup.g ? [q.sup.g, "gold"] : [Object.values(q.sup)[0], Object.keys(q.sup)[0]];
-  const main = `Bring the proof to <b>${q.loc}</b>.` + (q.fight ? " A battle comes first." : "");
+  const main = q.fight ? `Bring the proof to <b>${q.loc}</b>; a battle waits there first.` : `Bring the proof to <b>${q.loc}</b> and see the job through.`;
+  const tight = q.cons.length + (q.fight || "").length + (q.title.length > 22 ? 40 : 0) > 140; // a long story leaves no room for the opening line
   return A.cardQuest({
-    type, vp: q.vp, title: q.title, flav: "", loc: q.loc, proofs: q.req.g ? null : proofs, res, main, sides: q.sides.map(side),
-    sup: `Help here: spend ${costIcons(q.sup, 16)}`, story: "", cons: (q.fight ? `<span class="fightln">${fmt(q.fight, true)}</span>` : "") + fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
+    cls: tight ? "k3tight" : "", type, vp: q.vp, title: q.title, flav: tight ? "" : FLAV[q.deck][k % 3], loc: q.loc, proofs: q.req.g ? null : proofs, res, main, sides: q.sides.map(side),
+    sup: `Lend a hand here: spend ${costIcons(q.sup, 18)}`, story: "", cons: (q.fight ? `<span class="fightln">${fmt(q.fight, true)}</span>` : "") + fmt(q.cons, true), c: [costOf(q.sides[0]), costOf(q.sides[1]), supCost],
     v: [q.sides[0].vp, q.sides[1].vp, "3 (6)"], done, qt: { c: "combat", m: "magic", d: "diplomacy" }[q.deck],
   }); // fmt: skip
 }
+
+/** A short card text is printed larger, so the words fill the card instead of a corner of it. */
+const sizeCls = (text) => {
+  const n = String(text || "").replace(/\{\w+\}/g, "xx").length;
+  return n <= 60 ? " k3s1" : n <= 115 ? " k3s2" : "";
+};
+const sized = (face, text) => face.replace('class="k3body', `class="k3body${sizeCls(text)}`);
 
 const HTYPE = { geralt: "Geralt", triss: "Triss", dandelion: "Dandelion", yarpen: "Yarpen" };
 export function cardFace(id, o = {}) {
@@ -47,17 +70,17 @@ export function cardFace(id, o = {}) {
     case "quest":
       return questFace(id, o.mine);
     case "inv":
-      return A.cardInv({ title: c.title, setback: c.setback, rc: { r: A.C.red, b: A.C.blue, p: A.C.purple }[c.col], seed, flav: "", body: fmt(c.text, true), trait: c.trait });
+      return sized(A.cardInv({ title: c.title, setback: c.setback, rc: { r: A.C.red, b: A.C.blue, p: A.C.purple }[c.col], seed, flav: "", body: fmt(c.text, true), trait: c.trait }), c.text);
     case "fate":
-      return A.cardFoul({ title: c.title, seed, flav: "", body: fmt(c.text, true) });
+      return sized(A.cardFoul({ title: c.title, seed, flav: "", body: fmt(c.text, true) }), c.text);
     case "good":
-      return A.cardGood({ title: c.title, seed, flav: "", body: fmt(c.text, true) });
+      return sized(A.cardGood({ title: c.title, seed, flav: "", body: fmt(c.text, true) }), c.text);
     case "dev":
-      return A.cardDev({ hero: HTYPE[c.hero], seed, title: c.title, type: c.trait, body: fmt(c.text, true), m: o.ch ?? c.ch0 });
+      return sized(A.cardDev({ hero: HTYPE[c.hero], seed, title: c.title, type: c.trait, body: fmt(c.text, true), m: o.ch ?? c.ch0 }), c.text);
     case "monster":
       return monsterFace(id);
     case "companion":
-      return A.cardDev({ hero: "Yarpen", seed, title: c.title, type: "Companion", body: fmt(c.text, true), m: 0 });
+      return sized(A.cardDev({ hero: "Yarpen", seed, title: c.title, type: "Companion", body: fmt(c.text, true), m: 0 }), c.text);
     case "held":
       return `<div class="k3 k3i"><div class="k3hd"><div class="k3ti">${c.title}</div></div></div>`;
   }
@@ -81,10 +104,12 @@ function drawMonster(id, text) {
   const c = card(id);
   const lines = (c.lines || []).map((l) => {
     const [head, ...rest] = l.split(": ");
-    return `<span class="ln"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
+    return `<span class="ln${/^before rolling/i.test(head) ? " br" : ""}"><b>${fmt(head + ":", true)}</b> ${fmt(rest.join(": "), true)}</span>`;
   });
   const sw = c.sp && !c.att ? A.I.ritual : A.I.sword;
-  return A.monsterBig(c.title, c.tier, c.att || c.sp, c.def, 0, text ?? lines.join(""), shapeOf(id), sw("#1d150e"));
+  const face = A.monsterBig(c.title, c.tier, c.att || c.sp, c.def, 0, text ?? lines.join(""), shapeOf(id), sw("#1d150e"));
+  // a monster fought by rituals alone has no shield number: no empty "0" disc
+  return c.def ? face : face.replace('<div class="m3r">', '<div class="m3r" hidden>');
 }
 
 export function faceBack(kind) {

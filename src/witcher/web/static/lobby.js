@@ -1,8 +1,7 @@
 // The lobby: four hero cards, who sits where, and the options of the game.
 import { morph } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { S, hero, isHost, mySeat, send } from "./state.js";
-import { sfx } from "./sound.js";
+import { S, hero, isHost, keyable, send } from "./state.js";
 
 const SPOT = { geralt: [1750, 175], triss: [920, 700], dandelion: [640, 470], yarpen: [1205, 1020] };
 const DESC = {
@@ -15,7 +14,7 @@ const QCOL = { geralt: [A.C.red], triss: [A.C.blue], dandelion: [A.C.purple], ya
 const html = (s) => {
   const t = document.createElement("template");
   t.innerHTML = s.trim();
-  return [...t.content.childNodes];
+  return keyable([...t.content.childNodes]);
 };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const act = (o) => esc(JSON.stringify(o));
@@ -79,8 +78,4 @@ ${isHost() ? `<div class="btn pri${everyone ? "" : " off"}" style="flex:4;justif
 function menu() {
   if (!S.ui.menu) return "";
   return `<div class="menu"><div data-a="rename">✏️ Change name</div><div data-a="mute">${S.cfg ? "🔊" : ""} Sound: toggle</div><div data-a="leave">🚪 Leave table</div></div>`;
-}
-
-export function lobbyClick(name, arg) {
-  return false;
 }

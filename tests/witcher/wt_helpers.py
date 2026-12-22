@@ -56,7 +56,7 @@ def quest(g: Game, seat: int, qid: str) -> None:
     """Give `seat` that quest card (swapping out the one it held)."""
     p = g.P[seat]
     old = p["quest"]["id"] if p["quest"] else None
-    for deck in g.qdeck.values():
+    for deck in (*g.qdeck.values(), *g.qdisc.values()):
         if qid in deck:
             deck.remove(qid)
     if old:

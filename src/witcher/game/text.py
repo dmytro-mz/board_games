@@ -49,7 +49,7 @@ CUSTOM: dict[str, str] = {
     "force_delay": "Another hero becomes delayed",
     "nenneke": "Remove a {ws} or up to 2 {w}",
     "nenneke_plus": "Remove one more {ws} or {w}",
-    "quest_extra": "Draw {n} more quest card(s), keep one",
+    "quest_extra": "Draw {n} more quest card{s}, keep one",
     "heal_one": "Remove a {w} or {ws}",
     "ignore_all": "Ignore all obstacles in your region",
     "zoltan": "Remove a {ff} or {en} from any region",
@@ -168,7 +168,7 @@ def one(op: tuple[Any, ...]) -> str:
             "region": "Each hero in your region suffers {ff}",
         }[op[1]]
     if k == "unfate":
-        a = "all " if op[1] == "all" else ""
+        a = "all " if op[1] == "all" else f"up to {op[1]} " if op[1] > 1 else ""
         return (
             f"Remove {a}{{ff}} from "
             + {"sheet": "your sheet", "region": "your region", "each_region": "every region", "any_region": "a region"}[
@@ -258,7 +258,8 @@ def one(op: tuple[Any, ...]) -> str:
         if op[1] == "drain_charges" and len(op[2]) > 1:
             return f"Remove {op[2][0]}{{ch}} from your development cards for each {{{STAT['now']}}} short"
         t = CUSTOM.get(op[1], op[1])
-        return t.replace("{n}", str(op[2][0]) if op[2] else "")
+        n = op[2][0] if op[2] else ""
+        return t.replace("{n}", str(n)).replace("{s}", "s" if isinstance(n, int) and n > 1 else "")
     if k == "task":
         kind, arg = op[1], op[2]
         if kind == "go":

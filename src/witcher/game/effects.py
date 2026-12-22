@@ -11,6 +11,7 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
+from witcher.game.fx import battle, custom, wound_row
 from witcher.game.text import describe
 
 Ctx = dict[str, Any]
@@ -145,8 +146,6 @@ class Effects:
             return sum(self.P[seat]["lead"].values()) >= 3
         if first[0] == "dvi":
             return len([h for h in self.P[seat]["held"] if self.is_vi(h)]) >= first[1]
-        if first[0] == "fate":
-            return True
         return True
 
     def c_choose(self, a: dict[str, Any], options: tuple[Any, ...], ctx: Ctx) -> None:
@@ -183,7 +182,7 @@ class Effects:
         getattr(self, "cu_" + name)(ctx, *args)
 
     # ======================================================================================= wounds and foul fate
-    def spaces_open(self, seat: int, severe: bool = False) -> list[str]:
+    def spaces_open(self, seat: int) -> list[str]:
         p = self.P[seat]
         out = [r for r in D.WOUNDABLE if p["rows"][r]["wd"] == 0]
         out += [f"armor{i}" for i, w in enumerate(p["armor"]) if w == 0]
@@ -594,17 +593,23 @@ class Effects:
 
     def op_discard_inv(self, ctx: Ctx, n: int) -> None:
         seat = ctx["who"]
-        mine = [h for h in self.P[seat]["held"]]
+        mine = [h for h in self.P[seat]["held"] if h["id"] in C.INV]  # foul fate cards are not investigation cards
         if not mine:
             return
         if len(mine) == 1:
             return self.discard_held(seat, mine[0])
         self.ask(
-            "cards", seat, ("discard_held", seat), cards=[h["id"] for h in mine], why="discard", src=ctx.get("card")
+            "cards",
+            seat,
+            ("discard_held", seat),
+            cards=[h["id"] for h in mine],
+            idx=[self.P[seat]["held"].index(h) for h in mine],
+            why="discard",
+            src=ctx.get("card"),
         )
 
     def c_discard_held(self, a: dict[str, Any], seat: int) -> None:
-        h = self.P[seat]["held"][a["i"]]
+        h = self.P[seat]["held"][self._pd["idx"][a["i"]]]
         self.discard_held(seat, h)
 
     def op_discard_dev(self, ctx: Ctx, n: int, first: str | None) -> None:
@@ -873,30 +878,42 @@ class Effects:
             return any(self.is_vi(o) and o is not h for o in self.P[seat]["held"])
         return False
 
+    def retire_task(self, seat: int, h: dict[str, Any]) -> None:
+        """A task is done: its card goes away, unless it has a trait (then it stays, for the trait)."""
+        if C.INV[h["id"]]["trait"]:
+            h["kind"] = "trait"
+            h.pop("task", None)
+            self.ev("held_task_done", s=seat, card=h["id"])
+        else:
+            self.discard_held(seat, h)
+
     def do_task(self, seat: int, i: int) -> None:
         p = self.P[seat]
         h = p["held"][i]
         kind, arg, reward = h["task"]
         self.say(f'{self.name(seat)} completes the task "{C.INV[h["id"]]["title"]}"', seat)
         ctx = self.ctx(seat, card=h["id"])
-        self.discard_held(seat, h)
+        vis = [o for o in p["held"] if self.is_vi(o) and o is not h]
+        self.retire_task(seat, h)
         if kind == "discard_vi":
-            vis = [o for o in p["held"] if self.is_vi(o)]
-            self.push([("task_reward", tuple(reward))], ctx)
             if arg == "one":
+                self.push(reward, ctx)
                 return self.discard_vi_n(seat, ctx, 1, vis)
             return self.ask(
-                "count", seat, ("task_vi", seat, tuple(reward), ctx), min=1, max=len(vis), why="vi", src=h["id"]
+                "count",
+                seat,
+                ("task_vi", seat, tuple(reward), ctx, h["id"]),
+                min=1,
+                max=len(vis),
+                why="vi",
+                src=h["id"],
             )
         self.push(reward, ctx)
 
-    def c_task_vi(self, a: dict[str, Any], seat: int, reward: tuple[Any, ...], ctx: Ctx) -> None:
-        vis = [h for h in self.P[seat]["held"] if self.is_vi(h)]
-        self.push([("task_reward", reward)], ctx)
+    def c_task_vi(self, a: dict[str, Any], seat: int, reward: tuple[Any, ...], ctx: Ctx, own: str) -> None:
+        vis = [h for h in self.P[seat]["held"] if self.is_vi(h) and h["id"] != own]
+        self.push(reward, ctx)  # the reward follows the discards (it counts them)
         self.discard_vi_n(seat, ctx, max(1, a["n"]), vis)
-
-    def op_task_reward(self, ctx: Ctx, reward: tuple[Any, ...]) -> None:
-        self.push(reward, ctx)
 
     def task_trigger(self, seat: int, kind: str, arg: Any, ctx: Ctx | None = None) -> None:
         """Something happened (an action was performed, a monster defeated): finish every matching task."""
@@ -912,7 +929,7 @@ class Effects:
                     self.push([("task_offer", h["id"], cost, tuple(reward))], self.ctx(seat))
                     continue
             self.say(f'{self.name(seat)} completes the task "{C.INV[h["id"]]["title"]}"', seat)
-            self.discard_held(seat, h)
+            self.retire_task(seat, h)
             self.push(reward, self.ctx(seat, card=h["id"]))
 
     def op_task_offer(self, ctx: Ctx, cid: str, cost: dict[str, int], reward: tuple[Any, ...]) -> None:
@@ -933,7 +950,7 @@ class Effects:
         if h is None:
             return
         self.say(f'{self.name(seat)} completes the task "{C.INV[cid]["title"]}"', seat)
-        self.discard_held(seat, h)
+        self.retire_task(seat, h)
         self.push(reward, self.ctx(seat, card=cid))
         self.push([("spend", cost)], self.ctx(seat))
 
@@ -1040,6 +1057,10 @@ class Effects:
         seat = ctx["who"]
         deck = self.qdeck[ctx["deck"]]
         n = 2 + ctx.get("qextra", 0)
+        if len(deck) < n and self.qdisc[ctx["deck"]]:  # the discard pile is shuffled back in when the deck runs low
+            deck[:0] = self.qdisc[ctx["deck"]]
+            self.qdisc[ctx["deck"]].clear()
+            self.rng.shuffle(deck)
         ids = [deck.pop() for _ in range(min(n, len(deck)))]
         if not ids:
             return
@@ -1053,8 +1074,7 @@ class Effects:
         self.take_quest(seat, chosen, [c for c in ids if c != chosen], deck)
 
     def take_quest(self, seat: int, cid: str, rest: list[str], deck: str) -> None:
-        for c in rest:
-            self.qdeck[deck].insert(0, c)
+        self.qdisc[deck].extend(rest)
         self.P[seat]["quest"] = {"id": cid, "sq": [0, 0], "sup": 0}
         self.ev("quest", s=seat, card=cid)
         self.say(f'{self.name(seat)} takes the quest "{C.QUEST[cid]["title"]}"', seat)
@@ -1274,8 +1294,6 @@ class Effects:
             self.add_lead(seat, "b", 1)
 
     def op_command(self, ctx: Ctx, n: int) -> None:
-        seat = ctx["who"]
-        self.P[seat]["comp"]
         ctx = {**ctx, "cmd": n, "used": []}
         self.push([("command_pick",)], ctx)
         self.push([("hook", "command")], ctx)
@@ -1312,8 +1330,6 @@ class Effects:
         seat = ctx["who"]
         for h in self.held_of(seat, "dangerous_travel"):
             self.discard_held(seat, h)
-            from witcher.game.fx import battle, custom, wound_row
-
             self.push([battle(3, 0, swbad=[custom("no_move"), wound_row("travel", True)])], ctx)
 
     def cu_no_move(self, ctx: Ctx) -> None:
@@ -1682,7 +1698,7 @@ class Effects:
 
     # -- good fortune and card abilities that touch other things
     def cu_stop_delay(self, ctx: Ctx) -> None:
-        pass
+        """Hooded Traveler: the card is spent where the delay would happen (`c_stop_delay`); nothing is left to do."""
 
     def cu_force_delay(self, ctx: Ctx) -> None:
         seat = ctx["who"]

@@ -97,6 +97,7 @@ class Game(Effects, Fight, Abil):
     def _setup(self) -> None:
         sh = self._shuffled
         self.qdeck = {k: sh(v) for k, v in C.DECK_IDS["quest"].items()}  # c, m, d (top = end)
+        self.qdisc: dict[str, list[str]] = {k: [] for k in self.qdeck}
         self.idecks = {c: sh(v) for c, v in C.DECK_IDS["inv"].items()}
         self.idisc: dict[str, list[str]] = {c: [] for c in D.COLS}
         self.ffdeck, self.ffdisc = sh(list(C.FATE)), []
@@ -410,13 +411,15 @@ class Game(Effects, Fight, Abil):
         if k == "region":
             return [{"t": "reg", "r": r} for r in pd["regions"]]
         if k == "cards":
-            return [{"t": "card", "i": i} for i in range(len(pd["cards"]))]
+            return [{"t": "card", "i": i} for i in range(len(pd["cards"]))] + (
+                [{"t": "skip"}] if pd.get("skip") else []
+            )
         if k == "move":
             return [{"t": "go", "to": o["to"], "n": o["n"]} for o in pd["opts"]] + (
                 [{"t": "skip"}] if pd.get("skip") else []
             )
         if k == "count":
-            return [{"t": "n", "n": i} for i in range(pd["max"] + 1)]
+            return [{"t": "n", "n": i} for i in range(pd.get("min", 0), pd["max"] + 1)]
         if k == "trade":
             return [{"t": "accept"}, {"t": "decline"}]
         if k == "dice":
@@ -617,6 +620,7 @@ class Game(Effects, Fight, Abil):
 
         for deck in (
             *self.qdeck.values(),
+            *self.qdisc.values(),
             *self.idecks.values(),
             *self.idisc.values(),
             self.ffdeck,
