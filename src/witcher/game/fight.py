@@ -226,9 +226,8 @@ class Fight:
         ops: list[tuple[list[Any], dict[str, Any]]] = []
         base = {"who": seat, "btfx": True, "res": res, "card": None, "src": bt["card"]}
         won = {}
-        for stat, key in (("att", "sw"), ("def", "sh"), ("sp", "sp")):
-            if e[stat] <= 0:
-                continue
+        order = D.outcome_order(e)
+        for stat, key, _word in order:
             ok = res[key] >= e[stat]
             won[key] = ok
             c = {**base, "short": max(0, e[stat] - res[key])}
@@ -236,11 +235,7 @@ class Fight:
         defeated = (e["att"] > 0 and won.get("sw", False)) or (e["att"] <= 0 and e["sp"] > 0 and won.get("sp", False))
         self.say(
             f"{self.name(seat)} rolls "
-            + " and ".join(
-                f"{res[key]} {word}{'' if res[key] == 1 else 's'}"
-                for stat, key, word in (("att", "sw", "sword"), ("def", "sh", "shield"), ("sp", "sp", "ritual"))
-                if e[stat]
-            )
+            + " and ".join(f"{res[key]} {word}{'' if res[key] == 1 else 's'}" for _stat, key, word in order)
             + (f" against {bt['title']}" if bt["token"] else f' in the battle of "{bt["title"]}"'),
             seat,
         )

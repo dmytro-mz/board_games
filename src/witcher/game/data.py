@@ -185,6 +185,16 @@ TIERS = ("bronze", "silver", "gold")
 START_OBSTACLES = {"gray": "bronze", "purple": "bronze", "red": "bronze", "blue": "ff", "yellow": "ff", "green": "ff"}
 
 
+def outcome_order(enemy: dict[str, int]) -> list[tuple[str, str, str]]:
+    """The numbers an enemy has, in the order their results are resolved: (number, dice result, word). Swords, shields,
+    rituals; a ritual number that stands in place of the sword number is resolved in its place, before the shields
+    (Rules Reference p. 6)."""
+    order = [("att", "sw", "sword"), ("def", "sh", "shield"), ("sp", "sp", "ritual")]
+    if enemy["att"] <= 0:
+        order.insert(0, order.pop())
+    return [x for x in order if enemy[x[0]] > 0]
+
+
 def catalogue() -> dict[str, Any]:
     """The static part of the game the client needs once (map, heroes, dice)."""
     return {

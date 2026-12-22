@@ -17,11 +17,12 @@ from typing import Any
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.abil import Abil
-from witcher.game.effects import Effects
+from witcher.game.effects import Effects, src_of
 from witcher.game.fight import Fight
 from witcher.game.text import amounts
 
 GOAL = {False: 3, True: 5}  # completed main quests that end the game (Epic Adventuring: 5)
+CAUSED = {"vp", "gold", "lead", "proof", "wound", "fate", "delay", "gfdraw", "dev"}  # events that say which card did it
 
 
 class IllegalMove(Exception):
@@ -71,6 +72,7 @@ class Game(Effects, Fight, Abil):
         self.pending: dict[str, Any] | None = None
         self.cont: tuple[Any, ...] | None = None
         self.events: list[dict[str, Any]] = []
+        self.cause: str | None = None  # the card whose effect runs now: what heroes get names it (`by`)
         self.lines: list[tuple[str, int | None]] = []
         self.tally: list[tuple[int, bool, dict[str, int]]] = []  # leads, proof and gold not yet told in the log
         self.phase = "setup"
@@ -137,6 +139,8 @@ class Game(Effects, Fight, Abil):
         self.tally = []
 
     def ev(self, kind: str, **kw: Any) -> None:
+        if kind in CAUSED and self.cause:
+            kw["by"] = self.cause
         self.events.append({"e": kind, **kw})
 
     def name(self, seat: int) -> str:
@@ -217,10 +221,19 @@ class Game(Effects, Fight, Abil):
                     continue
                 op = fr[0][fr[1]]
                 fr[1] += 1
+                self.cause = self.cause_of(fr[2])
                 getattr(self, "op_" + op[0])(fr[2], *op[1:])
             else:
+                self.cause = None
                 self.flow()
+        self.cause = None
         self.tell_tally()
+
+    @staticmethod
+    def cause_of(ctx: dict[str, Any]) -> str | None:
+        """The open card whose effect runs. A good fortune card is left out, as in `pending_public`."""
+        cid = src_of(ctx)
+        return cid if cid not in C.GOOD else None
 
     # ------------------------------------------------------------------------------------------ the flow of the game
     def flow(self) -> None:

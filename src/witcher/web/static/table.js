@@ -89,7 +89,7 @@ export function buildTable(root) {
 <section class="board"><div class="bscale"><div class="mapwin"><div id="map"><div class="mapstack"><img class="terr" src="${base}" alt="" decoding="async">
 ${A.mapOverlay()}
 <svg class="ovl dyn" id="dyn" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${A.mdefs().replace(/^<defs>|<\/defs>$/g, "")}</defs><g id="reach"></g><g id="heroes"></g></svg></div></div></div>
-<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div><div class="mzoom" data-a="mapzoom" title="Make the map larger or smaller" id="mzoom"></div></section>
+<div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div></section>
 <aside class="side" id="side"></aside><footer class="tray" id="tray"></footer><nav class="rail" id="rail" aria-label="Parts of the table"></nav></div>`;
 }
 
@@ -102,11 +102,11 @@ export function renderTable(root, st) {
   patchParts($("zones"), zonesHtml(g));
   patchParts($("top3"), topHtml(g));
   patchParts($("side"), sideHtml(st, g, vs));
+  fitChips();
   patchParts($("tray"), trayHtml(st, g, vs));
   mapDynamic(st, g);
   patch($("popwrap"), travelPop(g));
   patch($("rail"), railHtml(g));
-  patch($("mzoom"), A.sv(S.ui.mapzoom ? "zoomout" : "zoomin", 22, "#f0d58a"));
   const tbl = $("tbl");
   tbl.classList.toggle("watching", mySeat() == null);
   tbl.dataset.tab = S.ui.chat ? "log" : S.ui.tab || "map";
@@ -148,6 +148,7 @@ function headerHtml(st, g, vs) {
 <div class="hsep"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
 <div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div>${timer}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}
 ${timedOut() ? `<div class="chip auto" role="status">🤖 Time is up: the autopilot plays</div>` : ""}<div class="spacer"></div><div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
+<div class="btn mzoom" data-a="mapzoom" title="Make the map ${S.ui.mapzoom ? "smaller" : "larger"}">${A.sv(S.ui.mapzoom ? "zoomout" : "zoomin", 17, "#f0d58a")}</div>
 <div class="btn" id="b1" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menuHtml()}`;
 }
 
@@ -408,7 +409,7 @@ const person = (st, seat) => {
 };
 
 /** With two or three heroes their cards have room: the quest they are on and, with two, the cards they have in play. */
-function planHtml(p, players) {
+function planHtml(p, players, seat) {
   const q = p.quest;
   const c = q && card(q.id);
   const ink = "#9fb0c8";
@@ -417,7 +418,26 @@ function planHtml(p, players) {
   if (players > 2) return quest;
   const chips = [...p.dev.map((d) => [d.id, d.ch, card(d.id).chargeable, DEV_COL[card(d.id).trait]]), ...p.comp.map((id) => [id, null, false, "#d9a93a"])];
   const own = chips.map(([id, ch, marks, col]) => `<span class="dchip" style="--rc:${col}" data-a="zoom|${id}${ch == null ? "" : `|${ch}`}">${esc(card(id).title)}${marks ? `<i>${ch}</i>` : ""}</span>`).join("");
-  return quest + (own ? `<div class="dchips">${own}</div>` : "");
+  return quest + (own ? `<div class="dchips">${own}<span class="dchip more" data-a="sheet|${seat}" title="All cards of ${hero(p.hero).name}" hidden></span></div>` : "");
+}
+/** On the desktop the player cards share the height of the table: chips that find no room there are counted on a last
+ * one ("+3 more"), which opens the hero sheet. On a phone the card grows and shows them all. */
+function fitChips() {
+  for (const box of document.querySelectorAll(".dchips")) {
+    const chips = [...box.children];
+    const more = chips.pop();
+    const now = `${$("vp").className} ${box.clientWidth} ${chips.map((c) => c.textContent)}`;
+    if (box._fit?.now === now && box._fit.html === box.innerHTML) continue; // as it was left last time
+    for (const c of chips) c.hidden = false;
+    more.hidden = true;
+    let n = 0;
+    while (box.scrollHeight > box.clientHeight + 1 && n < chips.length) {
+      more.hidden = false;
+      chips[chips.length - ++n].hidden = true;
+      more.textContent = `+${n} more`;
+    }
+    box._fit = { now, html: box.innerHTML };
+  }
 }
 const QUEST_COL = { c: "#c8404f", m: "#2f78b8", d: "#8a5bd0" };
 
@@ -440,7 +460,7 @@ function playerCard(st, g, seat) {
   return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}${st.seats[seat].connected ? "" : " gone"}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
 <div><div class="nm"><b>${hd.name}</b>${person(st, seat)}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
 <div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
-<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autopilot(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div>${g.players.length < 4 ? planHtml(p, g.players.length) : ""}</div>`;
+<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autopilot(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div>${g.players.length < 4 ? planHtml(p, g.players.length, seat) : ""}</div>`;
 }
 
 function sideHtml(st, g, vs) {

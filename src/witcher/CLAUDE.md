@@ -58,11 +58,15 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   every other hero plays one more turn. Ranking: VP, quests, leads+gold (proof turned back into leads), earliest last turn.
 - Dice: three battle dice plus the hero's dice; results are counted live (`bt_res`), cards modify (`adj`), a dodge and a sword
   make a shield. When nothing can be played the battle resolves itself (the client then shows the result from the events:
-  `fx.js` `unseenBattles`). Clauses run sword, shield, ritual. `battle_public` names the monster or card being fought; the
+  `fx.js` `unseenBattles`). Results are resolved sword, shield, ritual; a ritual number that stands in place of the sword
+  number (the Wraith) is resolved in its place, before the shield (Rules Reference p. 2 and 6): `data.py` `outcome_order` is
+  the one place that says so, for the engine, the texts and the page. `battle_public` names the monster or card being fought; the
   client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`). Geralt rolls six dice:
   a row of dice shrinks to its box (`game.css`), never fix its size.
 - Every roll of the hero dice outside a battle goes through `show_rolls` (a `roll` event and a log line); the client shows it
-  and holds the question that follows back until the dice lie (`fx.js` `holdBack`).
+  and holds the question that follows back until the dice lie (`fx.js` `result(…, hold)`). An event about what a hero gets
+  or suffers names the open card that did it (`by`, set by `run` from the effect's context): a result tells only what its own
+  card brought. An effect pushed for a kept card needs that card in its context (`src`).
 - A card is offered only when one of its effects would do something now (`Abil.does`), with the extra cost only when that part
   would. Every good fortune card reaches the discard pile through `discard_gf` (Carmen reacts there).
 - The log: `say` for a line; leads, proof and gold are collected (`note`) and told in one line per hero ("receives 2 red leads
@@ -100,6 +104,9 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   a number, dice, a place, a trade offer or the "side quest is waiting" question of the one before are gone; another game
   clears everything. A new temporary field goes into `atTable` and, if a question owns it, into that line of `syncUi`;
   `tests/witcher/test_browser.py` plays these cases in Chrome.
+- **A question is never hidden.** When one opens (or the game ends), `syncUi` closes whatever the player had open: a card, a
+  sheet, a pile, the monsters, the menu, the log on a phone, and every dialog made with `state.js` `pageDialog`. The turn menu
+  is no such question: what is open stays, and a toast says that the turn began.
 - **A click on a card never uses it.** `card|<id>` opens its large view, which has a button for each thing it can do now
   (`panels.js` `cardActions`: use, bribe, complete a task, help with a support quest). Only labelled buttons and tiles that
   show cost and effect act at once. Refer to cards by id, never by their place in the hand.
@@ -116,6 +123,13 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Numbers that float and cards that leave rise from the hero's player card; where a phone does not show it, from your own tray,
   else from the tab that leads there (`fx.js` `spot`). A new event needs a `case` in `playEvents` or a line in `SILENT`
   (`tests/witcher/test_client.py`).
+- **What lies over the board for a moment never lies on something else.** Results of dice, cards that turn over and banners are
+  items of one queue in `fx.js` (`show`): a single card has the player column on the desktop, everything else shares the middle
+  of the board, and on a phone all share one place. They show in the order things happened, sooner when others wait. A new
+  thing of this kind is another item, never an element with a timer of its own; a class that ends by itself is given with `flash`.
+- Words in a battle are at least 11 px on the screen (`fits.py` `tiny`). On a phone the enemy's words stand below its token
+  (`.foelines`), on a tablet held upright the whole token has room. Player cards on a phone grow with their lists; on the
+  desktop cards that find no room are counted ("+3 more", `table.js` `fitChips`).
 - Heroes on the map: `table.js` `spots()` fits the group into its place and moves it (or hangs it below the place) where it
   would cover a neighbour's leads or name.
 

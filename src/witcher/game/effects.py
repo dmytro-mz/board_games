@@ -1417,7 +1417,7 @@ class Effects:
                 self.ev("held_ch", s=seat, card=h["id"], n=h["ch"])
             if h["ch"] >= 2:
                 self.discard_held(seat, h)
-                self.push([("lead", ("b", "b"))], ctx)
+                self.push([("lead", ("b", "b"))], self.ctx(seat, src=h["id"]))
 
     def op_a_investigate(self, ctx: Ctx) -> None:
         seat = ctx["who"]
@@ -1598,14 +1598,14 @@ class Effects:
         for h in self.held_of(seat, "hide_seek"):
             if self.show_rolls(seat, 1, h["id"])[0]:
                 self.discard_held(seat, h)
-                self.push([("lead", ("p", "p"))], ctx)
+                self.push([("lead", ("p", "p"))], self.ctx(seat, src=h["id"]))
         for h in self.held_of(seat, "urgent_pursuit"):
             if self.show_rolls(seat, 1, h["id"])[0]:
                 h["ch"] += 1
                 self.ev("held_ch", s=seat, card=h["id"], n=h["ch"])
             if h["ch"] >= 3:
                 self.discard_held(seat, h)
-                self.push([("lead", ("b", "b", "b"))], ctx)
+                self.push([("lead", ("b", "b", "b"))], self.ctx(seat, src=h["id"]))
 
     # ======================================================================================= effects of single cards
     def cu_archery(self, ctx: Ctx) -> None:

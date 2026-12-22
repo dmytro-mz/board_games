@@ -1,8 +1,8 @@
 """Screenshots of everything that opens over the table, on a desktop and on a phone held sideways and upright: hero sheet,
 card zoom, chat, menu, rules, keyboard focus, a full hand, the quest card, battles (seven cards to play, a quest's enemy,
 one over in one step), dice rolls, card choices, obstacles, the travel prompt, two to four heroes at one place, the score
-track at its start and in its second lap, a discard pile, a player who is away, a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
-good fortune cards), Yarpen in a two-player game (his companions) and Geralt, who fights with six dice (also on a small phone).
+track at its start and in its second lap, a discard pile, a player who is away (also in a battle), a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
+good fortune cards), Yarpen in a two-player game (his companions, and up to 18 cards on his player card) and Geralt, who fights with six dice (also on a small phone).
 
 uv run python scripts/witcher/shot.py [--turns 9] [--seed 3] [--size 1440x900] [--out shots/witcher/views]
 
@@ -24,7 +24,7 @@ from playwright.async_api import Page, async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from demo import prepare, serving
-from fits import unfit
+from fits import tiny, unfit
 
 from boardgames.testing import game_app
 from witcher.game import cards as C
@@ -292,6 +292,23 @@ def away(room: Room) -> None:
     show(room)
 
 
+def away_fight(room: Room) -> None:
+    """The player who has gone is in the middle of a battle: the host can hand them to the autopilot there."""
+    away(room)
+    g = room.game
+    assert g is not None
+    g.P[g.active]["dev"] = [{"id": "XPGC_1", "ch": 1}]
+    faces(g, "sword", "shield", "sword", "sign")
+    resolve(room, C.INV["TCD_2"]["ops"], g.active, card="TCD_2")
+
+
+def many_companions(room: Room, n: int) -> None:
+    """A two-player table where Yarpen holds `n` development cards beside his four companions."""
+    g, s = clean(room)
+    g.P[s]["dev"] = [{"id": c, "ch": 1} for c, x in C.DEV.items() if x["hero"] == "yarpen"][:n]
+    show(room)
+
+
 def back(room: Room) -> None:
     for seat in room.seats:
         if seat.name == "Anna of Aedirn":
@@ -310,6 +327,12 @@ def the_end(room: Room) -> None:
     show(room)
 
 
+async def flaws(page: Page) -> list[str]:
+    """What does not fit in the view, and words of an open battle that are too small to read."""
+    small = await tiny(page) if await page.locator(".v-battle").count() else []
+    return [*await unfit(page), *small]
+
+
 async def on_screen(page: Page, sel: str) -> bool:
     """Is (the last of) this control inside the window and on top, scrolled to if need be: can a player press it?"""
     return await page.evaluate(
@@ -325,7 +348,7 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     async def snap(name: str, wait: int = 400) -> None:
         await page.wait_for_timeout(wait)
         await page.screenshot(path=str(out / f"{tag}{name}.png"))
-        errors.extend(f"{tag}{name}: {x}" for x in await unfit(page))
+        errors.extend(f"{tag}{name}: {x}" for x in await flaws(page))
 
     async def need(sel: str, what: str) -> None:
         if not await on_screen(page, sel):
@@ -406,6 +429,9 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
         await snap("away-players")
         await tab("map")
     back(room)
+    await view("away-battle", away_fight)
+    await need(".v-battle .bgo .btn.pri", "a battle of an absent player")
+    back(room)
     await view("battle-result", battle_result, 1800)
     await view("over", the_end, 900)
     await page.click("[data-a=aside]")
@@ -437,7 +463,7 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
             async def snap(name: str, page: Page = page, tag: str = tag, wait: int = 450) -> None:
                 await page.wait_for_timeout(wait)
                 await page.screenshot(path=str(out / f"{tag}{me}-{name}.png"))
-                errors.extend(f"{tag}{me}-{name}: {x}" for x in await unfit(page))
+                errors.extend(f"{tag}{me}-{name}: {x}" for x in await flaws(page))
 
             async def need(sel: str, page: Page = page, tag: str = tag) -> None:
                 if not await on_screen(page, sel):
@@ -488,6 +514,10 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
                 if tag:
                     await page.click("[data-a='tab|players']")
                     await snap("players")
+                for n in (7, 14):
+                    many_companions(room, n)
+                    await snap(f"cards-{n}")
+                    await need(".hero.me .dchip:not([hidden])")
                 await page.click(".hero.me .av")
                 await snap("sheet")
                 await need(".v-hero .hcomp .hc")

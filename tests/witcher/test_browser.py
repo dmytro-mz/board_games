@@ -19,9 +19,9 @@ pytest.importorskip("playwright")
 sys.path.insert(0, str(Path(__file__).parents[2] / "scripts" / "witcher"))
 
 from demo import prepare, serving
-from fits import unfit
+from fits import tiny, unfit
 from playwright.async_api import Page, async_playwright, expect
-from shot import CHROME, away, back, clean, reroll, resolve, show, signs
+from shot import CHROME, away, back, clean, faces, on_screen, own, pick_of_five, reroll, resolve, show, signs
 
 from boardgames.testing import game_app
 from witcher.game import cards as C
@@ -40,18 +40,22 @@ def free_port() -> int:
 
 
 @contextlib.asynccontextmanager
-async def table(size: tuple[int, int] = (1440, 900), heroes: tuple[str, ...] = ("triss", "geralt")) -> AsyncIterator:
+async def table(
+    size: tuple[int, int] = (1440, 900), heroes: tuple[str, ...] = ("triss", "geralt"), motion: str = "reduce"
+) -> AsyncIterator:
     room = prepare("play", 3, 3, heroes)
     room.delay_scale = 5000.0  # the bots wait while we look
     async with serving(game_app("witcher", delay_scale=0.0), room, free_port()) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
-        page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, reduced_motion="reduce")
+        page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, reduced_motion=motion)
         page.set_default_timeout(PATIENCE)
         expect.set_options(timeout=PATIENCE)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(url)
         await page.wait_for_selector("#tbl .tray", state="attached")
+        if await page.locator(".rot-box .btn").count():
+            await page.click(".rot-box .btn")
         yield page, room
         assert not errors
         await browser.close()
@@ -256,3 +260,354 @@ def test_geralts_six_dice_fit_the_battle(size):
         assert await unfit(page) == [], json.dumps(size)
 
     play(scene, size=size, heroes=("geralt", "triss"))
+
+
+# ------------------------------------------------------------------ nothing hides a question
+DESKTOP, PHONE, UPRIGHT, TABLET = (1440, 900), (844, 390), (390, 844), (820, 1180)
+
+
+def offered(room: Room) -> None:
+    """Another hero, whose turn it is, offers the player a trade."""
+    g, s = clean(room)
+    o = (s + 1) % g.n
+    g.P[o].update(loc=g.P[s]["loc"], gold=5)
+    g.turn, g.pending = g._new_turn(o), {"kind": "turn", "who": o}
+    room._apply(o, {"t": "trade", "s": s, "give": {"g": 1}, "get": {}})
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_a_question_is_in_front_whatever_the_player_had_open(size):
+    questions = (
+        (offered, ".dock .btn.pri"),
+        (pick_of_five, ".v-pick .pickc"),
+        (signs("sword", "shield", "shield", "sign"), ".v-battle .bgo .btn.pri"),
+    )
+
+    async def scene(page: Page, room: Room) -> None:
+        async def press(action: str) -> None:
+            await page.evaluate("(a) => document.querySelector(`[data-a='${a}']`).click()", action)
+
+        opened = {
+            "sheet|0": ".v-hero",
+            "zoom|XPTC_4|1": ".v-zoom",
+            "view|ffd": ".v-pick.pile, .v-pick",
+            "mons|red": ".v-pick .mdown",
+            "chat": ".drawer",
+            "menu": ".menu",
+            "rules": ".backdrop",
+            "rename": ".backdrop",
+        }
+        for k, (panel, sel) in enumerate(opened.items()):
+            g, s = clean(room)
+            own(g, "ESC_1")
+            g.turn, g.pending = g._new_turn(1 - s), {"kind": "turn", "who": 1 - s}
+            g.P[s]["dev"] = [{"id": "XPTC_4", "ch": 1}]
+            g.Z["red"]["mon"] = [{"id": "ESC_1", "up": 0}]
+            g.ffdisc = g.ffdisc or [g.ffdeck.pop()]
+            room._step += 1
+            show(room)
+            if size != DESKTOP:
+                await page.click("[data-a='tab|map']")
+            await expect(page.locator(".dock:not(.wait), .modal")).to_have_count(0)
+            if panel == "rename":
+                await press("menu")
+                await page.wait_for_selector(".menu")
+            await press(panel)
+            await page.wait_for_selector(sel, timeout=6000)
+            ask, control = questions[k % len(questions)]
+            room._step += 1
+            ask(room)
+            await page.wait_for_selector(control, timeout=6000)
+            assert await on_screen(page, control), f"{panel} hides the question"
+            assert await page.locator(".backdrop, .v-hero, .v-zoom, .menu").count() == 0
+
+    play(scene, size=size, heroes=("geralt", "triss"))
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_using_a_card_from_the_hero_sheet_shows_what_it_asks(size):
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room, gf=[{"id": "GFC_17", "ch": None}], gold=2)  # leads of a colour of your choice
+        if size != DESKTOP:
+            await page.click("[data-a='tab|players']")
+        await page.click(".hero.me .av")
+        await page.click(".v-hero .hsmall .hc")
+        uses = page.locator(USE)
+        await expect(uses).to_have_count(2)
+        assert "2 leads" in await uses.nth(0).inner_text()
+        assert "3 leads" in await uses.nth(1).inner_text()  # what the extra gold buys
+        await uses.nth(1).click()
+        await page.wait_for_selector(".dock .colb")
+        assert await on_screen(page, ".dock .colb")
+        await expect(page.locator(".v-hero")).to_have_count(0)
+        await page.keyboard.press("1")
+        await expect(page.locator(".dock .colb")).to_have_count(0)
+
+    play(scene, size=size)
+
+
+def test_a_card_stays_open_when_the_turn_begins_and_a_word_says_so():
+    async def scene(page: Page, room: Room) -> None:
+        g, s = clean(room)
+        g.turn, g.pending = g._new_turn(1 - s), {"kind": "turn", "who": 1 - s}
+        show(room)
+        await page.click(".hero.me .av")
+        await page.wait_for_selector(".v-hero")
+        next_turn(room)
+        await expect(page.locator(".toast")).to_have_text("It is your turn")
+        await expect(page.locator(".v-hero")).to_have_count(1)
+
+    play(scene)
+
+
+# ------------------------------------------------------------------ what is told over the board
+def tell(room: Room, *events: dict[str, Any]) -> None:
+    room._emit({"kind": "move", "seat": 0, "events": list(events)})
+
+
+def rolled(s: int, card: str, ok: int = 0) -> dict[str, Any]:
+    return {"e": "roll", "s": s, "faces": ["ritual"], "ok": ok, "card": card}
+
+
+def test_a_result_tells_only_what_its_own_card_brought():
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        tell(
+            room,
+            rolled(s, "XPTC_13", 1),
+            {"e": "gold", "s": s, "n": 2, "by": "XPTC_13"},
+            {"e": "invcard", "s": s, "card": "TMD_5"},
+            {"e": "lead", "s": s, "c": "p", "n": 3, "by": "TMD_5"},
+            {"e": "vp", "s": s, "n": 4},
+        )
+        await page.wait_for_selector(".bres")
+        assert (await page.inner_text(".bres .brg")).strip() == "+2"
+
+    play(scene)
+
+
+# notes what shows over the board, frame by frame: what was there, and what lay on something else
+WATCH = """() => {
+  const seen = (window.__seen = []), clash = (window.__clash = new Set());
+  const over = (p, q) => Math.min(p.right, q.right) > Math.max(p.left, q.left) + 1
+    && Math.min(p.bottom, q.bottom) > Math.max(p.top, q.top) + 1;
+  const look = () => {
+    const now = [...document.querySelectorAll(".bres, .reveal, .banner")];
+    for (const e of now) if (!e._seen) { e._seen = true; seen.push(e.textContent.trim().slice(0, 400)); }
+    const at = now.map((e) => e.getBoundingClientRect());
+    now.forEach((a, i) => now.slice(i + 1).forEach((b, k) => {
+      if (over(at[i], at[i + 1 + k])) clash.add(`${a.className} on ${b.className}`); }));
+    requestAnimationFrame(look);
+  };
+  look(); }"""
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_results_cards_and_banners_never_lie_on_each_other(size):
+    async def scene(page: Page, room: Room) -> None:
+        g, s = clean(room)
+        o = 1 - s
+        g.turn, g.pending = g._new_turn(o), {"kind": "turn", "who": o}
+        show(room)
+        await page.wait_for_timeout(200)
+        await page.evaluate(WATCH)
+        first, second, third = "TMD_5", "TMD_6", "BFC_7"
+        tell(room, {"e": "turn", "s": o, "round": 3}, {"e": "invcard", "s": o, "card": first}, rolled(o, first))
+        await page.wait_for_timeout(300)
+        tell(
+            room,
+            rolled(o, "XPGC_1"),
+            {"e": "invdraw", "s": o, "cards": [second, "TMD_7", "TMD_8"], "n": 3, "reveal": 1},
+            {"e": "ffcard", "s": o, "card": third},
+        )
+        await page.wait_for_function("window.__seen.length >= 5 && !document.querySelector('.bres, .reveal')")
+        seen, clash = await page.evaluate("[window.__seen, [...window.__clash]]")
+        assert not clash
+        titles = {c: (C.INV.get(c) or C.FATE.get(c))["title"] for c in (first, second, third)}
+        for title in titles.values():
+            assert any(title in x for x in seen), (title, seen)
+        if size != DESKTOP:  # one place for everything: in the order it happened
+            order = [next(i for i, x in enumerate(seen) if t in x and "rolls" not in x) for t in titles.values()]
+            assert order == sorted(order), seen
+
+    play(scene, size=size, motion="no-preference")
+
+
+def test_the_question_after_a_roll_waits_for_the_result_and_comes_when_it_is_put_away():
+    async def scene(page: Page, room: Room) -> None:
+        _g, s = clean(room)
+        resolve(room, [("roll", 1, (("wound_n", 1, 0),), (("wound_n", 1, 0),), ())], s, card="TMD_38")
+        await page.wait_for_selector(".bres")
+        dock = page.locator(".dock .opt.go")
+        await expect(dock.first).to_be_hidden()
+        await page.click(".bres")
+        await expect(dock.first).to_be_visible(timeout=700)
+
+    play(scene, motion="no-preference")
+
+
+def test_results_of_others_that_still_wait_do_not_hold_up_your_question():
+    async def scene(page: Page, room: Room) -> None:
+        _g, s = clean(room)
+        for card in ("TMD_5", "TMD_7", "TMD_12", "TMD_13"):
+            tell(room, rolled(1 - s, card))
+        await page.wait_for_selector(".bres")
+        resolve(room, [("roll", 1, (("wound_n", 1, 0),), (("wound_n", 1, 0),), ())], s, card="TMD_38")
+        await expect(page.locator(".dock .opt.go").first).to_be_visible(timeout=2000)
+
+    play(scene)
+
+
+def test_every_seat_keeps_its_reaction_for_its_full_time():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        member = room.host_id
+        emoji = room.REACTIONS[0]
+        room.handle(member, {"type": "react", "emoji": emoji})
+        await page.wait_for_selector(".hero.me .react")
+        await page.wait_for_timeout(2500)
+        room.handle(member, {"type": "react", "emoji": emoji})
+        await page.wait_for_timeout(2500)
+        await expect(page.locator(".hero.me .react")).to_have_count(1)
+        await expect(page.locator(".hero.me .react")).to_have_count(0)
+
+    play(scene)
+
+
+def test_a_monster_does_not_fly_over_an_open_dialog():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        await page.evaluate("""() => {
+          window.__flew = 0;
+          const count = (list) => { for (const m of list) for (const n of m.addedNodes)
+            if (n.classList?.contains("flyer")) window.__flew++; };
+          new MutationObserver(count).observe(document, { childList: true, subtree: true }); }""")
+        come = {"e": "mon_in", "reg": "red", "tier": "bronze", "up": 0, "card": None}
+        tell(room, come)
+        await page.wait_for_function("window.__flew === 1")
+        await page.click(".hero.me .av")
+        await page.wait_for_selector(".v-hero")
+        tell(room, come)
+        await page.wait_for_timeout(500)
+        assert await page.evaluate("window.__flew") == 1
+
+    play(scene, motion="no-preference")
+
+
+# ------------------------------------------------------------------ small screens and long lists
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, (667, 375), UPRIGHT, (360, 640), TABLET])
+def test_every_word_of_a_battle_can_be_read(size):
+    async def scene(page: Page, room: Room) -> None:
+        signs("shield", "sword", "shield", "sign", "dodgeshield", "dsword")(room)
+        await page.wait_for_selector(".v-battle")
+        assert await tiny(page) == [] and await unfit(page) == []
+        g, s = clean(room)
+        own(g, "EBC_8")
+        g.P[s]["dev"] = [{"id": "XPGC_1", "ch": 1}, {"id": "XPGC_14", "ch": 1}]
+        g.Z[g.region(s)] = {"ff": 0, "mon": [{"id": "EBC_8", "up": 1}]}
+        g.turn.update(n=2, acts=["travel", "rest"])
+        room._apply(s, {"t": "end"})
+        words = ".foelines .fl" if size[0] < 700 or size == PHONE else ".v-battle .m3tx .ln"
+        await expect(page.locator(words)).to_have_count(len(C.MONSTER["EBC_8"]["clauses"]))
+        await expect(page.locator(words).last).to_be_visible()
+        assert await tiny(page) == [] and await unfit(page) == []
+
+    play(scene, size=size, heroes=("geralt", "triss"))
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_no_card_of_a_hero_is_dropped_without_a_word(size):
+    async def scene(page: Page, room: Room) -> None:
+        g, s = clean(room)
+        devs = [c for c, x in C.DEV.items() if x["hero"] == "yarpen"]
+        for n in (3, 7, len(devs)):
+            g.P[s]["dev"] = [{"id": c, "ch": 1} for c in devs[:n]]
+            show(room)
+            if size != DESKTOP:
+                await page.click("[data-a='tab|players']")
+            mine = page.locator(".hero.me .dchip:not(.more)")
+            await expect(mine).to_have_count(n + 4)
+            shown = sum([await mine.nth(i).is_visible() for i in range(n + 4)])
+            more = page.locator(".hero.me .dchip.more")
+            if shown < n + 4:
+                assert size == DESKTOP and n > 7
+                assert await more.inner_text() == f"+{n + 4 - shown} more"
+                assert await on_screen(page, ".hero.me .dchip.more")
+            else:
+                await expect(more).to_be_hidden()
+            assert await unfit(page) == [], n
+
+    play(scene, size=size, heroes=("yarpen", "triss"))
+
+
+@pytest.mark.parametrize("size", [PHONE, (667, 375), (568, 320), UPRIGHT, (360, 640), TABLET])
+def test_the_zoom_button_covers_nothing_of_the_board(size):
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        await page.click("[data-a='tab|map']")
+        zoom, board = [await page.locator(x).bounding_box() for x in (".mzoom", ".bscale")]
+        assert zoom["y"] + zoom["height"] <= board["y"] and await on_screen(page, ".mzoom")
+        await page.click(".mzoom")
+        assert (await page.locator(".bscale").bounding_box())["width"] > board["width"] * 1.2
+        assert (
+            await page.evaluate("document.querySelector('.top').scrollWidth <= innerWidth") and await unfit(page) == []
+        )
+
+    play(scene, size=size)
+
+
+# ------------------------------------------------------------------ the table's own controls
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_the_host_hands_an_absent_fighter_to_the_autopilot_from_the_battle(size):
+    async def scene(page: Page, room: Room) -> None:
+        away(room)
+        other = room.game.active
+        room.game.P[other]["dev"] = [{"id": "XPGC_1", "ch": 1}]
+        faces(room.game, "sword", "sword", "sword", "sign")
+        resolve(room, C.INV["TCD_2"]["ops"], other, card="TCD_2")
+        await expect(page.locator(".v-battle .bgo")).to_contain_text("is away")
+        assert await on_screen(page, ".v-battle .bgo .btn.pri")
+        await page.click(".v-battle .bgo .btn.pri")
+        await expect(page.locator(".v-battle .bgo .btn.pri")).to_have_count(0)
+        assert room.seats[other].autoplay
+        back(room)
+
+    play(scene, size=size)
+
+
+def test_the_sound_entry_follows_the_slider_and_always_brings_the_sound_back():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        await page.click("#b2")
+        entry, slider = page.locator("[data-a=mute]"), page.locator("[data-vol]")
+        await expect(entry).to_contain_text("Sound is on")
+        await slider.fill("0")
+        await expect(entry).to_contain_text("Sound is off")
+        await entry.click()
+        await expect(entry).to_contain_text("Sound is on")
+        assert await slider.input_value() == "60"
+        await entry.click()
+        await expect(entry).to_contain_text("Sound is off")
+        await slider.fill("30")
+        await expect(entry).to_contain_text("Sound is on")
+
+    play(scene)
+
+
+def test_a_new_name_reaches_the_table():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        await page.click("#b2")
+        await page.click("[data-a=rename]")
+        await page.fill(".modal2 input", "W" * 20)
+        await page.click(".modal2 .btn.pri")
+        await expect(page.locator(".hero.me .pn")).to_have_text("W" * 20)
+        assert await unfit(page) == []
+        room._to_lobby()
+        for w, h in (DESKTOP, PHONE, UPRIGHT):
+            await page.set_viewport_size({"width": w, "height": h})
+            await page.wait_for_selector(".v-lobby .seatr")
+            await page.wait_for_timeout(250)
+            assert await unfit(page) == [], (w, h)
+
+    play(scene)

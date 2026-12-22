@@ -17,12 +17,14 @@ const save = (key, value) => {
     /* storage blocked: the setting lasts for this page only */
   }
 };
+const USUAL = 0.6;
 let muted = load(MUTE_KEY) === "1";
-let volume = Number(load(VOL_KEY) ?? 0.6);
-if (!Number.isFinite(volume)) volume = 0.6;
+let volume = Number(load(VOL_KEY) ?? USUAL);
+if (!Number.isFinite(volume)) volume = USUAL;
 let noiseBuf = null;
 
-export const isMuted = () => muted;
+/** Is there nothing to hear: switched off, or turned all the way down? */
+export const isSilent = () => muted || !volume;
 export const getVolume = () => volume;
 export function setMuted(m) {
   muted = m;
@@ -33,6 +35,12 @@ export function setVolume(v) {
   volume = v;
   save(VOL_KEY, String(v));
   if (master && !muted) master.gain.value = v;
+}
+/** Sound off, or on again (at the usual volume when it had been turned all the way down). */
+export function toggleSound() {
+  const on = isSilent();
+  if (on && !volume) setVolume(USUAL);
+  setMuted(!on);
 }
 export function unlockAudio() {
   if (!ctx) {

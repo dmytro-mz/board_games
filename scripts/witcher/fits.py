@@ -30,7 +30,7 @@ FITS = r"""() => {
   const flat = (e) => [...e.children].filter((c) => style(c).display === "contents" || shown(c)).flatMap((c) => (style(c).display === "contents" ? flat(c) : [c]));
 
   // dialogs, prompts and result cards lie inside the window, and their parts inside them
-  for (const box of all(".modal, .dock, .ask, .pop, .bres, .menu, .zact, .rgrp")) {
+  for (const box of all(".modal, .dock, .ask, .pop, .bres, .reveal, .menu, .zact, .rgrp")) {
     const r = box.getBoundingClientRect();
     if (!inside(r, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) out.push(`${name(box)} leaves the window`);
     if (box.scrollWidth > box.clientWidth + T && style(box).overflowX !== "visible") out.push(`${name(box)} scrolls sideways`);
@@ -40,7 +40,7 @@ FITS = r"""() => {
       if (!inside(tall ? { left: q.left, right: q.right, top: r.top, bottom: r.top } : q, r)) out.push(`${name(p)} leaves ${name(box)}`);
     }
   }
-  for (const box of all(".tray2, .v-battle .opt, .dock .opt, .v-pick .pickend, .op5, .hero, .btn, .dvs:last-child .bribe, .brd, .plan")) {
+  for (const box of all(".tray2, .foelines, .bgo, .v-lobby .slot, .v-lobby .seatr, .v-battle .opt, .dock .opt, .v-pick .pickend, .op5, .hero, .btn, .dvs:last-child .bribe, .brd, .plan")) {
     const r = box.getBoundingClientRect();
     if (clips(box)) { if (box.scrollWidth > box.clientWidth + T) out.push(`${name(box)} is cut at the side`); continue; }
     for (const p of parts(box)) if (!p.matches(".badge, .react, .die5 *") && !inside(p.getBoundingClientRect(), r)) out.push(`${name(p)} leaves ${name(box)}`);
@@ -71,6 +71,24 @@ FITS = r"""() => {
 
 async def unfit(page: Page) -> list[str]:
     return await page.evaluate(FITS)
+
+
+# The words of a dialog that come out smaller than `min` screen pixels, whatever zoom or scale they are drawn at.
+SMALL_WORDS = r"""([sel, min]) => {
+  const box = document.querySelector(sel), k = box.getBoundingClientRect().width / box.offsetWidth, out = new Set();
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const text = walk.currentNode.data.trim(), e = walk.currentNode.parentElement;
+    if (!text || e.closest("svg") || !e.getClientRects().length) continue;
+    const px = parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1) * k;
+    if (px < min) out.add(`"${text.slice(0, 32)}" is ${px.toFixed(1)}px`);
+  }
+  return [...out];
+}"""
+
+
+async def tiny(page: Page, sel: str = ".v-battle", least: float = 11) -> list[str]:
+    return await page.evaluate(SMALL_WORDS, [sel, least])
 
 
 # Every card in one place it can appear: `where` is the class path of nested boxes around it.

@@ -17,11 +17,12 @@ from wt_helpers import (
     quest,
     ready,
     resolve,
+    start_fight,
 )
 
 from witcher.game import cards as C
 from witcher.game import data as D
-from witcher.game.engine import IllegalMove
+from witcher.game.engine import CAUSED, IllegalMove
 from witcher.game.public import cards_public
 
 TEXT = {cid: c.get("text", "") for cid, c in cards_public().items()}
@@ -246,6 +247,87 @@ def test_the_proposer_learns_that_a_trade_was_declined():
     do(g, t="trade", s=1, give={"g": 1}, get={})
     answer(g, "trade", t="decline")
     assert {"e": "declined", "s": 1, "o": 0} in g.events
+
+
+# ------------------------------------------------------------------ the order of a battle's results
+def test_a_ritual_in_place_of_the_swords_is_resolved_before_the_shields():
+    """The Wraith (no sword number): the ritual takes a foul fate away, then the failed shield brings one."""
+    g = ready(("triss", "geralt"))
+    monster = C.MONSTER["EMC_4"]
+    clauses = {k: v for k, v in monster["clauses"].items() if k != "before"}
+    force_dice(g, ["sword", "sword", "sword", "ritual"])
+    start_fight(g, {k: monster[k] for k in ("att", "def", "sp")}, clauses)
+    finish_prompts(g)
+    assert sum(r["ff"] for r in g.P[0]["rows"].values()) == 1
+
+
+def test_the_page_and_the_log_tell_the_results_in_the_order_they_are_resolved():
+    cards = cards_public()
+    assert cards["EMC_4"]["order"] == ["sp", "def"] and cards["EMC_4"]["keys"] == ["before", "spok", "shbad"]
+    assert D.outcome_order({"att": 1, "def": 2, "sp": 3}) == [
+        ("att", "sw", "sword"),
+        ("def", "sh", "shield"),
+        ("sp", "sp", "ritual"),
+    ]
+    enemies = [c.get("enemy") or c for c in cards.values() if c.get("enemy") or c["kind"] == "monster"]
+    for e in enemies:
+        rank = {"att": "sw", "def": "sh", "sp": "sp"}
+        order = [rank[x] for x in e["order"]]
+        found = [k[:2] for k in e["keys"] if k != "before"]
+        assert found == sorted(found, key=order.index)
+        assert "sp" not in order or e["att"] or order[0] == "sp"
+
+
+# ------------------------------------------------------------------ what a roll brought
+def rolls_in(ops):
+    if isinstance(ops, (list, tuple)):
+        if len(ops) == 5 and ops[0] == "roll":
+            return True
+        return any(rolls_in(o) for o in ops)
+    return False
+
+
+@pytest.mark.parametrize("cid", [c for c in (*C.INV, *C.FATE) if rolls_in((C.INV.get(c) or C.FATE[c])["ops"])])
+@pytest.mark.parametrize("lucky", [True, False])
+def test_what_a_card_with_a_roll_brings_names_that_card(cid, lucky):
+    """The page shows it under the dice; what another card brings in the same moment must not be among it."""
+    g = ready(("triss", "geralt"))
+    for i in range(3):
+        g.P[0]["dev"].append({"id": f"XPTC_{i + 3}", "ch": 1})
+    g.P[0]["gold"] = 5
+    roll_hero = g.roll_hero
+    g.roll_hero = lambda seat: (roll_hero(seat)[0], lucky)
+    resolve(g, cid)
+    seen = [e for e in g.events if e["e"] in CAUSED]
+    assert all(e.get("by") == cid for e in seen), seen
+
+
+def test_a_roll_is_not_credited_with_what_the_next_card_brings():
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_13=1)  # Dowsing Rod: roll, on a success 2 gold
+    g.P[0]["gold"] = 4
+    give = next(c for c, x in C.INV.items() if x["ops"] and x["ops"][0][0] == "lead" and x["col"] == "p")
+    for deck in g.idecks.values():
+        if give in deck:
+            deck.remove(give)
+    put_card_on_top(g.idecks["p"], give)
+    g.roll_hero = lambda seat: (["ritual"], True)
+    do(g, t="act", r="investigate")
+    while g.pending["kind"] == "choose":
+        labels = [o["label"] for o in g.pending["opts"]]
+        i = next((i for i, x in enumerate(labels) if "Dowsing" in x or "{p}" in x), 0)
+        answer(g, "choose", t="pick", i=i)
+        if any(e["e"] == "roll" for e in g.events):
+            break
+    gold = [e for e in g.events if e["e"] == "gold" and e["n"] == 2]
+    leads = [e for e in g.events if e["e"] == "lead"]
+    assert gold and gold[0]["by"] == "XPTC_13"
+    assert leads and all(e["by"] == give for e in leads)
+
+
+def test_a_good_fortune_card_is_never_named_as_the_cause():
+    g = ready(("triss", "geralt"))
+    assert g.cause_of({"who": 0, "src": "GFC_5"}) is None and g.cause_of({"who": 0, "src": "TMD_1"}) == "TMD_1"
 
 
 # ------------------------------------------------------------------ bribing
