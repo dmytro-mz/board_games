@@ -63,10 +63,13 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   the one place that says so, for the engine, the texts and the page. `battle_public` names the monster or card being fought; the
   client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`). Geralt rolls six dice:
   a row of dice shrinks to its box (`game.css`), never fix its size.
-- Every roll of the hero dice outside a battle goes through `show_rolls` (a `roll` event and a log line); the client shows it
-  and holds the question that follows back until the dice lie (`fx.js` `result(…, hold)`). An event about what a hero gets
+- Every roll of the hero dice outside a battle goes through `show_rolls` (a `roll` event and a log line). An event about what a hero gets
   or suffers names the open card that did it (`by`, set by `run` from the effect's context): a result tells only what its own
   card brought. An effect pushed for a kept card needs that card in its context (`src`).
+- **A question says where it comes from.** `ask` fills in `src` from the effect that runs (`Game.source`); a frame pushed for
+  another hero or after an answer is given it (`self.ctx(seat, src=self.source)`). Without a card: `at` (leads on arrival),
+  `taken` and `war` (a foul fate token whose region has one already comes to the sheet). A battle with a monster that a card
+  brought names that card (`bt["by"]`, Full Moon).
 - A card is offered only when one of its effects would do something now (`Abil.does`), with the extra cost only when that part
   would. Every good fortune card reaches the discard pile through `discard_gf` (Carmen reacts there).
 - The log: `say` for a line; leads, proof and gold are collected (`note`) and told in one line per hero ("receives 2 red leads
@@ -80,7 +83,7 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   choosing between. `snapshot(viewer)` never carries them: a prompt goes to everybody but its owner as an allow-list
   (`pending_public`: kind, who, an open source card, a card count, a trade offer), so a new prompt field is hidden by default.
   An event about hidden cards is `gfdraw`, `peek` or carries `priv`: `Room._filter_event` strips its cards for the others.
-  Good fortune cards in play with markers are open (`gfup`). `view(seat, rng)` deals everything unknown again for a bot and
+  Good fortune cards in play with markers are open (`gfup`), and so are all discard piles (`ffd`, `gfd`, `invd`). `view(seat, rng)` deals everything unknown again for a bot and
   blanks the seed, the last events and the log.
 - Turn timer (`room.py`): the active hero's clock stops while another seat decides. When it runs out the seat is marked and
   `plan()` plays it like a bot until the turn ends; meanwhile its player gets no legal actions and no question
@@ -107,6 +110,8 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - **A question is never hidden.** When one opens (or the game ends), `syncUi` closes whatever the player had open: a card, a
   sheet, a pile, the monsters, the menu, the log on a phone, and every dialog made with `state.js` `pageDialog`. The turn menu
   is no such question: what is open stays, and a toast says that the turn began.
+- Words typed and not sent (`draft`, `newName`) outlive the dialog they were typed in: it opens with them again.
+- **A card that is gone can be read again**: every discard pile opens (`view|<pile>`), and a card named in the log opens from there.
 - **A click on a card never uses it.** `card|<id>` opens its large view, which has a button for each thing it can do now
   (`panels.js` `cardActions`: use, bribe, complete a task, help with a support quest). Only labelled buttons and tiles that
   show cost and effect act at once. Refer to cards by id, never by their place in the hand.
@@ -125,8 +130,17 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   (`tests/witcher/test_client.py`).
 - **What lies over the board for a moment never lies on something else.** Results of dice, cards that turn over and banners are
   items of one queue in `fx.js` (`show`): a single card has the player column on the desktop, everything else shares the middle
-  of the board, and on a phone all share one place. They show in the order things happened, sooner when others wait. A new
+  of the board, and on a phone all share one place. They show in the order things happened, sooner when others wait. A card
+  lies flat for the time its words take to read (`reading`: at least 2.5 s for your own, 1.5 s for others), a click puts it away.
+- **What led to a dialog is seen before it, never behind it.** When an update ends with a question or dialog that would cover
+  its cards and results (`inFront`), those items are held (`hold`) and the dialog stays out of sight (`.wait`) until they were
+  read or put away; its dice roll when it appears (`onFree`). A card whose words the question repeats takes less time. A new
   thing of this kind is another item, never an element with a timer of its own; a class that ends by itself is given with `flash`.
+- **A question leaves in view what it asks about** (`app.js` `askedOn`): the map for a journey (a strip is kept free for it),
+  the obstacle zones for a region or obstacle (`.zq`: the question lies right of them, or under the board), the sheet for one of
+  its spaces (`.rq`). `fits.py` `unfit` checks it, and that no part of the table lies on another; `shot.py` and
+  `test_browser.py` do so at 667x375, 375x667 and 360x640 as well.
+- Only cards that take markers show places for them (`chargeable`, `keep`, or `marks` of a kept investigation card).
 - Words in a battle are at least 11 px on the screen (`fits.py` `tiny`). On a phone the enemy's words stand below its token
   (`.foelines`), on a tablet held upright the whole token has room. Player cards on a phone grow with their lists; on the
   desktop cards that find no room are counted ("+3 more", `table.js` `fitChips`).

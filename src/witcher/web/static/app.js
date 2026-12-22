@@ -4,7 +4,7 @@ import { S, act, asked, fail, game, pageDialog, send, syncUi } from "./state.js"
 import { sfx, unlockAudio, setMuted, setVolume, toggleSound } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
-import { clearResults, clearReveals, dismissReveal, playEvents, showReaction } from "./fx.js";
+import { clearResults, dismissReveal, playEvents, showReaction } from "./fx.js";
 import { panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
@@ -24,6 +24,7 @@ let scale = 1;
 export const stageScale = () => scale;
 export const isCompact = () => vp.classList.contains("cmp");
 const BOARD = [966, 644];
+const ZONES = 138; // the obstacle zones end here, from the left edge of the board
 function fit() {
   const compact = innerHeight < 520 || innerWidth < 900;
   const up = compact && innerHeight > innerWidth;
@@ -38,22 +39,31 @@ function fit() {
     // game.css: the rail is 64 px wide or 56 px high, the header 44 px, upright 78 px
     const room = innerWidth - (up ? 0 : 64);
     const high = innerHeight - (up ? 78 + 56 : 44);
-    // a question about the map takes the free strip beside it (a wide phone) or a bar above it: the map stays in full view
-    const ask = aboutMap(S.state);
-    const strip = ask && !up ? room - (high * BOARD[0]) / BOARD[1] : 0;
-    const beside = strip >= 190;
-    const above = ask && !beside ? (up ? 58 : 42) : 0;
+    // "Where do you go?" takes the free strip beside the map (a wide phone) or a bar above it: the map stays in full view.
+    // Which region, or which obstacle: the zones on the left edge of the board stay in view. The question takes the free
+    // strip, else what is right of the zones; held upright it lies under the board (which gives way when it is short).
+    // Which space of your sheet: the sheet stays in view, held upright in place of the board.
+    const ask = askedOn(S.state);
+    const zones = ask === "region" || ask === "obstacle";
+    const strip = (ask === "move" || ask === "region") && !up ? room - (high * BOARD[0]) / BOARD[1] : 0;
+    const beside = strip >= (zones ? 240 : 190);
+    const above = ask === "move" && !beside ? (up ? 58 : 42) : 0;
+    const large = S.ui.mapzoom && !zones;
     const bw = room - (beside ? strip : 0);
-    const bh = up ? Math.min(high - above, S.ui.mapzoom ? high * 0.6 : (bw * BOARD[1]) / BOARD[0]) : high - above;
+    const bh = up ? Math.min(high - above - (zones ? Math.min(270, high * 0.52) : 0), large ? high * 0.6 : (bw * BOARD[1]) / BOARD[0]) : high - above;
     const whole = Math.min(bw / BOARD[0], bh / BOARD[1]);
-    const bk = S.ui.mapzoom ? Math.max(whole * 1.9, up ? 0.8 : 0) : whole;
+    const bk = large ? Math.max(whole * 1.9, up ? 0.8 : 0) : whole;
+    const bx = zones && !beside && !up ? 0 : Math.max(0, (bw - BOARD[0] * bk) / 2);
     vp.classList.toggle("sd", beside);
-    vp.classList.toggle("mz", S.ui.mapzoom);
+    vp.classList.toggle("mz", large);
+    vp.classList.toggle("zq", zones);
+    vp.classList.toggle("rq", ask === "row");
+    vp.style.setProperty("--zx", `${Math.ceil(64 + ZONES * bk)}px`);
     vp.style.setProperty("--sd", `${Math.floor(strip)}px`);
     vp.style.setProperty("--by", `${above}px`);
-    vp.style.setProperty("--bh", `${Math.floor(bh + above)}px`);
+    vp.style.setProperty("--bh", `${up && ask === "row" ? 0 : Math.floor(bh + above)}px`);
     vp.style.setProperty("--bk", bk.toFixed(4));
-    vp.style.setProperty("--bx", `${Math.max(0, (bw - BOARD[0] * bk) / 2)}px`);
+    vp.style.setProperty("--bx", `${bx}px`);
     vp.style.setProperty("--mk", up ? 1 : Math.min(1, Math.max(innerWidth / 1125, innerHeight / 520)).toFixed(4));
     return;
   }
@@ -67,10 +77,12 @@ function fit() {
   stage.style.left = `${Math.max(0, (innerWidth - 1440 * k) / 2)}px`;
   stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
 }
-/** Where to go, or which region: a question answered on the map. */
-function aboutMap(st) {
+/** What an open question is about, so that it stays in view: where to go, which region or obstacle, which space of your
+ * sheet ("": nothing of the table, or a battle covers it). */
+function askedOn(st) {
   const pd = asked(st);
-  return pd?.kind === "move" || pd?.kind === "region";
+  if (st?.game?.bt && !S.ui.aside) return "";
+  return ["move", "region", "row"].includes(pd?.kind) ? pd.kind : ["obstacle", "which"].includes(pd?.why) ? "obstacle" : "";
 }
 addEventListener("resize", () => {
   fit();
@@ -186,6 +198,7 @@ function onMessage(msg) {
 
 function applyState(next) {
   const prev = S.state;
+  const acted = S.ui.pend; // this is what came of the player's own click
   S.state = next;
   syncUi(prev, next);
   timerEnd = next.game?.time_left != null ? performance.now() + next.game.time_left * 1000 : 0;
@@ -193,12 +206,10 @@ function applyState(next) {
   if (!document.hidden) noteMoves(events);
   followPrompt(prev, next);
   render();
-  // card reveals never stand between you and a decision: a new prompt of yours drops the old ones
   const pg = prev?.game;
   const ng = next.game;
-  if (pg && ng && promptKey(next) && promptKey(next) !== promptKey(prev)) clearReveals();
   if (next.event?.kind === "game_start" || !ng) clearResults();
-  if (pg && ng && !document.hidden) playEvents(events, prev, next);
+  if (pg && ng && !document.hidden) playEvents(events, prev, next, acted);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
   const mine = asked(next);
@@ -208,16 +219,12 @@ function applyState(next) {
   if (mine?.kind === "turn" && pg && pg.turn.seat !== g.turn.seat && covered) toast("It is your turn");
   if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
 }
-/** What kind of thing is asked of this player right now (the end of the game counts as a question of its own). */
-function promptKey(st) {
-  return st?.game?.over ? "over" : (asked(st)?.kind ?? "");
-}
 /** On the compact table a prompt of yours brings up the part it is about: the map to travel, your sheet for your turn. */
 function followPrompt(prev, next) {
   if (!isCompact() || !next.game) return;
   const pd = asked(next);
-  if (!pd || asked(prev)?.kind === pd.kind) return;
-  const tab = pd.kind === "move" || pd.kind === "region" ? "map" : pd.kind === "turn" || pd.kind === "row" ? "me" : null;
+  if (!pd || (asked(prev)?.kind === pd.kind && askedOn(prev) === askedOn(next))) return;
+  const tab = pd.kind === "turn" || pd.kind === "row" ? "me" : askedOn(next) ? "map" : null;
   if (tab) {
     S.ui.tab = tab;
     S.ui.chat = false;
@@ -263,7 +270,7 @@ export function render() {
   const focused = keyboard && document.activeElement?.getAttribute?.("data-a");
   if (mode === "lobby") renderLobby(stage, st);
   else {
-    const now = `${aboutMap(st)}|${S.ui.mapzoom}`;
+    const now = `${askedOn(st)}|${S.ui.mapzoom}`;
     if (isCompact() && now !== layout) {
       layout = now;
       fit();
@@ -392,7 +399,7 @@ async function copyInvite() {
 export function askName(title, dismissable = false) {
   return new Promise((resolve) => {
     const suggestion = S.name || ["Geralt's friend", "Wandering bard", "Lone traveller", "Dwarven smith", "Lodge sorceress"][Math.floor(Math.random() * 5)];
-    const input = h("input", { class: "text", value: S.name, placeholder: suggestion, maxlength: 20, style: { width: "100%" } });
+    const input = h("input", { class: "text", id: "newname", value: (dismissable && S.ui.newName) || S.name, placeholder: suggestion, maxlength: 20, style: { width: "100%" } });
     let close = null;
     const done = (e) => {
       e?.preventDefault();
@@ -408,6 +415,7 @@ export function askName(title, dismissable = false) {
     };
     const box = h("div", { class: "modal2" }, h("h2", {}, title), h("p", { class: "sub" }, "Pick a name the others will see."), h("form", { onsubmit: done }, input, h("div", { class: "actions" }, h("button", { class: "btn pri", type: "submit" }, dismissable ? "Change it" : "Join the table"))));
     close = dismissable ? pageDialog(box, () => resolve(null)) : openDialog(box, { dismissable });
+    S.ui.newName = null;
     input.focus();
   });
 }

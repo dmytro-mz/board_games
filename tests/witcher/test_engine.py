@@ -630,3 +630,62 @@ def test_clone_and_view_do_not_touch_the_original():
     assert g.snapshot(0) == snap
     # a bot's view hides the face-down monsters' names: same tier, other identity possible
     assert all(C.MONSTER[m["id"]]["tier"] == "bronze" for r in D.REGIONS[:3] for m in v.Z[r]["mon"])
+
+
+def test_a_foul_fate_token_with_no_room_in_its_region_says_why_it_comes_to_the_sheet():
+    g = ready()
+    here = g.region(0)
+    # the war track, at the end of a turn
+    g.Z[here], g.war = {"ff": 1, "mon": []}, 1
+    exec_ops(g, [("war", 1)])
+    assert g.pending["kind"] == "row" and g.pending["why"] == "fate"
+    assert (g.pending["taken"], g.pending["war"], g.pending["src"]) == (here, 1, None)
+    assert any("already has a foul fate token" in text for text, _ in g.lines)
+    # a card that names a region, and a monster's "before rolling"
+    for ctx in ({"card": "TMD_38"}, {"card": None, "src": "ESC_7"}):
+        g.pending = g.cont = None
+        g.push([("rfate", "mine", 1)], g.ctx(0, **ctx))
+        g.run()
+        assert g.pending["taken"] == here and "war" not in g.pending
+        assert g.pending["src"] == (ctx["card"] or ctx["src"])
+    assert "taken" not in g.snapshot(1)["pending"]  # what others may know of a question is listed
+
+
+def test_a_question_to_another_hero_names_the_card_that_asks():
+    g = ready(("triss", "geralt", "yarpen"))
+    plague = next(i for i, c in C.FATE.items() if any(op[:2] == ("custom", "plague") for op in c["ops"]))
+    g.pending = g.cont = None
+    g.push(C.FATE[plague]["ops"], g.ctx(0, card=plague))
+    g.run()
+    asked = set()
+    while g.pending["kind"] == "row":
+        asked.add(g.pending["who"])
+        assert g.pending["src"] == plague
+        g.step(g.pending["who"], g.legal_actions(g.pending["who"])[0])
+    assert asked == {0, 1, 2}
+
+
+def test_a_battle_names_the_card_that_brought_the_monster():
+    g = ready()
+    moon = next(i for i, c in C.FATE.items() if c["title"] == "Full Moon")
+    g.Z[g.region(0)]["mon"] = [{"id": g.mstack["bronze"].pop(), "up": 0}]
+    g.P[0]["dev"] = [{"id": "XPTC_4", "ch": 1}]
+    g.events = []
+    g.pending = g.cont = None
+    g.push(C.FATE[moon]["ops"], g.ctx(0, card=moon))
+    g.run()
+    fight = next(e for e in g.events if e["e"] == "battle")
+    assert fight["by"] == moon and (g.bt is None or g.snapshot(1)["bt"]["by"] == moon)
+    # an obstacle met at the end of the turn has no such card
+    g = ready()
+    g.Z[g.region(0)] = {"ff": 0, "mon": [{"id": g.mstack["bronze"].pop(), "up": 0}]}
+    g.turn.update(n=2, acts=["travel", "rest"])
+    g.step(0, {"t": "end"})
+    assert next(e for e in g.events if e["e"] == "battle")["by"] is None
+
+
+def test_the_investigation_discards_lie_open():
+    g = ready()
+    g.idisc["b"] = ["TMD_13", "TMD_5"]
+    for viewer in (0, 1, None):
+        assert g.snapshot(viewer)["invd"] == {"r": [], "b": ["TMD_13", "TMD_5"], "p": []}

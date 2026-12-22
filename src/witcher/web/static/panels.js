@@ -42,16 +42,22 @@ const ROWHINT = {
   heart: "A minor wound is removed, a severe one becomes minor.",
 };
 /** What the wound or token question adds; the sheet itself can be clicked unless a battle covers it. */
-const rowHint = (g, pd) => [ROWHINT[pd.why], !g.bt && "Click a space of your sheet, or pick here."].filter(Boolean).join(" ");
+const rowHint = (g, pd) => [takenHint(g, pd), ROWHINT[pd.why], !g.bt && "Click a space of your sheet, or pick here."].filter(Boolean).join(" ");
 /** The number chosen so far for a "how many" question, always one it allows. */
 const countOf = (pd) => Math.max(pd.min ?? 0, Math.min(pd.max, S.ui.count ?? pd.min ?? 0));
-/** The card a question comes from, with its words: they say what the answer buys or costs. */
+/** Where a question comes from: the card with its words (they say what the answer buys or costs), or the place reached. */
 function SRC(pd) {
   const c = pd.src && card(pd.src);
-  if (!c) return "";
+  if (!c) return pd.at ? `<div class="srcc">Arriving in ${esc(pd.at)}</div>` : pd.war ? `<div class="srcc">The war track advances</div>` : "";
   const words = c.text || c.cons || "";
   return `<div class="srcc">${esc(c.title)}</div>${words ? `<div class="srct">${fmt(words)}</div>` : ""}`;
 }
+/** A foul fate token was meant for a region that has one already: why it comes to the sheet. */
+const takenHint = (g, pd) => {
+  if (!pd.taken) return "";
+  const own = S.cfg.locs[g.players[mySeat()].loc].region === pd.taken;
+  return `${pd.war && pd.src ? "The war track advances. " : ""}${own ? "Your region" : `The ${pd.taken} region`} already has a foul fate token, so this one comes to your sheet.`;
+};
 /** A number key picks an option: the first nine carry its number. */
 const okey = (i) => (i < 9 ? `<span class="okey">${i + 1}</span>` : ""); // fmt: skip
 
@@ -94,7 +100,7 @@ function dockBody(g, pd) {
     const there = (r) => (pd.why === "unfate" ? A.fateTok(18) : ((v) => (v ? A.woundTok(v === 2, 18) : ""))(r.startsWith("armor") ? me.armor[+r[5]] : me.rows[r].wd));
     return `${src}<h3>${title}</h3><div class="sub2">${rowHint(g, pd)}</div><div class="opts row">${pd.rows.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "row", r })}">${okey(i)}<span class="ol">${names[r]}</span>${there(r)}</div>`).join("")}</div>`;
   }
-  if (k === "region") return `${src}<h3>${title}</h3>${pd.peek ? `<div class="foes peek"><b>${esc(card(pd.peek).title)}</b>${foeText({ mon: pd.peek })}</div>` : ""}<div class="sub2">Click an obstacle zone on the left, or pick here.</div><div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}">${okey(i)}<span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
+  if (k === "region") return `${src}<h3>${title}</h3>${pd.peek ? `<div class="foes peek"><b>${esc(card(pd.peek).title)}</b>${foeText({ mon: pd.peek })}</div>` : ""}${g.bt && !S.ui.aside ? "" : `<div class="sub2">Click an obstacle zone on the board, or pick here.</div>`}<div class="opts row">${pd.regions.map((r, i) => `<div class="opt go" data-a="act|${aj({ t: "reg", r })}">${okey(i)}<span class="ol"><i class="rdot" style="background:${A.REG[r]}"></i>${r[0].toUpperCase() + r.slice(1)}</span></div>`).join("")}</div>`;
   if (k === "move") return `<h3>Where do you go?</h3><div class="sub2">${pd.src && card(pd.src) ? `${esc(card(pd.src).title)}. ` : ""}Click a glowing place on the map.</div>`;
   if (k === "count") {
     const n = countOf(pd);
@@ -185,7 +191,7 @@ function cardsModal(pd) {
 
 function zoomModal(g) {
   const { id, ch } = S.ui.zoom;
-  const inPlay = g.players.flatMap((p) => [...p.dev, ...p.gfup]).find((x) => x.id === id); // its markers as they are now
+  const inPlay = g.players.flatMap((p) => [...p.dev, ...p.gfup, ...p.held]).find((x) => x.id === id); // its markers as they are now
   const quest = g.players.find((p) => p.quest?.id === id)?.quest;
   const acts = cardActions(g, id);
   return `<div class="dim" data-a="zoomx"></div><div class="modal v-zoom" data-a="zoomx"><div class="zoomc big">${cardFace(id, { ch: inPlay ? inPlay.ch : ch, mine: quest })}</div>${acts.length ? `<div class="zact">${acts.join("")}<div class="btn" data-a="zoomx">Close</div></div>` : ""}</div>`;
@@ -203,7 +209,7 @@ function sheetModal(g) {
   const quest = p.quest ? `<div class="hq" data-a="zoom|${p.quest.id}">${cardFace(p.quest.id, { mine: p.quest })}</div>` : `<div class="hq none">No quest card</div>`;
   const devs = p.dev.map((d) => small(d.id, d.ch)).join("");
   const comps = p.comp.length ? `<div class="hcomp"><small>Companions: Command calls on two of them</small>${p.comp.map((id) => small(id)).join("")}</div>` : "";
-  const held = p.held.map((x) => small(x.id)).join("");
+  const held = p.held.map((x) => small(x.id, x.ch)).join("");
   const hidden = p.gfn - p.gfup.length;
   const gf = me ? p.gf.map((x) => small(x.id, x.ch)).join("") : p.gfup.map((x) => small(x.id, x.ch)).join("") + (hidden ? `<div class="hgfn">${hidden} good fortune card${hidden > 1 ? "s" : ""} in hand</div>` : "");
   const done = p.done.map((id) => `<div class="hdone" data-a="zoom|${id}" title="${esc(card(id).title)}">${A.sv("check", 30, "#2e7d4f")}</div>`).join("");
@@ -304,7 +310,7 @@ function battleModal(g) {
   const idle = actor ? "Reroll first" : timedOut(bt.who) ? "The autopilot plays" : mine ? "Answer the question first" : isAway(s) ? `${esc(s.name)} is away` : `${heroName(bt.who)} is fighting`;
   const takeOver = !actor && !mine && isAway(s) && isHost() ? `<div class="btn pri" data-a="send|${aj({ type: "autoplay", seat: bt.who, on: true })}" title="Let the autopilot play for ${esc(s.name)}">🤖 Autopilot</div>` : "";
   const end = actor && pd.kind !== "dice" ? `<div class="btn pri" data-a="act|${aj({ t: "bgo" })}">${pd.kind === "btstart" ? "Roll the dice" : "Resolve"}</div>` : `<div class="btn off">${idle}</div>${takeOver}`;
-  return `<div class="dim"></div><div class="modal v-battle"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub">${esc(bt.title)}</span><span style="flex:1"></span>${asideBtn}</div>
+  return `<div class="dim"></div><div class="modal v-battle"><div class="mh">${avatar(hd.hero, 44, 25, true)}<h2>Battle</h2><span class="sub${bt.by ? " why" : ""}">${bt.by ? `<b data-a="zoom|${bt.by}" title="The card that brought this battle: read it">${esc(card(bt.by).title)}</b><i> · </i>` : ""}<span>${esc(bt.title)}</span></span><span style="flex:1"></span>${asideBtn}</div>
 <div class="body"><div id="mon">${enemyFace(bt.card, mark)}</div><div class="foelines">${words}</div>
 <div class="bmid"><div class="tray2"><div class="row" id="dice">${dice}</div></div><div class="tray2${more}" id="opts">${opts}</div></div>
 <div class="tray2 bend"><div class="bstat">${stats.join("")}</div><div class="bgo">${end}</div></div></div></div>`;
@@ -330,12 +336,15 @@ function tradeModal(g) {
 }
 
 // ------------------------------------------------------------------ discard piles and game over
+const PILES = [["ffd", "Foul fate"], ["gfd", "Good fortune"], ["r", "Combat"], ["b", "Magic"], ["p", "Diplomacy"]];
 function viewModal(g) {
   const v = S.ui.view;
   if (!v) return "";
-  const ids = g[v].slice().reverse();
-  const n = ids.length > 1 ? `<span class="sub">${ids.length} cards, the latest first</span>` : "";
-  return `<div class="dim" data-a="viewx"></div><div class="modal v-pick${ids.length > 4 ? " pile" : ""}"><div class="mh"><h2>${v === "ffd" ? "Foul fate discard pile" : "Good fortune discard pile"}</h2>${n}<span style="flex:1"></span><div class="btn" data-a="viewx">✕</div></div><div class="pickrow">${ids.map((id) => `<div class="zoomc" style="cursor:default">${cardFace(id)}</div>`).join("") || '<div style="padding:30px;color:#8a95a8">Empty</div>'}</div></div>`;
+  const pile = (k) => g[k] ?? g.invd[k]; // everything discarded lies face up
+  const ids = pile(v).slice().reverse();
+  const n = ids.length > 1 ? `<span class="sub">The latest card first</span>` : "";
+  const tabs = PILES.map(([k, name]) => `<div class="${k === v ? "on" : pile(k).length ? "" : "nil"}" data-a="view|${k}">${name} <small>${pile(k).length}</small></div>`).join("");
+  return `<div class="dim" data-a="viewx"></div><div class="modal v-pick v-pile${ids.length > 4 ? " pile" : ""}"><div class="mh"><h2>Discard piles</h2>${n}<span style="flex:1"></span><div class="btn" data-a="viewx">✕</div></div><div class="seg mini piles">${tabs}</div><div class="pickrow">${ids.map((id) => `<div class="zoomc" style="cursor:default">${cardFace(id)}</div>`).join("") || '<div style="padding:30px;color:#8a95a8">Empty</div>'}</div></div>`;
 }
 
 /** The monsters of a region, face up ones readable (clicked on the board). */
@@ -372,7 +381,18 @@ function entryHtml(e) {
     const col = seat?.hero ? A.HERO[seat.hero].col : "#8e9bb0";
     return `<div class="msg${mine ? " me" : ""}" style="--c:${col}"><b>${esc(e.name)}</b>${esc(e.text)}</div>`;
   }
-  return `<div class="le">${logIcon(e.text)}<div>${esc(e.text)}</div></div>`;
+  // the cards a line names can be read again: a click on the line opens the only one, else on each name
+  const names = [...new Set([...e.text.matchAll(/"([^"]+)"/g)].map((m) => cardNamed(m[1])).filter(Boolean))];
+  const link = (id) => ` data-a="zoom|${id}" role="button" tabindex="0"`;
+  let text = esc(e.text);
+  for (const id of names) text = text.replaceAll(`&quot;${esc(card(id).title)}&quot;`, `<u${names.length > 1 ? link(id) : ""}>${esc(card(id).title)}</u>`);
+  return `<div class="le"${names.length === 1 ? link(names[0]) : ""}>${logIcon(e.text)}<div>${text}</div></div>`;
+}
+let NAMES = null;
+/** The id of the card with this title. */
+function cardNamed(title) {
+  NAMES ??= new Map(Object.entries(S.cfg.cards).filter(([id]) => !id.startsWith("held:")).map(([id, c]) => [c.title, id]));
+  return NAMES.get(title);
 }
 export function renderLogFeed() {
   const f = $("stream");
@@ -408,9 +428,10 @@ export function renderPanels(root, st) {
         e.preventDefault();
         const i = $("chatin");
         if (i.value.trim()) send({ type: "chat", text: i.value });
-        i.value = "";
+        i.value = S.ui.draft = "";
       }
     });
+    layer.addEventListener("input", (e) => e.target.id === "chatin" && (S.ui.draft = e.target.value));
   }
   const pd = g.pending;
   const u = S.ui;
@@ -437,7 +458,8 @@ export function renderPanels(root, st) {
   patch($("drawerw"), drawerHtml(st));
   if (S.ui.chat && !had) {
     renderLogFeed();
-    $("chatin")?.focus();
+    $("chatin").value = S.ui.draft; // begun before a question closed the log
+    $("chatin").focus();
   }
 }
 
@@ -488,6 +510,7 @@ export function panelClick(name, arg) {
     case "aside":
     case "asideback":
       S.ui.aside = name === "aside";
+      if (S.ui.aside && asked()) S.ui.tab = { region: "map", move: "map", row: "me" }[asked().kind] ?? S.ui.tab; // on a phone: what it is about
       r();
       return true;
     case "card": // one I can do something with: its large view says what

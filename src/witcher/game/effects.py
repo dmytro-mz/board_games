@@ -108,7 +108,8 @@ class Effects:
         if len(first) == 1:
             self.add_lead(ctx["who"], first)
         else:
-            self.ask("colour", ctx["who"], ("lead1", ctx["who"]), cols=list(first), why="lead", src=src_of(ctx))
+            at = {"at": ctx["at"]} if "at" in ctx else {}  # the leads of this place, on arrival
+            self.ask("colour", ctx["who"], ("lead1", ctx["who"]), cols=list(first), why="lead", src=src_of(ctx), **at)
 
     def c_lead1(self, a: dict[str, Any], seat: int) -> None:
         self.add_lead(seat, a["c"])
@@ -394,7 +395,8 @@ class Effects:
             return self.add_vp(seat, -2)
         if len(spaces) == 1:
             return self.put_fate(seat, spaces[0])
-        self.ask("row", seat, ("fate_at", seat), rows=spaces, why="fate", src=src_of(ctx))
+        full = {k: ctx[k] for k in ("taken", "war") if k in ctx}  # why it comes to the sheet and not to a region
+        self.ask("row", seat, ("fate_at", seat), rows=spaces, why="fate", src=src_of(ctx), **full)
 
     def c_fate_at(self, a: dict[str, Any], seat: int) -> None:
         self.put_fate(seat, a["r"])
@@ -483,10 +485,13 @@ class Effects:
     def c_fate_in(self, a: dict[str, Any], seat: int) -> None:
         self.zone_fate(seat, a["r"])
 
-    def zone_fate(self, seat: int, reg: str) -> None:
-        """The hero places a foul fate token in a region; where one lies already it lands on their own sheet."""
+    def zone_fate(self, seat: int, reg: str, war: bool = False) -> None:
+        """The hero places a foul fate token in a region; where one lies already it lands on their own sheet, and the
+        question where it goes says why (`taken`: the region, `war`: the war track brought it, else the card)."""
         if self.Z[reg]["ff"]:
-            return self.push([("fate", 1, False)], self.ctx(seat))
+            self.say(f"The {reg} region already has a foul fate token: this one goes to {self.name(seat)}", seat)
+            why = {"src": self.source, "taken": reg, **({"war": 1} if war else {})}
+            return self.push([("fate", 1, False)], self.ctx(seat, **why))
         self.Z[reg]["ff"] = 1
         self.ev("zff", reg=reg, on=1)
         self.say(f"A foul fate token appears in the {reg} region")
@@ -613,7 +618,7 @@ class Effects:
         self.ev("war", pos=self.war)
         if kind == "ff":
             self.say("The war track advances to a foul fate token")
-            self.zone_fate(seat, reg)
+            self.zone_fate(seat, reg, war=True)
         else:
             left = "" if self.mstack[kind] else ", but none is left"
             self.say(f"The war track advances to a {kind} monster{left}")
@@ -912,7 +917,7 @@ class Effects:
             self.ev("inv_out", s=seat, card=c)
             self.say(f'{self.name(seat)} discards "{C.INV[c]["title"]}"', seat)
         for _ in range(ctx.get("redraw", 0)):  # Shani: a new card for each one she binned, from a deck of your choice
-            self.push([("inv", None, 1, 0)], {"who": seat})
+            self.push([("inv", None, 1, 0)], self.ctx(seat, src=self.source))
         if not ids:
             return
         if ctx.get("pick") and len(ids) > 1:
@@ -1137,7 +1142,7 @@ class Effects:
         self.say(f'{self.name(seat)} completes the task "{C.INV[cid]["title"]}"', seat)
         self.retire_task(seat, h)
         self.push(reward, self.ctx(seat, card=cid))
-        self.push([("spend", cost)], self.ctx(seat))
+        self.push([("spend", cost)], self.ctx(seat, src=cid))
 
     # ============================================================================ hooks (abilities and held cards)
     def op_hook(self, ctx: Ctx, when: str) -> None:
@@ -1579,7 +1584,7 @@ class Effects:
     def arrive(self, seat: int, ctx: Ctx, leads: bool = True) -> None:
         _reg, slots, heal = D.LOCS[self.P[seat]["loc"]]
         if slots and leads:  # leads are for moving in a travel action only
-            self.push([("lead", tuple(slots))], self.ctx(seat))
+            self.push([("lead", tuple(slots))], self.ctx(seat, at=self.P[seat]["loc"]))
         if heal:
             self.push([("mend", 1, 0, "heart")], self.ctx(seat))
 
@@ -1783,13 +1788,13 @@ class Effects:
         seat = ctx["who"]
         self.push([("flip", 1)], ctx)
         for s in reversed(self.order_from(seat)):
-            self.push([("hurt", 1, 0, False)], {"who": s})
+            self.push([("hurt", 1, 0, False)], self.ctx(s, src=self.source))
 
     def cu_blackmail(self, ctx: Ctx) -> None:
         self.with_leader(ctx, ("blackmail",))
 
     def ld_blackmail(self, top: int) -> None:
-        self.push([("fate", 1, False)], {"who": top})  # their own choice of space; none free: 2 VP
+        self.push([("fate", 1, False)], self.ctx(top, src=self.source))  # their own choice of space; none free: 2 VP
 
     def cu_full_moon(self, ctx: Ctx) -> None:
         for s in reversed(self.order_from(self.active)):
@@ -2003,7 +2008,7 @@ class Effects:
 
     def c_broker_gain(self, a: dict[str, Any], seat: int) -> None:
         if a["i"] == 0:
-            self.push([("lead", ("rbp",))], self.ctx(seat))
+            self.push([("lead", ("rbp",))], self.ctx(seat, src=self.source))
         else:
             self.add_gold(seat, 1)
 
@@ -2107,7 +2112,7 @@ class Effects:
         seat = ctx["who"]
         others = [s for s in self.order_from(seat)[1:] if self.region(s) == self.region(seat)]
         if len(others) == 1:
-            return self.push([("fate", 1, False)], {"who": others[0]})
+            return self.push([("fate", 1, False)], self.ctx(others[0], src=self.source))
         self.ask(
             "choose",
             seat,
@@ -2118,7 +2123,7 @@ class Effects:
         )
 
     def c_myhrman(self, a: dict[str, Any], others: list[int]) -> None:
-        self.push([("fate", 1, False)], {"who": others[a["i"]]})
+        self.push([("fate", 1, False)], self.ctx(others[a["i"]], src=self.source))
 
     def cu_carmen(self, ctx: Ctx) -> None:
         """Offered where the discard happens (`op_carmen_offer`); nothing is left to do."""

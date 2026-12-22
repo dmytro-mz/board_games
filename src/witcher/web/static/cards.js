@@ -61,17 +61,17 @@ export function cardFace(id, o = {}) {
     case "quest":
       return questFace(id, o.mine);
     case "inv":
-      return sized(A.cardInv({ title: c.title, setback: c.setback, rc: { r: A.C.red, b: A.C.blue, p: A.C.purple }[c.col], seed, flav: "", body: fmt(c.text, true), trait: c.trait }), c.text);
+      return sized(A.cardInv({ title: c.title, setback: c.setback, rc: { r: A.C.red, b: A.C.blue, p: A.C.purple }[c.col], seed, flav: "", body: fmt(c.text, true), trait: c.trait, marks: c.marks, m: o.ch }), c.text);
     case "fate":
       return sized(A.cardFoul({ title: c.title, seed, flav: "", body: fmt(c.text, true) }), c.text);
     case "good":
       return sized(A.cardGood({ title: c.title, seed, flav: "", body: fmt(c.text, true), m: o.ch }), c.text);
-    case "dev":
-      return sized(A.cardDev({ hero: HTYPE[c.hero], seed, title: c.title, type: c.trait, body: fmt(c.text, true), m: o.ch ?? c.ch0 }), c.text);
+    case "dev": // only a card that takes markers has places for them
+      return sized(A.cardDev({ hero: HTYPE[c.hero], seed, title: c.title, type: c.trait, body: fmt(c.text, true), m: c.chargeable ? (o.ch ?? c.ch0) : null }), c.text);
     case "monster":
       return monsterFace(id);
     case "companion":
-      return sized(A.cardDev({ hero: "Yarpen", seed, title: c.title, type: "Companion", body: fmt(c.text, true), m: 0 }), c.text);
+      return sized(A.cardDev({ hero: "Yarpen", seed, title: c.title, type: "Companion", body: fmt(c.text, true) }), c.text);
     case "held":
       return `<div class="k3 k3i"><div class="k3hd"><div class="k3ti">${c.title}</div></div></div>`;
   }

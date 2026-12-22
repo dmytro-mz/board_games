@@ -124,7 +124,7 @@ function railHtml(g) {
   const now = S.ui.chat ? "log" : S.ui.tab || "map";
   const on = up && now === "me" ? "map" : now;
   const pd = asked();
-  const need = { map: pd?.kind === "move" || pd?.kind === "region", me: pd?.kind === "turn" || pd?.kind === "row", players: legalOf("sup").length > 0, log: !!S.ui.unread && !S.ui.chat };
+  const need = { map: pd?.kind === "move" || pd?.kind === "region" || pd?.why === "obstacle", me: pd?.kind === "turn" || pd?.kind === "row", players: legalOf("sup").length > 0, log: !!S.ui.unread && !S.ui.chat };
   if (up) need.map ||= need.me;
   return TABS.filter(([k]) => !up || k !== "me").map(([k, label, ic]) => `<div class="rt${k === on ? " on" : ""}${need[k] && k !== on ? " need" : ""}" data-a="tab|${k}" aria-pressed="${k === on}">${A.sv(ic, 20, k === on ? "#2a1c06" : "#cfd8e6")}<span>${label}</span></div>`).join("");
 }
@@ -178,8 +178,13 @@ function zonesHtml(g) {
 
 function topHtml(g) {
   const p = g.piles;
+  // the investigation discards, smaller: the decks themselves are picked in a question
+  const inv = [["r", "Combat", "c"], ["b", "Magic", "m"], ["p", "Diplomacy", "d"]].map(([c, name, q]) => {
+    const n = p.invd[c];
+    return `<div class="pile4 inv${n ? "" : " nil"}"${n ? ` data-a="view|${c}"` : ""} title="${name} investigations: ${n || "none"} discarded">${once(`inv${c}`, () => A.B4.invBack(QUEST_COL[q], A.leadDisc(c, 11)))}${n ? `<span class="dkn4">${n}</span>` : ""}</div>`;
+  });
   const pile = (kind, n, disc, view) => `<div class="pile4"${disc && n ? ` data-a="view|${view}" style="cursor:pointer"` : ""}>${once(`cb${kind}${disc}`, () => A.B4.cardBack(kind, 58, 82, disc))}<span class="dkn4">${n}</span></div>`;
-  return [`<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div>`, `<div class="wt4">${once(`war${g.war}`, () => A.B4.warTrack(g.war, 128))}</div>`, `<div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`];
+  return [`<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div>`, `<div class="wt4">${once(`war${g.war}`, () => A.B4.warTrack(g.war, 128))}</div>`, `<div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`, `<div class="dk4 invs">${inv.join("")}</div>`];
 }
 
 // ------------------------------------------------------------------ the map: heroes and the places you can walk to
@@ -384,7 +389,8 @@ function heldChips(p, seat) {
       const c = card(h.id) || card("held:" + h.hk);
       const icon = h.kind === "task" ? "flag" : h.kind === "trait" ? "scroll" : "hour";
       const ready = seat === mySeat() && legalOf("task").some((a) => a.i === i);
-      return `<span class="hchip${ready ? " go" : ""}" data-a="${ready ? "card" : "zoom"}|${h.id}" title="${esc(c.title)}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}</span>`;
+      const marks = c.marks ? [`: ${h.ch} of ${c.marks} markers`, `<i>${h.ch}</i>`] : ["", ""]; // it gathers markers
+      return `<span class="hchip${ready ? " go" : ""}${c.marks ? " gfch" : ""}" data-a="${ready ? "card" : "zoom"}|${h.id}" title="${esc(c.title)}${marks[0]}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}${marks[1]}</span>`;
     })
     .join("");
 }
@@ -422,11 +428,13 @@ function planHtml(p, players, seat) {
 }
 /** On the desktop the player cards share the height of the table: chips that find no room there are counted on a last
  * one ("+3 more"), which opens the hero sheet. On a phone the card grows and shows them all. */
+let faces = 0; // web fonts that came in late change the width of words: measure again
+document.fonts.addEventListener("loadingdone", () => (faces++, S.hooks.render()));
 function fitChips() {
   for (const box of document.querySelectorAll(".dchips")) {
     const chips = [...box.children];
     const more = chips.pop();
-    const now = `${$("vp").className} ${box.clientWidth} ${chips.map((c) => c.textContent)}`;
+    const now = `${faces} ${$("vp").className.split(" ").filter((c) => c === "cmp" || c === "up")} ${box.clientWidth} ${chips.map((c) => c.textContent)}`;
     if (box._fit?.now === now && box._fit.html === box.innerHTML) continue; // as it was left last time
     for (const c of chips) c.hidden = false;
     more.hidden = true;

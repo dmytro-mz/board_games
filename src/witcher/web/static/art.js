@@ -397,11 +397,11 @@ function cardQuest(o) {
   <div class="k3tabs">${o.v.map((v) => `<div><span>${v}</span></div>`).join('')}</div></div>`;
 }
 const medal3 = (inner, c1 = '#3a3430', c2 = '#0c0a08') => `<div class="k3med" style="--m1:${c1};--m2:${c2}"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
-function cardInv(o) { return `<div class="k3 k3i${o.setback ? ' k3sb' : ''}">${ribbon3(o.setback ? 'Setback' : 'Investigation', o.setback ? 'foul' : o.rc === C.red ? 'combat' : o.rc === C.blue ? 'magic' : 'diplomacy')}<div class="k3hd"><div class="k3ti">${o.title}</div></div><div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.trait ? `<div class="k3trait">${o.trait}</div>` : ''}</div>`; }
+function cardInv(o) { return `<div class="k3 k3i${o.setback ? ' k3sb' : ''}">${ribbon3(o.setback ? 'Setback' : 'Investigation', o.setback ? 'foul' : o.rc === C.red ? 'combat' : o.rc === C.blue ? 'magic' : 'diplomacy')}<div class="k3hd"><div class="k3ti">${o.title}</div></div><div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.trait ? `<div class="k3trait">${o.trait}</div>` : ''}${o.marks ? markers3(o.m || 0, o.marks) : ''}</div>`; }
 function cardFoul(o) { return `<div class="k3 k3f">${ribbon3('Foul Fate', 'foul')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.skull('#e8e2f0', '#1a1620'))}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
 function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
-const markers3 = (m) => `<div class="k3mk">${Array.from({ length: 3 }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}"></span>`).join('')}</div>`;
-function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div>${markers3(o.m || 0)}</div>`; }
+const markers3 = (m, n = 3) => `<div class="k3mk">${Array.from({ length: n }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}"></span>`).join('')}</div>`;
+function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
 
 /* ---------------- monster tokens ---------------- */
 let _mid = 0;
@@ -663,6 +663,9 @@ const B4 = (() => {
       ${discard ? `<path d="M${w} 0V${h}H0Z" fill="#000" opacity=".86"/><path d="M${w} 0L0 ${h}" stroke="#2a1006" stroke-width="1.2"/>` : ''}</svg>`;
   };
 
+  /* a small face-down investigation card in the colour of its deck, for its discard pile */
+  const invBack = (col, disc, w = 36, h = 51) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}<rect width="${w}" height="${h}" rx="2.5" fill="url(#b4cop)"/><rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="${col}" stroke="#2a1006"/><path d="M${w - 3} 3V${h - 3}H3Z" fill="#000" opacity=".55"/><g transform="translate(${w / 2} ${h / 2})">${disc}</g></svg>`;
+
   /* ---- war track: inverted pentagon, five spaces clockwise from the top ---- */
   const warTrack = (at = 1, size = 150) => {
     const c = [100, 92], R = 98, V = [90, 162, 234, 306, 18].map((d) => [c[0] + R * Math.cos(d * Math.PI / 180), c[1] + R * Math.sin(d * Math.PI / 180)]);
@@ -748,7 +751,7 @@ const B4 = (() => {
     </g>`;
   };
 
-  return { defs, skull, crown, wolf, sunShield, coin, cardBack, warTrack, zone, token, standee, SYM };
+  return { defs, skull, crown, wolf, sunShield, coin, cardBack, invBack, warTrack, zone, token, standee, SYM };
 })();
 /* ---- small tokens (svg strings, s = pixel size) ---- */
 const HEART_P = 'M50 86C22 66 10 50 10 34C10 22 19 13 30 13C39 13 46 18 50 25C54 18 61 13 70 13C81 13 90 22 90 34C90 50 78 66 50 86Z';

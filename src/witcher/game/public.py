@@ -103,6 +103,8 @@ def cards_public() -> dict[str, Any]:
             "trait": c["trait"],
             "text": describe(c["ops"]),
             "enemy": battle_of(c["ops"]),
+            # how many markers it gathers while it is kept (A Breakthrough, Urgent Pursuit)
+            "marks": next((C.HELD[op[1]].get("max", 0) for op in c["ops"] if op[0] == "hold"), 0),
         }
     for cid, c in C.FATE.items():
         out[cid] = {

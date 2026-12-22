@@ -21,7 +21,24 @@ sys.path.insert(0, str(Path(__file__).parents[2] / "scripts" / "witcher"))
 from demo import prepare, serving
 from fits import tiny, unfit
 from playwright.async_api import Page, async_playwright, expect
-from shot import CHROME, away, back, clean, faces, on_screen, own, pick_of_five, reroll, resolve, show, signs
+from shot import (
+    CHROME,
+    away,
+    back,
+    clean,
+    faces,
+    obstacles,
+    on_screen,
+    own,
+    pick_of_five,
+    region_taken,
+    reroll,
+    resolve,
+    show,
+    signs,
+    where_to,
+    which_region,
+)
 
 from boardgames.testing import game_app
 from witcher.game import cards as C
@@ -609,5 +626,280 @@ def test_a_new_name_reaches_the_table():
             await page.wait_for_selector(".v-lobby .seatr")
             await page.wait_for_timeout(250)
             assert await unfit(page) == [], (w, h)
+
+    play(scene)
+
+
+# ------------------------------------------------------------------ what was drawn or rolled is seen, then what follows
+# notes when each thing over the board was in sight, and how long a card lay flat (turned over) before it began to fade
+CLOCK = """() => {
+  const log = (window.__log = []), t0 = performance.now();
+  const what = ".reveal, .bres, .v-battle, .v-over, .v-pick, .dock:not(.wait)";
+  const look = () => {
+    const t = performance.now() - t0;
+    for (const e of document.querySelectorAll(what)) {
+      if (getComputedStyle(e).visibility === "hidden" || e.classList.contains("out")) continue;
+      let r = log.find((x) => x.e === e);
+      if (!r) log.push((r = { e, kind: e.className.split(" ").pop(), text: e.textContent, from: t }));
+      const face = e.querySelector(".rface"), turn = face && getComputedStyle(face).transform;
+      if (!r.flat && (!face || turn === "none" || turn === "matrix(1, 0, 0, 1, 0, 0)")) r.flat = t;
+      r.to = t;
+    }
+    requestAnimationFrame(look);
+  };
+  look(); }"""
+SEEN = "window.__log.map(({ kind, text, from, flat, to }) => ({ kind, text, from, read: to - flat, to }))"
+
+
+async def seen(page: Page, wait: int) -> list[dict[str, Any]]:
+    await page.wait_for_timeout(wait)
+    return await page.evaluate(SEEN)
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_a_drawn_card_can_be_read_and_a_click_puts_it_away(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        await page.evaluate(CLOCK)
+        card = "TMD_13"  # rolls dice: the result waits for the card on a phone
+        tell(room, {"e": "invcard", "s": s, "card": card}, rolled(s, card))
+        await page.wait_for_selector(".bres", timeout=8000)
+        await page.wait_for_function("!document.querySelector('.reveal')")
+        tell(room, {"e": "ffcard", "s": 1 - s, "card": "BFC_7"})
+        await page.wait_for_function("window.__log.filter((r) => r.kind === 'reveal').length === 2")
+        await page.wait_for_function("!document.querySelector('.reveal')")
+        own, other = [r for r in await page.evaluate(SEEN) if r["kind"] == "reveal"]
+        assert own["read"] >= 2400 and other["read"] >= 1400, (own, other)
+        tell(room, {"e": "invcard", "s": s, "card": "TMD_5"})
+        await page.click(".reveal")
+        await expect(page.locator(".reveal")).to_have_count(0, timeout=1000)
+
+    play(scene, size=size, motion="no-preference")
+
+
+def full_moon(room: Room) -> None:
+    """Full Moon makes the player fight the monster of their region, with a card to play."""
+    g, s = clean(room)
+    own(g, "ESC_1")
+    g.Z[g.region(s)] = {"ff": 0, "mon": [{"id": "ESC_1", "up": 1}]}
+    g.P[s]["dev"] = [{"id": "XPTC_4", "ch": 1}]
+    moon = next(i for i, c in C.FATE.items() if c["title"] == "Full Moon")
+    for deck in (g.ffdeck, g.ffdisc):
+        deck[:] = [c for c in deck if c != moon]
+    g.ffdeck.append(moon)
+    faces(g, "sword", "shield", "sword", "ritual")
+    resolve(room, [("ffcard", 1)], s)
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_the_card_that_brings_a_battle_is_read_before_it_and_named_in_it(size):
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        await page.evaluate(CLOCK)
+        full_moon(room)
+        await page.wait_for_selector(".v-battle", state="visible", timeout=9000)
+        card, battle = [r for r in await seen(page, 100) if r["kind"] in ("reveal", "v-battle")]
+        assert "Full Moon" in card["text"] and card["read"] >= 2400 and card["to"] <= battle["from"]
+        await expect(page.locator(".v-battle .mh .why b")).to_have_text("Full Moon")
+        assert await unfit(page) == []
+        assert await on_screen(page, ".v-battle .mh .why b")
+        await page.click(".v-battle .mh .why b")  # and can be read again
+        await expect(page.locator(".v-zoom .k3ti")).to_have_text("Full Moon")
+        await page.keyboard.press("Escape")
+        # a click on the card brings the battle at once
+        clean(room)
+        show(room)
+        await expect(page.locator(".v-battle")).to_have_count(0)
+        full_moon(room)
+        await page.click(".reveal")
+        await expect(page.locator(".v-battle")).to_be_visible(timeout=700)
+
+    play(scene, size=size, motion="no-preference")
+
+
+@pytest.mark.parametrize("size", [DESKTOP, UPRIGHT])
+def test_the_last_fight_is_seen_before_the_end_of_the_game(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        g = room.game
+        own(g, "ESC_8")
+        g.Z[g.region(s)] = {"ff": 0, "mon": [{"id": "ESC_8", "up": 0}]}
+        g.turn.update(n=2, acts=["travel", "rest"])
+        g.final_by, g.final_left = 1 - s, []
+        await page.evaluate(CLOCK)
+        room._apply(s, {"t": "end"})
+        assert g.over
+        await page.wait_for_selector(".v-over", state="visible", timeout=9000)
+        result, over = [r for r in await seen(page, 100) if r["kind"] != "turn"][:2]
+        assert "Cockatrice" in result["text"] and over["kind"] == "v-over"
+        assert result["to"] - result["from"] >= 2500 and result["to"] <= over["from"]
+
+    play(scene, size=size, motion="no-preference")
+
+
+@pytest.mark.parametrize("size", [DESKTOP, UPRIGHT])
+def test_clicking_through_cards_and_results_brings_the_question_at_once(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        g = room.game
+        g.events = [{"e": "ffcard", "s": s, "card": "BFC_7"}, rolled(s, "XPGC_1"), {"e": "final", "s": s}]
+        resolve(room, [("fate", 1, False)], s)
+        for sel in (".reveal", ".bres"):
+            await page.click(f"{sel}:not(.out)")
+        await expect(page.locator(".dock .opt.go").first).to_be_visible(timeout=2500)  # after "Final round!"
+        # the turn goes on while something is still told: no question of yours is left hidden behind it
+        full_moon(room)
+        await page.wait_for_selector(".reveal")
+        seat_with(room)
+        await expect(page.locator("#modal.wait, #dockw.wait")).to_have_count(0)
+
+    play(scene, size=size, motion="no-preference")
+
+
+def test_a_dialog_the_player_opens_is_not_held_back_with_the_question():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        full_moon(room)
+        await page.wait_for_selector(".reveal")
+        await expect(page.locator(".v-battle")).to_be_hidden()
+        await page.click(".hero.me .av", position={"x": 5, "y": 5})
+        await expect(page.locator(".v-hero")).to_be_visible()
+
+    play(scene, motion="no-preference")
+
+
+@pytest.mark.parametrize("size", [(667, 375), PHONE, (740, 360), (375, 667), (360, 640), UPRIGHT, TABLET, (800, 600)])
+def test_a_question_leaves_in_view_what_it_asks_about(size):
+    async def scene(page: Page, room: Room) -> None:
+        for ask in (which_region, obstacles, region_taken, where_to):
+            seat_with(room)
+            room._step += 1
+            ask(room)
+            await page.wait_for_selector(".dock:not(.wait)")
+            await page.wait_for_timeout(300)
+            assert await unfit(page) == [], ask.__name__
+        # a zone itself answers, and so does the last button
+        seat_with(room)
+        room._step += 1
+        which_region(room)
+        await page.wait_for_selector(".zone4.go")
+        assert await on_screen(page, ".dock .opt.go") and await on_screen(page, ".zone4.go")
+        await page.locator(".zone4.go").last.click()
+        await expect(page.locator(".dock:not(.wait)")).to_have_count(0)
+
+    play(scene, size=size)
+
+
+@pytest.mark.parametrize("size", [DESKTOP, (667, 375), (360, 640)])
+def test_the_way_back_to_the_battle_is_never_covered(size):
+    async def scene(page: Page, room: Room) -> None:
+        for ops in ([("hurt", 1, 0, False)], [("rfate", "any", 1)]):
+            next_turn(room)
+            signs("sword", "shield", "shield", "sign")(room)
+            room._step += 1
+            resolve(room, ops, room.game.bt["who"], card="TCD_2")
+            await page.click(".v-battle [data-a=aside]")
+            await page.wait_for_selector("[data-a=asideback]")
+            await page.wait_for_timeout(200)
+            assert await unfit(page) == []
+            assert await on_screen(page, "[data-a=asideback]")
+            await page.click("[data-a=asideback]")
+            await expect(page.locator(".v-battle")).to_be_visible()
+
+    play(scene, size=size, heroes=("geralt", "triss"))
+
+
+def test_only_cards_that_take_markers_show_places_for_them():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        marks = await page.evaluate("""async () => {
+          const at = performance.getEntriesByType("resource").map((e) => e.name).find((n) => n.endsWith("/cards.js"));
+          const { cardFace } = await import(at);
+          const cards = await (await fetch(location.pathname.replace(/\\/r\\/.*/, "/api/config"))).json();
+          const box = document.createElement("div");
+          const count = (id) => ((box.innerHTML = cardFace(id, { ch: 0 })), box.querySelectorAll(".k3mk .mrk").length);
+          const kinds = ["dev", "companion", "inv"];
+          return Object.entries(cards.cards).filter(([, c]) => kinds.includes(c.kind))
+            .map(([id, c]) => [id, count(id), c.kind === "dev" ? (c.chargeable ? 3 : 0) : c.marks || 0]); }""")
+        assert len(marks) > 100 and [m for m in marks if m[1] != m[2]] == []
+
+    play(scene)
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_words_typed_survive_a_question(size):
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        open_log = "#b3" if size == DESKTOP else "[data-a='tab|log']"
+        await page.click(open_log)
+        await page.fill("#chatin", "Two reds for a blue?")
+        room._step += 1
+        offered(room)
+        await page.wait_for_selector(".dock .btn.pri")
+        if size != DESKTOP:
+            await expect(page.locator("#chatin")).to_have_count(0)
+            await page.click(open_log)
+        await expect(page.locator("#chatin")).to_have_value("Two reds for a blue?")
+        await page.press("#chatin", "Enter")
+        await expect(page.locator(".msg.me")).to_contain_text("Two reds for a blue?")
+        await expect(page.locator("#chatin")).to_have_value("")
+        # a new name half typed
+        next_turn(room)
+        for _ in range(2):
+            await page.evaluate("document.querySelector('[data-a=menu]').click()")
+            await page.click("[data-a=rename]")
+            if _ == 0:
+                await page.fill("#newname", "Dandeli")
+                offered(room)
+                await expect(page.locator("#newname")).to_have_count(0)
+        await expect(page.locator("#newname")).to_have_value("Dandeli")
+
+    play(scene, size=size)
+
+
+@pytest.mark.parametrize("size", [DESKTOP, PHONE, UPRIGHT])
+def test_a_card_that_was_resolved_can_be_read_again(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        g = room.game
+        for pile in (*g.idecks.values(), *g.idisc.values()):
+            pile[:] = [c for c in pile if c != "TMD_13"]
+        g.idecks["b"].append("TMD_13")
+        resolve(room, [("inv", "b", 1, 0)], s)
+        room._narrate()
+        await page.keyboard.press("Escape")
+        await expect(page.locator(".reveal:not(.out)")).to_have_count(0)
+        if size != DESKTOP:
+            await page.click("[data-a='tab|map']")
+        await page.locator(".pile4.inv[data-a='view|b']").click()
+        await expect(page.locator(".v-pile .k3ti").first).to_have_text(C.INV["TMD_13"]["title"])
+        assert await unfit(page) == []
+        await page.click(".piles [data-a='view|ffd']")
+        await expect(page.locator(".piles .on")).to_contain_text("Foul fate")
+        await page.keyboard.press("Escape")
+        await page.click("#b3" if size == DESKTOP else "[data-a='tab|log']")
+        await page.locator(".le[data-a]").last.click()
+        await expect(page.locator(".v-zoom .k3ti")).to_have_text(C.INV["TMD_13"]["title"])
+        await page.keyboard.press("Escape")
+        # the log goes back to its first line
+        assert await page.evaluate("""() => { const f = document.getElementById("stream"); f.scrollTop = 0;
+          return f.scrollHeight > f.clientHeight
+            && f.firstChild.getBoundingClientRect().top >= f.getBoundingClientRect().top; }""")
+
+    play(scene, size=size)
+
+
+def test_a_foul_fate_token_that_comes_to_the_sheet_says_why():
+    async def scene(page: Page, room: Room) -> None:
+        seat_with(room)
+        region_taken(room)
+        await expect(page.locator(".dock .srcc")).to_have_text("The war track advances")
+        await expect(page.locator(".dock .sub2")).to_contain_text("Your region already has a foul fate token")
+        s = next_turn(room)
+        card = next(i for i, c in C.FATE.items() if c["title"] == "War at Your Doorstep")
+        room.game.Z[room.game.region(s)]["ff"], room.game.war = 1, 1
+        resolve(room, C.FATE[card]["ops"], s, card=card)
+        await expect(page.locator(".dock .srcc")).to_have_text("War at Your Doorstep")
+        await expect(page.locator(".dock .sub2")).to_contain_text("The war track advances. Your region already has")
 
     play(scene)

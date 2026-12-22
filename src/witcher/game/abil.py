@@ -231,6 +231,6 @@ class Abil:
         if ops:
             self.push(ops, ctx)
         if paid:
-            self.push(paid, self.ctx(seat))
+            self.push(paid, self.ctx(seat, src=inst["id"]))
         if x["src"] == "dev" and card["trait"] == "Spell" and cost.get("ch"):
             self.push([("ring_offer", inst["id"])], self.ctx(seat))
