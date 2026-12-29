@@ -379,6 +379,8 @@ function sel() {
 /* What a stroke changes: a line never overwrites the opposite kind unless it starts on it; white erases anything. */
 function stroke() {
   const a = G.drag; if (!a) return []; const cells = sel(), from = G.shown[cells[0]], v = a.v;
+  /* started on a cell of the tool's own kind: the line cleans cells of that kind and leaves the rest (automatic cancels stay) */
+  if (a.clean) return cells.filter(i => G.g[i] === a.clean && !(a.clean === CROSS && (G.rowDone[Math.floor(i / G.p.w)] || G.colDone[i % G.p.w]))).map(i => [i, a.clean, EMPTY]);
   return cells.filter(i => { const o = G.shown[i]; return v === EMPTY || (v === DOT ? o === EMPTY || o === DOT : v === FILL ? o !== CROSS || from === CROSS : o !== FILL || from === FILL); }).filter(i => G.g[i] !== v).map(i => [i, G.g[i], v]);
 }
 /* The live line: its ends (grown over filled cells it touches) and the number shown. While filling, that number is the
@@ -500,7 +502,8 @@ cv.addEventListener("pointerdown", e => {
   if (n) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {} G.nd = {...n, i0: n.i, btn: e.button, val: !(n.row ? G.rowOff : G.colOff)[n.l][n.i]}; draw(); return; }
   if (e.button === 2 && !opt.right) return;
   const q = at(e); if (!q) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {}
-  G.drag = {x0: q.x, y0: q.y, ...q, v: e.button === 2 ? CROSS : G.tool, btn: e.button}; draw();
+  const kind = e.button === 2 ? CROSS : G.tool, same = kind !== EMPTY && G.shown[q.y * G.p.w + q.x] === kind;
+  G.drag = {x0: q.x, y0: q.y, ...q, v: same ? EMPTY : kind, clean: same ? kind : 0, btn: e.button}; draw();
 });
 cv.addEventListener("pointermove", e => {
   if (!G || G.solved) return;
