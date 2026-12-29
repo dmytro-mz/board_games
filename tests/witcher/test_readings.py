@@ -136,6 +136,23 @@ def test_teleportation_moves_the_war_track_once_the_journey_is_over():
     assert not g.Z[here]["ff"] and not g.Z[here]["mon"]  # the obstacle waits where the journey ended
 
 
+@pytest.mark.parametrize(("routes", "added", "cards"), [(2, 1, 0), (3, 2, 0), (4, 2, 1)])
+def test_routes_added_by_teleportation_draw_no_foul_fate_card(routes, added, cards):
+    """The publisher's answer to a player (FFG forum, 28 June 2016): 1 + 1 and 1 + 2 routes draw none, 2 + 2 one."""
+    g = ready(("triss", "geralt"))
+    dev(g, 0, XPTC_6=1)
+    do(g, t="act", r="travel")
+    answer(g, "choose", t="pick", i=0)
+    assert all(o["add"] == min(2, o["n"] - 1) for o in g.pending["opts"])
+    way = next(o for o in g.pending["opts"] if o["n"] == routes and not o["gold"])
+    assert way["add"] == added
+    put_card_on_top(g.ffdeck, "BFC_17")
+    war, seen = g.war, len(g.ffdisc)
+    do(g, t="go", to=way["to"], n=routes)
+    finish_prompts(g)
+    assert g.war != war and len(g.ffdisc) == seen + cards
+
+
 def test_only_one_card_settles_a_journey():
     g = ready(("triss", "geralt"))
     dev(g, 0, XPTC_6=1)

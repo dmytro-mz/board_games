@@ -1,6 +1,32 @@
-/* The pictures of the game, drawn in code (all art is original): the map overlay, hero portraits, tokens, dice, cards.
-   Generated once from the design mock-up scripts; every function returns SVG/HTML strings. */
+/* The pictures of the game. Monsters and heroes are painted pictures (art/*.avif); the map overlay, tokens, dice and cards
+   are drawn in code.
+   The drawings were generated once from the design mock-up scripts; every function returns SVG/HTML strings. */
+import { bust } from "./busts.js";
 const MAP_URL = new URL("map.avif", import.meta.url).href;
+/* a monster: <name>-card (672x504), <name>-token (258x192); a hero: <id>-portrait (600x800), <id>-avatar (256x256) */
+const artUrl = (name) => new URL(`art/${name}.avif`, import.meta.url).href;
+/* The painted pictures may be missing (their folder is not in the repository): then our own drawings stand in, never the
+   browser's sign for a broken picture. One picture is tried before the first view is drawn and speaks for the folder; a
+   single one that fails later is noted when it does, and the page draws itself again. */
+let noPictures = false;
+const failed = new Set();
+const hasPicture = (name) => !noPictures && !failed.has(name);
+/* part of the name of every drawing that is kept for later: it changes when a picture turns out to be missing */
+const pictureState = () => (noPictures ? 'drawn' : failed.size);
+function findPictures(redraw) {
+  addEventListener('error', (e) => { /* on its way down: the error of a picture does not come back up */
+    const el = e.target, name = /\/art\/([\w-]+)\.avif/.exec(el.src || el.href?.baseVal || '')?.[1];
+    if (!name || !hasPicture(name)) return;
+    failed.add(name);
+    redraw();
+  }, true);
+  return new Promise((done) => {
+    const first = new Image();
+    first.onload = () => done();
+    first.onerror = () => done(noPictures = true);
+    first.src = artUrl('geralt-avatar');
+  });
+}
 /* ---- lib.js ---- */
 /* Original vector art for the Witcher Adventure Game mockup. Nothing here is copied from any published artwork. */
 const rng = (seed) => { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -12,7 +38,8 @@ const I = {
   shield: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.2" stroke-linejoin="round" fill="none"><path d="M16 3l10 4v8c0 6-4.500 10-10 14C10.500 25 6 21 6 15V7z"/><path d="M16 3v26M6 13h20" stroke-width="1.400" opacity=".7"/><path d="M16 3l10 4v6H16z M6 13h10v2c0 6-4 10-0 0z" fill="${c}" fill-opacity=".30" stroke="none"/></g>`,
   dodge: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M16 3l10 4v8c0 6-4.500 10-10 14C10.500 25 6 21 6 15V7z"/><path d="M10 16h11M17 11l5 5-5 5"/></g>`,
   ritual: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2.500 16C7 9.500 11.500 7 16 7s9 2.500 13.500 9c-4.500 6.500-9 9-13.500 9S7 22.500 2.500 16z"/><circle cx="16" cy="16" r="4.200" fill="${c}" fill-opacity=".25"/><path d="M16 2v3M7 5l1.500 2.500M25 5l-1.500 2.500" opacity=".8"/></g>`,
-  sign: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M16 4l11.500 21H4.500z"/><path d="M16 11v8M11 22h10" opacity=".9"/><circle cx="16" cy="19.500" r="1.800" fill="${c}"/><path d="M9 28h14" opacity=".6"/></g>`,
+  /* the hand with the triangle, as on the dice (F5 below), drawn for the size of a letter: fewer and wider shapes */
+  sign: (c = 'currentColor') => `<g><path fill="${c}" d="M8 20V7.7a1.7 1.7 0 0 1 3.4 0V20zM12.8 20V4.2a1.8 1.8 0 0 1 3.6 0V20zM17.8 20V5.2a1.8 1.8 0 0 1 3.6 0V20zM22.8 20V8.8a1.6 1.6 0 0 1 3.2 0V20zM8 24 3.2 15.8a2.2 2.2 0 0 1 3.8-2.2L11.5 20zM8 16.5H26V21C26 25.5 24 27 23.5 30H11C10.500 27 8 26 8 21z"/><path d="M17 12.400 25 26.200H9z" fill="#120d0a" stroke="#120d0a" stroke-width="3.200" stroke-linejoin="round"/><path d="M17 13.800 23.600 25.200H10.400z" fill="none" stroke="${c}" stroke-width="2.200" stroke-linejoin="round"/></g>`,
   skull: (c = 'currentColor') => `<g fill="${c}"><path d="M16 3C9.500 3 5 7.500 5 13.500c0 3.500 1.600 5.800 3.500 7.200V25c0 1 .8 2 2 2h11c1.200 0 2-1 2-2v-4.300c1.900-1.400 3.500-3.700 3.500-7.200C27 7.500 22.500 3 16 3z"/><g fill="#0b0f15"><circle cx="11.500" cy="14.500" r="3"/><circle cx="20.500" cy="14.500" r="3"/><path d="M16 17.500l-2 4h4z"/></g><g stroke="#0b0f15" stroke-width="1.200"><path d="M12.500 25v-3M16 25v-3M19.500 25v-3"/></g></g>`,
   heart: (c = 'currentColor') => `<path fill="${c}" d="M16 28C5 20 3 14.500 3 10.500 3 6.500 6 4 9.500 4c2.700 0 5 1.500 6.500 4C17.500 5.500 19.800 4 22.500 4 26 4 29 6.500 29 10.500c0 4-2 9.500-13 17.500z"/>`,
   coin: (c = '#d6b25e') => `<g><circle cx="16" cy="16" r="13" fill="${c}"/><circle cx="16" cy="16" r="13" fill="none" stroke="#7a5c1c" stroke-width="1.500"/><circle cx="16" cy="16" r="9.500" fill="none" stroke="#7a5c1c" stroke-width="1" opacity=".8"/><path d="M10.500 20l1-7 3 3 1.500-5 1.500 5 3-3 1 7z" fill="#7a5c1c"/></g>`,
@@ -25,6 +52,8 @@ const I = {
   crown: (c = 'currentColor') => `<g fill="${c}"><path d="M4 24L2 9l7 6 7-10 7 10 7-6-2 15z"/><rect x="4" y="25" width="24" height="3" rx="1"/></g>`,
   zoomin: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M14 10v8M10 14h8"/></g>`,
   zoomout: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M10 14h8"/></g>`,
+  full: (c = 'currentColor') => `<path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  unfull: (c = 'currentColor') => `<path d="M12 5v7H5M27 12h-7V5M20 27v-7h7M5 20h7v7" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   book: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M5 6c4-1.500 8-1.500 11 1 3-2.500 7-2.500 11-1v19c-4-1.500-8-1.500-11 1-3-2.500-7-2.500-11-1z"/><path d="M16 7v19"/></g>`,
   trade: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h20M20 6l5 5-5 5M27 21H7M12 16l-5 5 5 5"/></g>`,
   moon: (c = 'currentColor') => `<path fill="${c}" d="M24 20A11 11 0 0112 5a11 11 0 1012 15z"/>`,
@@ -73,8 +102,23 @@ const LOC = {
   Maribor: { x: 940, y: 1090, reg: 'yellow', lead: 'p' },
 };
 const REG = { red: '#c4574a', gray: '#8f99a6', purple: '#8a62c4', blue: '#4d8fd1', yellow: '#cfa845', green: '#5e9d5c' };
+/* The sign of each region, in a box of 18 around 0 0: six outlines that differ without their colour and at 10 pixels.
+   A diamond, a mountain, an hourglass, waves, the sun's ring, a hammer. */
+const REGSIGN = {
+  red: 'M0 -9L9 0L0 9L-9 0Z', gray: 'M0 -8.5L9 7.5H-9Z', purple: 'M-7.5 -8H7.5L1.6 0L7.5 8H-7.5L-1.6 0Z',
+  blue: 'M-9 -3.6Q-4.5 -9.6 0 -5.2T9 -6.4V-2.4Q4.500 3 0 -1.2T-9 .4ZM-9 4.8Q-4.5 -1.200 0 3.2T9 2V6Q4.500 11.400 0 7.2T-9 8.8Z',
+  yellow: 'M0 -8.6A8.6 8.6 0 1 1 0 8.6A8.6 8.6 0 1 1 0 -8.6ZM0 -4A4 4 0 1 0 0 4A4 4 0 1 0 0 -4Z',
+  green: 'M-9 -8.5H6.5L9.5 -5V-1.4H2.7V9H-2.7V-1.4H-9Z',
+};
+/* the sign on the colour of its region, where a dialog names one */
+const regSign = (reg, s = 20) => `<svg class="regs" width="${s}" height="${s}" viewBox="-14 -14 28 28" aria-hidden="true"><rect x="-13" y="-13" width="26" height="26" rx="6" fill="${REG[reg]}" stroke="#1a1208" stroke-opacity=".6" stroke-width="1.5"/><path d="${REGSIGN[reg]}" fill="#1a1208"/></svg>`;
 /* hero emblem tokens */
-const HERO = { geralt: { name: 'Geralt', col: '#c8404f', ico: 'wolf', dark: '#3a1015' }, triss: { name: 'Triss', col: '#3f93d8', ico: 'flame', dark: '#0f2740' }, dandelion: { name: 'Dandelion', col: '#8a5bd0', ico: 'lute', dark: '#26143f' }, yarpen: { name: 'Yarpen', col: '#d9a93a', ico: 'axe', dark: '#3a2a08' } };
+const HERO = {
+  geralt: { name: 'Geralt', col: '#c8404f', ico: 'wolf', dark: '#3a1015', light: '#e8eef4' },
+  triss: { name: 'Triss', col: '#3f93d8', ico: 'flame', dark: '#0f2740', light: '#ffb88a' },
+  dandelion: { name: 'Dandelion', col: '#8a5bd0', ico: 'lute', dark: '#26143f', light: '#f0e0ff' },
+  yarpen: { name: 'Yarpen', col: '#d9a93a', ico: 'axe', dark: '#3a2a08', light: '#ffd48a' },
+};
 /* Painted-map crop used as illustration backdrop (lobby, cards, monsters). */
 const ART_SPOTS = [[1750, 190], [920, 715], [675, 480], [1205, 1030], [1230, 395], [470, 760], [1775, 735], [415, 440], [750, 880], [1520, 860], [1640, 1150], [1000, 260]];
 function mapArt(ux, uy, z = 0.6, extra = '') {
@@ -112,7 +156,7 @@ function slots(L, tokens = []) {
 const ribbonW = (name) => Math.max(158, name.length * 16 + 70);
 function ribbon(name, L) {
   const w = ribbonW(name), h = 38, x = L.x - w / 2, y = L.y + 30, col = REG[L.reg], dk = shade(col, 0.62), lt = shade(col, 1.22);
-  const sym = { red: 'M0 -8l8 8-8 8-8-8z', gray: 'M0 -8L8 7H-8z', purple: 'M-7 -7H7L0 0 7 7H-7L0 0z', blue: 'M0 -8L8 7H-8z M0 -3L3.500 4H-3.500z', yellow: 'M0 8L8 -7H-8z', green: 'M0 8L8 -7H-8z M0 3L3.500 -4H-3.500z' }[L.reg];
+  const sym = REGSIGN[L.reg];
   return `<g class="lrib"><g transform="translate(0 3)" opacity=".5" filter="url(#blur2)"><rect x="${x - 14}" y="${y + 4}" width="${w + 28}" height="${h}" fill="#000"/></g>
   <path d="M${x - 24} ${y + 6}h30v${h}h-30l10 -${h / 2}z" fill="${dk}"/><path d="M${x + w + 24} ${y + 6}h-30v${h}h30l-10 -${h / 2}z" fill="${dk}"/>
   <path d="M${x + 6} ${y + h + 6}l-10 0 10 -6z" fill="#000" opacity=".5"/><path d="M${x + w - 6} ${y + h + 6}l10 0 -10 -6z" fill="#000" opacity=".5"/>
@@ -156,86 +200,29 @@ function mapOverlay() {
   let under = '', road = '';
   for (const [, , P] of RT) { const d = smoothPath(P); under += `<path d="${d}" stroke="#000" stroke-opacity=".5" stroke-width="16" fill="none" stroke-linejoin="round" stroke-dasharray="20 6" stroke-dashoffset="2" filter="url(#blur2)"/><path d="${d}" stroke="#170e03" stroke-width="12.5" fill="none" stroke-dasharray="19.5 6.5" stroke-dashoffset="1.75"/>`; road += `<path d="${d}" stroke="#f7c92e" stroke-width="8" fill="none" stroke-dasharray="16 10"/><path d="${d}" stroke="#fff6b8" stroke-opacity=".75" stroke-width="2" fill="none" stroke-dasharray="16 10" transform="translate(-.8 -1.6)"/>`; }
   s += under + road;
-  for (const [x, y] of COINS) s += `<g transform="translate(${x - 31} ${y - 31}) scale(.62)">${B4.coin()}</g>`;
+  for (const [x, y] of COINS) s += `<g data-h="sea" transform="translate(${x - 31} ${y - 31}) scale(.62)">${B4.coin()}</g>`;
   const order = Object.entries(LOC).sort((a, b) => a[1].y - b[1].y);
-  for (const [n, L] of order) s += `<g class="loc" data-n="${n}">${slots(L)}${ribbon(n, L)}</g>`;
+  for (const [n, L] of order) s += `<g class="loc" data-n="${n}" data-h="at.${n}">${slots(L)}${ribbon(n, L)}</g>`;
   return s + '</svg>';
 }
 /* ---- portraits.js ---- */
-/* Hero portrait medallions: lit silhouette busts on coloured enamel in a beaded bronze bezel. Original drawings. */
-/* Triss: a big curly mane — outline scalloped into curls, auburn light caught on the curls */
-const TRISS_HAIR = (() => {
-  const P = [[-15, 19], [-19, 13], [-20, 6], [-21, -1], [-20.4, -8], [-18.6, -14.6], [-15, -20.4], [-9.6, -25], [-3, -27.4], [4, -27], [10.6, -24.4], [15.6, -19.6], [19, -13.6], [20.6, -6.4], [21.2, 1], [20.6, 8], [19.4, 14], [16, 19.4]];
-  let d = `M${P[0][0]} ${P[0][1]}`;
-  for (let i = 1; i < P.length; i++) { const [x0, y0] = P[i - 1], [x1, y1] = P[i], mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - 6, l = Math.hypot(mx, my) || 1; d += `Q${(mx + (mx / l) * 3.4).toFixed(2)} ${(my + 6 + (my / l) * 3.4).toFixed(2)} ${x1} ${y1}`; }
-  d += 'L11 16 8 6 0 4-8 6-11 16Z';
-  return `<path d="${d}" fill="S"/>`;
-})();
-const TRISS_CURLS = (() => {
-  let s = ''; const C = [[-18, 12, 3.2, 200], [-19.6, 3, 3.4, 190], [-19.6, -6, 3.2, 200], [-17, -14, 3.4, 215], [-12.4, -21, 3.2, 235], [-6, -25.4, 3.4, 255], [1, -26.4, 3.2, 275], [8, -24.6, 3.4, 295], [13.6, -20, 3.2, 315], [17.6, -13, 3.4, 330], [19.4, -5, 3.2, 345], [20, 3, 3.4, 350], [18.6, 11, 3.2, 355], [-14.6, -2, 2.6, 180], [14.6, -2, 2.6, 0], [-13.4, 8, 2.6, 190], [13.6, 8, 2.6, 350]];
-  for (const [x, y, r, a] of C) { const a0 = (a - 70) * Math.PI / 180, a1 = (a + 70) * Math.PI / 180; s += `<path d="M${(x + Math.cos(a0) * r).toFixed(2)} ${(y + Math.sin(a0) * r).toFixed(2)}A${r} ${r} 0 0 1 ${(x + Math.cos(a1) * r).toFixed(2)} ${(y + Math.sin(a1) * r).toFixed(2)}" stroke="#ff9a5a" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/>`; }
-  return s;
-})();
-const BUST = {
-  // each: { body: path (silhouette, viewBox -32..32, shoulders at the bottom), extra: strokes drawn in silhouette colour, glow: [x,y,colour] }
-  geralt: {
-    body: 'M-31 34C-30 22-24 15-16 12-21 10-22 5-18 3L-11 6C-10 3-9.6-1-9.4-4-10.6-9-10.8-15-9.2-18.4-7-22.6-3.4-24 0-24S7-22.6 9.2-18.4C10.8-15 10.6-9 9.4-4 9.6-1 10 3 11 6L18 3C22 5 21 10 16 12 24 15 30 22 31 34Z',
-    extra: '<path d="M10 9 24-23M14.5 11 29-19" stroke="S" stroke-width="2.4" stroke-linecap="round"/><path d="M19.6-10.6l7.4 3.2M23.6-7.4l7.4 3.2" stroke="S" stroke-width="2.4" stroke-linecap="round"/><circle cx="25" cy="-25" r="2.2" fill="S"/><circle cx="30" cy="-21" r="2.2" fill="S"/>',
-    hair: '<path d="M-9.2-18.4C-12-13-12-2-12.6 8-11 6-9.6 2-9.2-3ZM9.2-18.4C12-13 12-2 12.6 8 11 6 9.6 2 9.2-3Z" fill="#e8eef4" opacity=".75"/><path d="M-7.6-19.6C-4-22.6 4-22.6 7.6-19.6" stroke="#e8eef4" stroke-width="1.6" fill="none" opacity=".7"/>',
-    medal: [0, 20], light: '#e8eef4',
-  },
-  triss: {
-    body: 'M-25 34C-24 25-19 19-12 16.4L-9 9.4C-9 6-8.6 2-8.4-2-9.6-6-9.8-12-8.4-16-6.4-20.4-3.2-21.6 0-21.6S6.4-20.4 8.4-16C9.8-12 9.6-6 8.4-2 8.6 2 9 6 9 9.4L12 16.4C19 19 24 25 25 34Z',
-    extra: TRISS_HAIR + '<path d="M-14 20C-17 16-19 12-20 8L-22.4 8.6C-21.6 13-19 18-15.6 22.6Z" fill="S"/><path d="M-20.4 8.6-21.6 4.4M-21.2 8.4-23.4 5.2M-21.8 8.6-24.4 6.6" stroke="S" stroke-width="1.2" stroke-linecap="round"/>',
-    hair: TRISS_CURLS,
-    smallOnly: '<g opacity=".85">' + TRISS_CURLS + '</g>',
-    glow: [-22.6, 1.6, '#9fe0ff'], light: '#ffb88a', under: '#7ad0ff',
-  },
-  dandelion: {
-    body: 'M-31 34C-32 24-28 16-20 13-24 9-22 4-16 5L-9 9C-9.6 5-9.8 1-9-3-10.4-8-10.2-13-8.4-15.6L8.4-15.6C10.2-13 10.4-8 9-3 9.8 1 9.6 5 9 9L16 5C22 4 24 9 20 13 28 16 32 24 31 34Z M-1.6 6.4 0 12 1.6 6.4Z',
-    extra: '<path d="M-15-13.6C-15-21-6-25.4 4-25.2 14-25 19-21 17.6-16.4 16.8-13.6 10-12.4 0-12.4S-15-11-15-13.6Z" fill="S"/><path d="M12-22C18-28 26-31 31-30 26-28 20-25 14-19.6Z" fill="S"/><path d="M-16 14-27-14M-27-14-31-15.6" stroke="S" stroke-width="2.6" stroke-linecap="round"/><path d="M-26-11-29.6-10M-24.6-7.6-28.4-6.6" stroke="S" stroke-width="1.3" stroke-linecap="round"/>',
-    hair: '<path d="M12.6-21.6C18-26.4 24-29 29.6-29.6" stroke="#f0e0ff" stroke-width="1" fill="none" opacity=".85"/><path d="M-14-15.6C-8-20 6-21 16.4-17.6" stroke="#f0e0ff" stroke-width="1.2" fill="none" opacity=".6"/>',
-    light: '#f0e0ff',
-  },
-  yarpen: {
-    body: 'M-34 34C-34 21-27 13-17 10.4-14 8.6-11.6 8-9.6 8-10 5-10.6 2-10.8-2-11.4-6-11.4-10-10.6-12.6L10.6-12.6C11.4-10 11.4-6 10.8-2 10.6 2 10 5 9.6 8 11.6 8 14 8.6 17 10.4 27 13 34 21 34 34Z',
-    extra: '<path d="M-12.6-11.2C-12.6-21.4-6.4-26.6 0-26.6S12.6-21.4 12.6-11.2Z" fill="S"/><path d="M-14.4-11.6H14.4V-8H-14.4Z" fill="S"/><path d="M-1.6-8H1.6V2H-1.6Z" fill="S"/>'
-      + '<path d="M-11-3C-16 6-15 15-10 21L-8.6 30-5.4 30-5 23C-2 25 2 25 5 23L5.4 30 8.6 30 10 21C15 15 16 6 11-3 6 2-6 2-11-3Z" fill="S"/>'
-      + '<path d="M-20 14-26-28" stroke="S" stroke-width="2.6" stroke-linecap="round"/><path d="M-25.4-25C-33-29-37-21-34-11-31.6-15-28.6-16.6-24.2-16Z" fill="S"/><path d="M-25-24.6-19.6-26-19.6-18.6-24.2-17.6Z" fill="S"/>',
-    hair: '<path d="M-11-3C-16 6-15 15-10 21L-8.6 30" stroke="#ffb070" stroke-width="1.3" fill="none" opacity=".85"/><path d="M-9 3C-12 10-10 16-7 21M9 3C12 10 10 16 7 21M-3 6C-3 12-2 17-1 22M3 6C3 12 2 17 1 22" stroke="#ffb070" stroke-width="1.1" fill="none" opacity=".75"/>'
-      + '<path d="M-34-12C-36-19-32-26-26-26" stroke="#e8eef4" stroke-width="1.2" fill="none" opacity=".9"/><path d="M-9-21C-6-24.6 4-25 8-21" stroke="#e8eef4" stroke-width="1.2" fill="none" opacity=".75"/>'
-      + '<path d="M-12.8-9.8H12.8" stroke="#ffe4a1" stroke-width=".6" stroke-dasharray="1 3" opacity=".9"/>',
-    always: '<rect x="-10.4" y="16.4" width="5.4" height="2.2" rx=".9" fill="#f0c860"/><rect x="5" y="16.4" width="5.4" height="2.2" rx=".9" fill="#f0c860"/><rect x="-9.4" y="20" width="5" height="1.8" rx=".8" fill="#c8a040"/><rect x="4.4" y="20" width="5" height="1.8" rx=".8" fill="#c8a040"/>',
-    light: '#ffd48a',
-  },
-};
+/* Hero medallions: the hero's round picture in a beaded bronze bezel with a ring in the hero's colour. */
+const portrait = (id) => (hasPicture(id + '-portrait') ? `<img src="${artUrl(id + '-portrait')}" alt="" decoding="async">` : `<svg class="bust" viewBox="-24 -31 48 62" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${bust(id, HERO[id])}</svg>`);
 let _pid = 0;
 function pawn2(id, r = 19, active) {
-  const h = HERO[id], B = BUST[id], k = 'p' + (++_pid), s = r / 26, small = r < 16;
-  const sil = `url(#${k}s)`, ext = B.extra.replace(/"S"/g, `"${sil}"`), extRim = B.extra.replace(/"S"/g, `"${B.light}"`);
-  const beads = small ? '' : Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return `<circle cx="${(Math.cos(a) * (r + 3.6)).toFixed(2)}" cy="${(Math.sin(a) * (r + 3.6)).toFixed(2)}" r="${(0.95 * s + 0.35).toFixed(2)}" fill="url(#${k}b)"/>`; }).join('');
+  const h = HERO[id], k = 'p' + (++_pid), s = r / 26, small = r < 16;
+  const beads = small ? '' : Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return `<circle cx="${(Math.cos(a) * (r + 3.6)).toFixed(2)}" cy="${(Math.sin(a) * (r + 3.6)).toFixed(2)}" r="${(0.95 * s + 0.35).toFixed(2)}" fill="url(#${k}b)" stroke="#3a2008" stroke-width=".4"/>`; }).join('');
   return `<g><defs>
-  <radialGradient id="${k}e" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="${h.col}"/><stop offset=".55" stop-color="${h.dark}"/><stop offset="1" stop-color="#050406"/></radialGradient>
-  <radialGradient id="${k}h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${B.light}" stop-opacity=".55"/><stop offset="1" stop-color="${B.light}" stop-opacity="0"/></radialGradient>
   <linearGradient id="${k}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe3b0"/><stop offset=".5" stop-color="#b07a3c"/><stop offset="1" stop-color="#4a2c12"/></linearGradient>
-  <clipPath id="${k}c"><circle r="${r}"/></clipPath><clipPath id="${k}f"><path d="${B.body}"/></clipPath><linearGradient id="${k}s" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#4a413c"/><stop offset=".45" stop-color="#1c1714"/><stop offset="1" stop-color="#060505"/></linearGradient><filter id="${k}g" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="4"/></filter><filter id="${k}g2" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="2"/></filter></defs>
-  
+  <clipPath id="${k}c"><circle r="${r}"/></clipPath></defs>
   <circle r="${r + 6.5}" fill="#000" opacity=".55" transform="translate(0 ${2.5 * s + 1})"/>
   <circle r="${r + 5.6}" fill="url(#${k}b)"/><circle r="${r + 5.6}" fill="none" stroke="#2a190b" stroke-width="${0.8 + s * 0.5}"/>${beads}
   <circle r="${r + 1.6}" fill="#1a0f06"/><circle r="${r + 0.8}" fill="none" stroke="#f3d79c" stroke-opacity=".55" stroke-width=".7"/>
-  <circle r="${r}" fill="url(#${k}e)"/>
-  <g clip-path="url(#${k}c)"><g transform="scale(${s}) translate(0 5) scale(.8)">
-    <ellipse cx="-2" cy="-8" rx="22" ry="20" fill="url(#${k}h)"/>
-    ${small ? '' : `<path d="M-40 40 40-40" stroke="${h.col}" stroke-opacity=".12" stroke-width="10"/>`}
-    <g transform="translate(-1.3 -1.3)" opacity=".85"><path d="${B.body}" fill="${B.light}"/>${extRim}</g>
-    <path d="${B.body}" fill="${sil}"/>${ext}<g clip-path="url(#${k}f)"><ellipse cx="-5" cy="-10" rx="7" ry="10" fill="${B.light}" opacity=".16"/><ellipse cx="-16" cy="22" rx="12" ry="8" fill="${B.light}" opacity=".08"/></g>
-    ${small ? '' : B.hair}${B.smallOnly && small ? B.smallOnly : ''}${B.always || ''}${B.under ? `<ellipse cx="-20" cy="10" rx="14" ry="16" fill="${B.under}" opacity=".22" filter="url(#${k}g)"/>` : ''}
-    ${B.medal ? `<circle cx="${B.medal[0]}" cy="${B.medal[1]}" r="2.6" fill="#c9ced6"/><circle cx="${B.medal[0] - 0.8}" cy="${B.medal[1] - 0.8}" r="1" fill="#fff"/>` : ''}
-    ${B.glow ? `<circle cx="${B.glow[0]}" cy="${B.glow[1]}" r="7" fill="${B.glow[2]}" opacity=".5" filter="url(#${k}g2)"/><circle cx="${B.glow[0]}" cy="${B.glow[1]}" r="2.6" fill="#fff"/>` : ''}
-  </g></g>
-  <circle r="${r}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="${1 + s}"/>
-  <path d="M${-r * 0.72} ${-r * 0.5}A${r * 0.86} ${r * 0.86} 0 0 1 ${r * 0.3} ${-r * 0.82}" stroke="#fff" stroke-opacity=".28" stroke-width="${1.4 * s + 0.4}" fill="none" stroke-linecap="round"/>
-  ${active ? `<circle r="${r + 8.2}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s}" opacity=".95"/><circle r="${r + 8.2}" fill="none" stroke="${B.light}" stroke-width="${0.5 * s + 0.3}" opacity=".8"/>` : ''}
+  <circle r="${r}" fill="${h.dark}"/>
+  ${hasPicture(id + '-avatar') ? `<image href="${artUrl(id + '-avatar')}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" clip-path="url(#${k}c)"/>` : `<g clip-path="url(#${k}c)"><g transform="scale(${s})">${bust(id, h, small)}</g></g>`}
+  <circle r="${r - 0.6 - s * 0.6}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s * 1.2}"/>
+  <circle r="${r}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="${0.6 + s * 0.6}"/>
+  ${active ? `<circle r="${r + 8.2}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s}" opacity=".95"/><circle r="${r + 8.2}" fill="none" stroke="${h.light}" stroke-width="${0.5 * s + 0.3}" opacity=".8"/>` : ''}
   </g>`;
 }
 /* ---- chrome.js ---- */
@@ -384,23 +371,23 @@ const QT = { combat: ['#b8323a', '#6e1018'], magic: ['#4f8fc8', '#1c3f6a'], dipl
 const ribbon3 = (label, t) => `<div class="k3rib" style="--r1:${QT[t][0]};--r2:${QT[t][1]}"><span>${label}</span></div>`;
 function cardQuest(o) {
   const t = o.qt || { Combat: 'combat', Magic: 'magic', Diplomacy: 'diplomacy' }[o.type] || 'combat';
-  const res = o.proofs ? o.proofs.map((p) => `<svg width="26" height="26" viewBox="0 0 32 32">${I.proof(p)}</svg>`).join('') : o.res || '';
-  const bot = (lab, inner, dn) => `<div class="k3bc"><div class="k3bl">${lab}</div><div class="k3bv${dn ? ' k3done' : ''}">${inner}</div></div>`;
+  const res = o.proofs ? o.proofs.map((p) => `<svg data-h="${p}p" width="26" height="26" viewBox="0 0 32 32">${I.proof(p)}</svg>`).join('') : o.res || '';
+  const bot = (lab, inner, dn, i) => `<div class="k3bc" data-h="${i === 2 ? 'sup' : 'side'}"><div class="k3bl">${lab}</div><div class="k3bv${dn ? ' k3done' : ''}" data-h="${o.h[i]}">${inner}</div></div>`;
   const cost = (c) => (c === 'go' ? `<svg width="30" height="30" viewBox="0 0 32 32">${I.goto()}</svg>` : `<b>${c[0]}</b><svg width="30" height="30" viewBox="0 0 32 32">${c[1] === 'gold' ? `<circle cx="16" cy="16" r="14.5" fill="#3a2a14"/><g transform="translate(5 4) scale(.7)">${I.pouch('#e8c062', '#3a2a14')}</g>` : I.lead(c[1])}</svg>`);
-  return `<div class="k3 k3q${o.cls ? ' ' + o.cls : ''}">${ribbon3(o.type, t)}<div class="k3vp"><i></i><b>${o.vp}</b></div>
+  return `<div class="k3 k3q${o.cls ? ' ' + o.cls : ''}">${ribbon3(o.type, t)}<div class="k3vp" data-h="main"><i></i><b>${o.vp}</b></div>
   <div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3fl">${o.flav}</div></div>
   <div class="k3s k3m"><h6>Main Quest</h6><div class="k3loc">Location: ${o.loc}<span class="k3pr">${res}</span></div><div class="k3tx">${o.main}</div></div>
   <div class="k3s"><h6>Side Quests</h6><div class="k3tx">${o.sides.map((s, i) => `<div class="k3li${o.done && o.done[i] ? ' k3ok' : ''}"><b>${i + 1}.</b> ${s}</div>`).join('')}</div></div>
   <div class="k3s"><h6>Support Quest</h6><div class="k3tx${o.done && o.done[2] ? ' k3ok' : ''}">${o.sup}</div></div>
   <div class="k3s"><h6>Consequences</h6><div class="k3tx"><i>${o.story || ''}</i> <b>${o.cons}</b></div></div>
-  <div class="k3bot">${[['Side Quest 1', 0, 'go'], ['Side Quest 2', 1, [2, 'r']], ['Support', 2, [3, 'p']]].map(([l, i, d]) => bot(l, cost(o.c ? o.c[i] : d), o.done && o.done[i])).join('')}</div>
-  <div class="k3tabs">${o.v.map((v) => `<div><span>${v}</span></div>`).join('')}</div></div>`;
+  <div class="k3bot">${[['Side Quest 1', 0, 'go'], ['Side Quest 2', 1, [2, 'r']], ['Support', 2, [3, 'p']]].map(([l, i, d]) => bot(l, cost(o.c ? o.c[i] : d), o.done && o.done[i], i)).join('')}</div>
+  <div class="k3tabs">${o.v.map((v, i) => `<div data-h="${i === 2 ? 'sup' : 'side'}"><span>${v}</span></div>`).join('')}</div></div>`;
 }
-const medal3 = (inner, c1 = '#3a3430', c2 = '#0c0a08') => `<div class="k3med" style="--m1:${c1};--m2:${c2}"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
+const medal3 = (key, inner, c1 = '#3a3430', c2 = '#0c0a08') => `<div class="k3med" data-h="${key}" style="--m1:${c1};--m2:${c2}"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
 function cardInv(o) { return `<div class="k3 k3i${o.setback ? ' k3sb' : ''}">${ribbon3(o.setback ? 'Setback' : 'Investigation', o.setback ? 'foul' : o.rc === C.red ? 'combat' : o.rc === C.blue ? 'magic' : 'diplomacy')}<div class="k3hd"><div class="k3ti">${o.title}</div></div><div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.trait ? `<div class="k3trait">${o.trait}</div>` : ''}${o.marks ? markers3(o.m || 0, o.marks) : ''}</div>`; }
-function cardFoul(o) { return `<div class="k3 k3f">${ribbon3('Foul Fate', 'foul')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.skull('#e8e2f0', '#1a1620'))}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
-function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3(I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
-const markers3 = (m, n = 3) => `<div class="k3mk">${Array.from({ length: n }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}"></span>`).join('')}</div>`;
+function cardFoul(o) { return `<div class="k3 k3f">${ribbon3('Foul Fate', 'foul')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3('ffc', I.skull('#e8e2f0', '#1a1620'))}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
+function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3('gfc', I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
+const markers3 = (m, n = 3) => `<div class="k3mk">${Array.from({ length: n }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}" data-h="ch"></span>`).join('')}</div>`;
 function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
 
 /* ---------------- monster tokens ---------------- */
@@ -451,13 +438,15 @@ function monsterArt(shape) {
   <path d="M86 70C92 78 108 78 114 70M84 86C92 92 108 92 116 86M88 100C94 104 106 104 112 100" stroke="#6a5e52" stroke-width="1" fill="none" opacity=".55"/></g>
   ${eyes([[94.5, 52], [105.5, 52]], '#ff9a40')}<path d="M95 58l1.4 3.6 1.2-3M105 58l-1.4 3.6-1.2-3" stroke="#e8dcc6" stroke-width="1" fill="none"/></svg>`;
 }
+/* `shape`: the drawing (monsterArt) that stands in for the picture */
+const monsterPic = (name, shape) => (hasPicture(name + '-card') ? `<img class="m3art" src="${artUrl(name + '-card')}" alt="" decoding="async">` : monsterArt(shape));
 /* An enemy in full: a monster token, or (kind "red" | "blue" | "purple" | "fate") the enemy a card makes you fight.
-   stats: [[icon svg, number], …] left, right and (a third one) below the drawing. */
-function monsterBig(name, kind, stats, text, shape = 'bat', long = false) {
+   stats: [[icon svg, number, name of its hint], …] left, right and (a third one) below the picture. */
+function monsterBig(name, kind, stats, text, pic = monsterArt('bat'), long = false) {
   const bid = 'bn' + name.replace(/\W/g, '');
   const disc = (inner) => `<div class="m3disc"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
-  const stat = (cls, s) => (s ? `<div class="${cls}">${disc(s[0])}<div class="m3n">${s[1]}</div></div>` : '');
-  return `<div class="m3 m3${kind}"><div class="m3in"><div class="m3pic">${monsterArt(shape)}</div>
+  const stat = (cls, s) => (s ? `<div class="${cls}" data-h="${s[2]}">${disc(s[0])}<div class="m3n">${s[1]}</div></div>` : '');
+  return `<div class="m3 m3${kind}"><div class="m3in"><div class="m3pic">${pic}</div>
   <svg class="m3ban" viewBox="0 0 220 60"><defs><linearGradient id="${bid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9d9b6"/><stop offset=".6" stop-color="#c9b28a"/><stop offset="1" stop-color="#9a8058"/></linearGradient></defs>
   <path d="M8 22 30 14 30 44 8 52 18 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/><path d="M212 22 190 14 190 44 212 52 202 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/>
   <path d="M30 14 40 20V48L30 44ZM190 14 180 20V48L190 44Z" fill="#5a4630"/>
@@ -690,31 +679,37 @@ const B4 = (() => {
     return s + '</svg>';
   };
 
-  /* ---- region symbols ---- */
-  const SYM = { red: 'M0 -8l8 8-8 8-8-8z', gray: 'M0 -8L8 7H-8z', purple: 'M-7 -7H7L0 0 7 7H-7L0 0z', blue: 'M0 -8L8 7H-8z M0 -3L3.500 4H-3.500z', yellow: 'M0 8L8 -7H-8z', green: 'M0 8L8 -7H-8z M0 3L3.500 -4H-3.500z' };
-
   /* ---- obstacle zone: arched outline + copper star medallion (the foul-fate space) + region ribbon ---- */
   const TIER = { bronze: ['#ffd2a0', '#c27a40', '#6a3412', '#2a1206'], silver: ['#ffffff', '#b9c8d8', '#5c6e84', '#161e2c'], gold: ['#fff6c0', '#e8b23c', '#8a5a10', '#2e1c02'] };
   const TOK = 'M9 82.5V34.5C9 20 18.5 10.5 32 10.5H56C68.5 10.5 76.5 20 76.5 34.5V82.5Z', TIN = 'M13.5 78V35C13.5 23.5 21 15 32.5 15H55.5C66 15 72 23.5 72 35V78Z';
   let tkN = 0;
   /* a monster token filling the zone: tier-metal arch; face down = wolf relief, face up = art + sword/shield */
+  /* face down, the field tells the kinds apart as well: brown, night blue, and bright silver under a golden wolf */
+  const FIELD = { bronze: ['#6a3412', '#2a1206'], silver: ['#5c6e84', '#161e2c'], gold: ['#ffffff', '#a9b6c6'] };
   const token = (tier, up, dx = 0, dy = 0) => {
-    const T = TIER[tier], k = 'tk' + (++tkN);
+    const T = TIER[tier], F = FIELD[tier], k = 'tk' + (++tkN);
     let inner;
     if (up) {
-      const art = monsterArt(up.shape || 'bat').replace(/<svg viewBox="0 0 200 150" class="m3art">/, '<svg x="0" y="8" width="86" height="64" viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice">');
-      const chip = (x, sym, n) => `<g transform="translate(${x} 70)"><rect x="-12" y="-8" width="24" height="15" rx="7.5" fill="#0b0b0d" stroke="${T[1]}" stroke-width="1"/><g transform="translate(-10.5 -6.5) scale(.12)">${F5.SYM[sym]('#f4ecd8')}</g><text x="6" y="4.2" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="11" fill="#f4ecd8">${n}</text></g>`;
-      inner = `<clipPath id="${k}c"><path d="${TIN}"/></clipPath><g clip-path="url(#${k}c)"><rect width="86" height="90" fill="#1a1612"/>${art}<rect y="60" width="86" height="30" fill="#000" opacity=".55"/></g>${chip(31, 'sword', up.sw)}${chip(55, 'shield', up.sh)}`;
+      const art = hasPicture(up.art + '-token')
+        ? `<image href="${artUrl(up.art + '-token')}" x="0" y="12" width="86" height="64" preserveAspectRatio="xMidYMid slice"/>`
+        : '<rect width="86" height="90" fill="#cdbb96"/>' + monsterArt(up.shape).replace('<svg viewBox="0 0 200 150" class="m3art">', '<svg x="0" y="12" width="86" height="64" viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice">');
+      const chip = (x, sym, key) => `<g data-h="need.${key}" transform="translate(${x} 70)"><rect x="-12" y="-8" width="24" height="15" rx="7.5" fill="#0b0b0d" stroke="${T[1]}" stroke-width="1"/><g transform="translate(-10.5 -6.5) scale(.12)">${F5.SYM[sym]('#f4ecd8')}</g><text x="6" y="4.2" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="11" fill="#f4ecd8">${up[key]}</text></g>`;
+      inner = `<clipPath id="${k}c"><path d="${TIN}"/></clipPath><g clip-path="url(#${k}c)"><rect width="86" height="90" fill="#1a1612"/>${art}<rect y="60" width="86" height="30" fill="#000" opacity=".55"/></g>${up.att ? chip(31, 'sword', 'att') : chip(31, 'ritual', 'sp')}${chip(55, 'shield', 'def')}`;
     } else {
-      inner = `<path d="${TIN}" fill="url(#${k}f)"/><path d="${TIN}" fill="#000" filter="url(#b4tex)" opacity=".55"/>
-        <g transform="translate(10.5 15) scale(.66)"><defs>${W7DEFS}</defs>${wolfRelief(T[1], '#ffd66a', T[0])}</g>`;
+      const wolf = tier === 'gold' ? wolfRelief('#d99a1c', '#fff1a8', '#fffbe6') : wolfRelief(T[1], '#ffd66a', T[0]);
+      const line = tier === 'gold' ? `<path d="${W7.mane.concat(W7.ruff, W7.ear, W7.jaw, W7.head).join('')}" fill="#4a2a04" stroke="#4a2a04" stroke-width="3" stroke-linejoin="round"/>` : '';
+      inner = `<path d="${TIN}" fill="url(#${k}f)"/><path d="${TIN}" fill="#000" filter="url(#b4tex)" opacity="${tier === 'gold' ? .16 : .55}"/>
+        <g transform="translate(10.5 15) scale(.66)"><defs>${W7DEFS}</defs>${line}${wolf}</g>`;
     }
-    return `<g transform="translate(${dx} ${dy})"><defs><linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${T[0]}"/><stop offset=".5" stop-color="${T[1]}"/><stop offset="1" stop-color="${T[2]}"/></linearGradient>
-      <radialGradient id="${k}f" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="${T[2]}"/><stop offset="1" stop-color="${T[3]}"/></radialGradient></defs>
+    return `<g data-h="${up ? 'en' : `back.${tier}`}" transform="translate(${dx} ${dy})"><defs><linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${T[0]}"/><stop offset=".5" stop-color="${T[1]}"/><stop offset="1" stop-color="${T[2]}"/></linearGradient>
+      <radialGradient id="${k}f" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="${F[0]}"/><stop offset="1" stop-color="${F[1]}"/></radialGradient></defs>
       <path d="${TOK}" fill="#000" opacity=".6" transform="translate(1.5 2.5)" filter="url(#b4soft1)"/>
       <path d="${TOK}" fill="url(#${k}r)" stroke="${T[3]}" stroke-width="1"/><path d="${TOK}" fill="#fff" filter="url(#b4ham)" opacity=".45" style="mix-blend-mode:multiply"/>
       ${inner}<path d="${TIN}" fill="none" stroke="${T[3]}" stroke-width="1"/><path d="M11 34C11 22 19 13 31 12.5" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></g>`;
   };
+
+  /* the back of a monster token by itself, `s` pixels wide */
+  const back = (tier, s) => `<svg class="mback" width="${s}" height="${Math.round(s * 1.07)}" viewBox="6 8 73.500 78.600" role="img" aria-label="A ${tier} monster, face down">${defs}${token(tier, 0)}</svg>`;
 
   /* ---- obstacle zone: arched outline (a monster token fills it) + copper star medallion (the foul-fate space) + region ribbon ---- */
   const zone = (reg, col, fate, stack = []) => {
@@ -727,10 +722,10 @@ const B4 = (() => {
       <path d="M5 86V34C5 17 16 7 32 7H56C70 7 80 17 80 34V86Z" fill="none" stroke="${lt}" stroke-width="2.4"/>
       ${toks}
       ${n > 1 ? `<g transform="translate(15 76)"><circle r="8" fill="#0b0b0d" stroke="${lt}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-family="Inter" font-weight="700" font-size="11" fill="#fff">${n}</text></g>` : ''}
-      <g transform="translate(80 22)">
+      <g${fate ? ' data-h="ff"' : ''} transform="translate(80 22)">
         <path d="M-7.5 8H7.5V48L0 41L-7.5 48Z" fill="${col}" stroke="#1a1208" stroke-width="1"/>
         <path d="M-5 11H-3V44" stroke="#fff" stroke-opacity=".35" stroke-width="1" fill="none"/><path d="M5 11V45" stroke="#000" stroke-opacity=".35" stroke-width="2" fill="none"/>
-        <g transform="translate(0 27) scale(.55)" fill="#1a1208" opacity=".75"><path d="${SYM[reg]}"/></g><path d="M-4 35L0 38L4 35" stroke="#1a1208" stroke-width="1.2" fill="none" opacity=".7"/>
+        <path class="zsign" transform="translate(0 30) scale(.68)" d="${REGSIGN[reg]}" fill="#140d06"/>
         <polygon points="${star}" fill="#000" opacity=".5" transform="translate(0 2)" filter="url(#b4soft1)"/><polygon points="${star}" fill="url(#b4cop)" stroke="#2a1006" stroke-width="1" stroke-linejoin="round"/>
         <circle r="11.5" fill="#100c0c" stroke="#2a1006" stroke-width="1"/>
         <g transform="translate(-10 -10.3) scale(.2)" opacity="${fate ? 1 : .28}">${skull(fate)}</g>
@@ -751,7 +746,7 @@ const B4 = (() => {
     </g>`;
   };
 
-  return { defs, skull, crown, wolf, sunShield, coin, cardBack, invBack, warTrack, zone, token, standee, SYM };
+  return { defs, skull, crown, wolf, sunShield, coin, cardBack, invBack, warTrack, zone, token, back, standee };
 })();
 /* ---- small tokens (svg strings, s = pixel size) ---- */
 const HEART_P = 'M50 86C22 66 10 50 10 34C10 22 19 13 30 13C39 13 46 18 50 25C54 18 61 13 70 13C81 13 90 22 90 34C90 50 78 66 50 86Z';
@@ -816,11 +811,15 @@ const F5 = (() => {
     return `<svg class="df5" width="${s}" height="${s}" viewBox="0 0 100 100"><rect x="1" y="1" width="98" height="98" rx="5" fill="${K}"/><rect x="1" y="1" width="98" height="98" rx="5" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="1.2"/>
       ${rune(c)}<g transform="translate(17 17) scale(.66)">${(SYM[k] || SYM.blank)(c)}</g></svg>`;
   };
+  /* one face of a die laid open: a small tile, without the ring of runes, so that the symbol is as large as it can be */
+  const tile = (k, hero) => `<svg class="dtile" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="15" fill="${K}" stroke="${COL[hero]}" stroke-opacity=".5" stroke-width="4"/><g transform="translate(13 13) scale(.74)">${k === 'sign' ? `<g transform="scale(3.125)">${I.sign(COL[hero])}</g>` : (SYM[k] || SYM.blank)(COL[hero])}</g></svg>`;
   /* bare symbol (for stats in text) */
   const glyph = (k, c, s) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100">${(SYM[k] || SYM.blank)(c)}</svg>`;
-  return { face, glyph, SYM, COL };
+  return { face, tile, glyph, SYM, COL };
 })();
 /* the dice everywhere use the new faces */
-function die(face, hero, s = 66) { return `<div class="die5" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
+const FACE_HINT = { sword: 'sw', shield: 'sh', dodge: 'dg', ritual: 'sp' }; /* the others have a hint of their own name */
+const faceHint = (face) => FACE_HINT[face] || face;
+function die(face, hero, s = 66) { return `<div class="die5" data-h="${faceHint(face)}" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
 
-export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, fateTok, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, pawn2, ribbonW, sv, vpDisc, woundTok };
+export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, faceHint, fateTok, findPictures, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, monsterPic, pawn2, pictureState, portrait, regSign, ribbonW, sv, vpDisc, woundTok };

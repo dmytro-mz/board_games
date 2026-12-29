@@ -1,10 +1,10 @@
 // The table: header, board (map, obstacle zones, decks, war track, score track), player column and your tray.
 import { morph } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { DEV_COL, costIcons, shapeOf } from "./cards.js";
-import { fmt } from "./text.js";
+import { DEV_COL, MONSTER_ART, costIcons, shapeOf } from "./cards.js";
+import { beast, coin, fmt, hinted, vp } from "./text.js";
 import { S, asked, card, game, hero, isHost, keyable, mySeat, timedOut } from "./state.js";
-import { menuHtml } from "./panels.js";
+import { fullButton, menuHtml } from "./panels.js";
 
 export const html = (s) => {
   const t = document.createElement("template");
@@ -62,11 +62,11 @@ export function once(key, make) {
   SPR.map.set(key, out);
   return out;
 }
-export const ds = (k, s = 18) => once(`ds${k}${s}`, () => `<svg width="${s}" height="${s}" viewBox="-14 -14 28 28">${A.leadDisc(k, 13)}</svg>`);
-export const sh = (c, s = 17) => once(`sh${c}${s}`, () => `<svg width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`);
-const wTok = (severe, s = 22) => once(`wt${+!!severe}${s}`, () => A.woundTok(severe, s));
-const fTok = (s = 22) => once(`ft${s}`, () => A.fateTok(s));
-export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60">${A.pawn2(id, r, active)}</svg>`);
+export const ds = (k, s = 18) => once(`ds${k}${s}`, () => `<svg data-h="${k}" width="${s}" height="${s}" viewBox="-14 -14 28 28">${A.leadDisc(k, 13)}</svg>`);
+export const sh = (c, s = 17) => once(`sh${c}${s}`, () => `<svg data-h="${c}p" width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`);
+const wTok = (severe, s = 22) => once(`wt${+!!severe}${s}`, () => hinted(severe ? "ws" : "w", A.woundTok(severe, s)));
+const fTok = (s = 22) => once(`ft${s}`, () => hinted("ff", A.fateTok(s)));
+export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}${A.pictureState()}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60">${A.pawn2(id, r, active)}</svg>`);
 const ROWNAME = { travel: "Travel", investigate: "Investigate", develop: "Develop", rest: "Rest" };
 const ROWICON = { travel: "boot", investigate: "ritual", develop: "book", rest: "heart" };
 export const SPECIAL = { brew: ["Brew", "flask"], prepare: ["Prepare", "flame"], sing: ["Sing", "lute"], command: ["Command", "axe"] };
@@ -91,7 +91,28 @@ ${A.mapOverlay()}
 <svg class="ovl dyn" id="dyn" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${A.mdefs().replace(/^<defs>|<\/defs>$/g, "")}</defs><g id="reach"></g><g id="heroes"></g></svg></div></div></div>
 <div id="frame">${A.boardFrame([])}</div><div id="marks"></div><div class="ov zones" id="zones"></div><div class="top3" id="top3"></div></div><div id="popwrap"></div></section>
 <aside class="side" id="side"></aside><footer class="tray" id="tray"></footer><nav class="rail" id="rail" aria-label="Parts of the table"></nav></div>`;
+  // the wheel of a mouse moves a row of cards that is longer than its box
+  $("tray").addEventListener("wheel", (e) => {
+    const row = e.target.closest(".sc.x");
+    if (!row || e.deltaX || e.ctrlKey || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false }); // fmt: skip
 }
+
+/** Boxes keep their size and what is too much for them scrolls (`.sc`, a row of cards `.sc.x`). Where more lies the edge fades
+ * (game.css), so that a cut row is seen to go on: `data-more` names those edges. */
+export function cues(root) {
+  for (const el of root?.querySelectorAll(".sc") ?? []) {
+    const down = el.classList.contains("x") ? 0 : el.scrollHeight - el.clientHeight - el.scrollTop;
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    const more = [el.scrollTop > 2 && "up", down > 2 && "down", el.scrollLeft > 2 && "left", right > 2 && "right"].filter(Boolean).join(" ");
+    if ((el.dataset.more ?? "") === more) continue;
+    if (more) el.dataset.more = more;
+    else delete el.dataset.more;
+  }
+}
+document.addEventListener("scroll", (e) => e.target.classList?.contains("sc") && cues(e.target.parentNode), { capture: true, passive: true });
 
 export function renderTable(root, st) {
   const g = st.game;
@@ -102,7 +123,6 @@ export function renderTable(root, st) {
   patchParts($("zones"), zonesHtml(g));
   patchParts($("top3"), topHtml(g));
   patchParts($("side"), sideHtml(st, g, vs));
-  fitChips();
   patchParts($("tray"), trayHtml(st, g, vs));
   mapDynamic(st, g);
   patch($("popwrap"), travelPop(g));
@@ -110,6 +130,8 @@ export function renderTable(root, st) {
   const tbl = $("tbl");
   tbl.classList.toggle("watching", mySeat() == null);
   tbl.dataset.tab = S.ui.chat ? "log" : S.ui.tab || "map";
+  fitChips(); // measured last, when the parts that show are known
+  cues($("tray"));
 }
 
 // ------------------------------------------------------------------ the compact table (a phone): a rail of tabs, one part of the table at a time
@@ -123,7 +145,7 @@ function railHtml(g) {
   const up = $("vp").classList.contains("up"); // held upright, the map and your tray share one tab
   const now = S.ui.chat ? "log" : S.ui.tab || "map";
   const on = up && now === "me" ? "map" : now;
-  const pd = asked();
+  const pd = S.ui.away ? null : asked();
   const need = { map: pd?.kind === "move" || pd?.kind === "region" || pd?.why === "obstacle", me: pd?.kind === "turn" || pd?.kind === "row", players: legalOf("sup").length > 0, log: !!S.ui.unread && !S.ui.chat };
   if (up) need.map ||= need.me;
   return TABS.filter(([k]) => !up || k !== "me").map(([k, label, ic]) => `<div class="rt${k === on ? " on" : ""}${need[k] && k !== on ? " need" : ""}" data-a="tab|${k}" aria-pressed="${k === on}">${A.sv(ic, 20, k === on ? "#2a1c06" : "#cfd8e6")}<span>${label}</span></div>`).join("");
@@ -141,22 +163,22 @@ function headerHtml(st, g, vs) {
   const name = hero(ap.hero).name;
   const title = g.over ? "Game over" : mine ? "Your turn" : `${name}'s turn`;
   const s = st.seats[act];
-  const who = g.over || mine || s.bot ? "" : `${esc(s.name)}${s.connected ? "" : " (away)"} · `;
-  const sub = `${who}${g.final != null && !g.over ? "final round" : `round ${g.round}`}`;
+  const who = g.over || mine || s.bot ? "" : `<span class="wn">${esc(s.name)}</span><span>${s.connected ? "" : " (away)"} · </span>`;
+  const sub = `${who}<span>${g.final != null && !g.over ? "final round" : `round ${g.round}`}</span>`;
   const timer = g.time_left != null ? `<div class="chip" id="timer" data-total="${g.time_total}" data-left="${g.time_left}">⏱ ${Math.floor(g.time_left / 60)}:${String(Math.floor(g.time_left % 60)).padStart(2, "0")}</div>` : "";
   return `<div class="who">${avatar(ap.hero, 44, 25, true)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
 <div class="hsep"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
-<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div>${timer}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}
-${timedOut() ? `<div class="chip auto" role="status">🤖 Time is up: the autopilot plays</div>` : ""}<div class="spacer"></div><div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
+<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div><div class="spacer"></div>${timedOut() ? `<div class="chip auto" role="status">🤖 Time is up: the autopilot plays</div>` : ""}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}${timer}
+<div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
 <div class="btn mzoom" data-a="mapzoom" title="Make the map ${S.ui.mapzoom ? "smaller" : "larger"}">${A.sv(S.ui.mapzoom ? "zoomout" : "zoomin", 17, "#f0d58a")}</div>
-<div class="btn" id="b1" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menuHtml()}`;
+${fullButton()}<div class="btn" id="b1" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menuHtml()}`;
 }
 
 // ------------------------------------------------------------------ zones, decks, war track
 // a zone's drawing gets fresh element ids on every call: keep the drawing while its contents stay the same, so the patch skips it
 const ZONES = new Map();
 function zoneSvg(reg, ff, stack) {
-  const key = JSON.stringify([reg, ff, stack]);
+  const key = JSON.stringify([reg, ff, stack, A.pictureState()]);
   let svg = ZONES.get(key);
   if (!svg) {
     if (ZONES.size > 60) ZONES.clear();
@@ -166,12 +188,13 @@ function zoneSvg(reg, ff, stack) {
   return svg;
 }
 
+const faceUp = (id) => (({ att, def, sp }) => ({ art: MONSTER_ART[id], shape: shapeOf(id), att, def, sp }))(card(id));
 function zonesHtml(g) {
   return S.cfg.regions
     .map((reg) => {
       const z = g.zones[reg];
-      const stack = z.mon.map((m) => [m.t, m.up ? { shape: shapeOf(m.id), sw: card(m.id).att || card(m.id).sp, sh: card(m.id).def } : 0]);
-      const pick = asked()?.kind === "region" && asked().regions.includes(reg);
+      const stack = z.mon.map((m) => [m.t, m.up ? faceUp(m.id) : 0]);
+      const pick = !S.ui.away && asked()?.kind === "region" && asked().regions.includes(reg); // while the question stepped aside, a zone opens its monsters
       return `<div class="zone4${pick ? " go" : z.mon.length ? " look" : ""}" data-key="z-${reg}" ${pick ? `data-a="act|${aj({ t: "reg", r: reg })}"` : z.mon.length ? `data-a="mons|${reg}" title="${REGN[reg]} region: look at the monsters"` : ""}>${zoneSvg(reg, z.ff, stack)}</div>`;
     });
 }
@@ -183,8 +206,8 @@ function topHtml(g) {
     const n = p.invd[c];
     return `<div class="pile4 inv${n ? "" : " nil"}"${n ? ` data-a="view|${c}"` : ""} title="${name} investigations: ${n || "none"} discarded">${once(`inv${c}`, () => A.B4.invBack(QUEST_COL[q], A.leadDisc(c, 11)))}${n ? `<span class="dkn4">${n}</span>` : ""}</div>`;
   });
-  const pile = (kind, n, disc, view) => `<div class="pile4"${disc && n ? ` data-a="view|${view}" style="cursor:pointer"` : ""}>${once(`cb${kind}${disc}`, () => A.B4.cardBack(kind, 58, 82, disc))}<span class="dkn4">${n}</span></div>`;
-  return [`<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div>`, `<div class="wt4">${once(`war${g.war}`, () => A.B4.warTrack(g.war, 128))}</div>`, `<div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`, `<div class="dk4 invs">${inv.join("")}</div>`];
+  const pile = (kind, n, disc, view) => `<div class="pile4" data-h="${kind}${disc ? "d" : "c"}"${disc && n ? ` data-a="view|${view}" style="cursor:pointer"` : ""}>${once(`cb${kind}${disc}`, () => A.B4.cardBack(kind, 58, 82, disc))}<span class="dkn4">${n}</span></div>`;
+  return [`<div class="dk4">${pile("ff", p.ff)}${pile("ff", p.ffd, true, "ffd")}</div>`, `<div class="wt4" data-h="war">${once(`war${g.war}`, () => A.B4.warTrack(g.war, 128))}</div>`, `<div class="dk4">${pile("gf", p.gf)}${pile("gf", p.gfd, true, "gfd")}</div>`, `<div class="dk4 invs">${inv.join("")}</div>`];
 }
 
 // ------------------------------------------------------------------ the map: heroes and the places you can walk to
@@ -294,7 +317,7 @@ function mapDynamic(st, g) {
       const [x, lift] = at[k];
       seen.add(p.hero);
       let el = heroesG.querySelector(`[data-hero="${p.hero}"]`);
-      const sig = `${r}|${hang}|${lift}|${s === g.turn.seat}|${p.delayed}`;
+      const sig = `${r}|${hang}|${lift}|${s === g.turn.seat}|${p.delayed}|${A.pictureState()}`;
       if (!el) {
         el = document.createElementNS("http://www.w3.org/2000/svg", "g");
         el.setAttribute("data-hero", p.hero);
@@ -304,7 +327,7 @@ function mapDynamic(st, g) {
       }
       if (el.dataset.sig !== sig) {
         el.dataset.sig = sig;
-        const zzz = `<text x="${r * 0.7}" y="${(hang ? 1 : -1) * (48 + r + lift) - r * 0.8}" font-family="Cinzel" font-weight="700" font-size="24" fill="#ffe08a" stroke="#000" stroke-width="5" paint-order="stroke">zZz</text>`;
+        const zzz = `<g class="zz" data-h="delayed.${p.hero}" transform="translate(${r * 0.95} ${(hang ? 1 : -1) * (48 + r + lift) - r * 0.85})"><rect x="-32" y="-18" width="64" height="36" rx="18"/><text y="8" text-anchor="middle">zZz</text></g>`;
         el.innerHTML = A.B4.standee(p.hero, s === g.turn.seat, r, hang, lift) + (p.delayed ? zzz : "");
       }
       const mv = MOVES.get(s);
@@ -335,19 +358,21 @@ function mapDynamic(st, g) {
   }
 }
 
-/** What a journey takes: only a travel action draws attention on two routes, and only Teleportation moves the war on. */
+/** What a journey takes, and why: only the second route of a travel action itself draws a foul fate card, not the routes
+ * that Teleportation adds (`add`). */
 function wayText(pd, o) {
-  const way = pd.anywhere ? "straight there" : `${o.n} route${o.n > 1 ? "s" : ""}`;
-  return [way, o.gold && `${o.gold} gold`, pd.action && o.n > 1 && "1 foul fate card", pd.war && "the war track advances"].filter(Boolean).join(" · ");
+  const own = o.n - (o.add ?? 0);
+  const way = pd.anywhere ? "straight there" : `${o.n} route${o.n > 1 ? "s" : ""}${o.add ? `: ${own} + ${o.add} by the Spell` : ""}`;
+  return [way, o.gold && `${o.gold} gold by sea`, pd.action && own > 1 && `1 foul fate card for ${o.add ? "your own" : "taking"} ${own} routes`].filter(Boolean).join(" · ");
 }
 
 function travelPop(g) {
   const pd = asked();
   const name = S.ui.sel?.go;
-  if (!(pd?.kind === "move" && name)) return "";
+  if (!(pd?.kind === "move" && name) || g.reading.you) return "";
   const L = A.LOC[name];
   let left = MAPK.x0 + L.x * MAPK.k + 87;
-  const top = Math.max(70, Math.min(430, MAPK.y0 + (L.y - 175) * MAPK.k));
+  const top = Math.max(70, Math.min(336, MAPK.y0 + (L.y - 175) * MAPK.k));
   const flip = left > 640;
   if (flip) left -= 87 * 2 + 262;
   const opts = pd.opts.filter((o) => o.to === name);
@@ -355,18 +380,22 @@ function travelPop(g) {
   const z = g.zones[reg];
   const slots = S.cfg.locs[name].lead;
   const arrive = slots.map((s) => (s.length === 3 ? ds("rbp", 20) : s.length === 2 ? ds(s, 20) : ds(s, 20))).join("") || `<span style="color:#8a95a8">no leads</span>`;
-  const heal = S.cfg.locs[name].heal ? `<div class="l">${A.sv("heart", 18, "#f05866")}<span>Heals a wound</span></div>` : "";
+  const heal = S.cfg.locs[name].heal ? `<div class="l">${hinted("heal", A.sv("heart", 18, "#f05866"))}<span>Heals a wound</span></div>` : "";
+  const war = pd.war ? `<div class="l">${hinted("war", A.sv("flag", 18, "#cfd8e6"))}<span>War track +1 (Teleportation)</span></div>` : "";
   const obst = (z.ff ? 1 : 0) + z.mon.length;
-  return `<div class="pop${flip ? " flip" : ""}" style="left:${left}px;top:${top}px"><h3>${name}</h3><div class="s">${REGN[reg]} region · ${obst ? obst + " obstacle" + (obst > 1 ? "s" : "") + " waiting" : "no obstacles"}</div>
-${pd.action ? `<div class="l">${A.sv("coin", 18)}<span>Leads on arrival</span><span style="margin-left:auto;display:flex;gap:4px">${arrive}</span></div>` : ""}${heal}
+  return `<div class="pop${flip ? " flip" : ""}" style="left:${left}px;top:${top}px"><h3>${name}</h3><div class="s">${A.regSign(reg, 15)}${REGN[reg]} region · ${obst ? obst + " obstacle" + (obst > 1 ? "s" : "") + " waiting" : "no obstacles"}</div>
+${pd.action ? `<div class="l">${A.sv("coin", 18)}<span>Leads on arrival</span><span style="margin-left:auto;display:flex;gap:4px">${arrive}</span></div>` : ""}${heal}${war}
 ${opts.map((o) => `<div class="l"><span>${A.sv("boot", 18, "#cfd8e6")}</span><span>${wayText(pd, o)}</span><span style="margin-left:auto" class="btn pri sm" data-a="act|${aj({ t: "go", to: name, n: o.n })}">Go</span></div>`).join("")}
 <div style="display:flex;gap:8px;margin-top:10px"><div class="btn" style="flex:1;justify-content:center" data-a="goto|">Cancel</div></div></div>`;
 }
 
 // ------------------------------------------------------------------ the player column
-const SQ = (cost, go, id) => `<span class="supq${go ? " go" : ""}" ${go ? `data-a="card|${id}"` : ""} title="Support quest: at the same place, return this to the supply; you get 6 VP, the owner 3 VP"><svg width="15" height="15" viewBox="0 0 32 32">${A.I.trade("#c9b48a")}</svg>${cost}</span>`;
-const toks = (w, s, f) => Array(w).fill(wTok(0)).join("") + Array(s).fill(wTok(1)).join("") + (f && (w || s) ? '<span class="tsep"></span>' : "") + Array(f).fill(fTok()).join("");
-const lead = (c, n, p) => `<span class="res">${ds(c, 16)}${n}${p ? `<i>·</i>${sh(c, 14)}${p}` : ""}</span>`;
+/** The sign of a delayed hero, on their picture wherever that shows; its hint says what it means (hints.js). */
+export const zzz = (p) => (p.delayed ? `<span class="zz" data-h="delayed.${p.hero}">zZz</span>` : "");
+const SQ = (cost, go, id) => `<span class="supq${go ? " go" : ""}" ${go ? `data-a="card|${id}"` : ""} title="Support quest: at the same place, return this to the supply; you get 6 VP, the owner 3 VP"><svg data-h="sup" width="15" height="15" viewBox="0 0 32 32">${A.I.trade("#c9b48a")}</svg>${cost}</span>`;
+/** Wounds, severe wounds and foul fate on a hero's sheet: three places that are always there, with a number each. */
+const toks = (...ns) => ns.map((n, i) => `<span class="tkn${n ? "" : " nil"}">${[wTok(0, 20), wTok(1, 20), fTok(20)][i]}<b>${n}</b></span>`).join("");
+const lead = (c, n, p) => `<span class="res">${ds(c, 16)}<b>${n}</b>${p ? `${sh(c, 14)}<b>${p}</b>` : ""}</span>`;
 
 export function wounds(p) {
   let w = 0;
@@ -383,16 +412,25 @@ export function wounds(p) {
   return [w, s, f];
 }
 
+/** The cards a hero keeps: tasks, cards with a trait, and those (foul fate too) that work until something happens. */
+export const HELD = { task: ["flag", "Task"], trait: ["scroll", "Kept card"], hold: ["hour", "In force until it happens"] };
+/** Which of a hero's tasks this player can complete now. */
+const readyTasks = (seat) => new Set(seat === mySeat() ? legalOf("task").map((a) => a.i) : []);
+function heldChip(h, ready, words = false) {
+  const c = card(h.id) || card("held:" + h.hk);
+  const [icon, kind] = HELD[h.kind] ?? HELD.hold;
+  const marks = c.marks ? [`: ${h.ch} of ${c.marks} markers`, `<i>${h.ch}</i>`] : ["", ""]; // it gathers markers
+  return `<span class="hchip${ready ? " go" : ""}${c.marks ? " gfch" : ""}" data-a="${ready ? "card" : "zoom"}|${h.id}" title="${ready ? "Task ready" : kind}: ${esc(c.title)}${marks[0]}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}${words ? `<em>${esc(c.title)}</em>` : ""}${marks[1]}</span>`;
+}
 function heldChips(p, seat) {
-  return p.held
-    .map((h, i) => {
-      const c = card(h.id) || card("held:" + h.hk);
-      const icon = h.kind === "task" ? "flag" : h.kind === "trait" ? "scroll" : "hour";
-      const ready = seat === mySeat() && legalOf("task").some((a) => a.i === i);
-      const marks = c.marks ? [`: ${h.ch} of ${c.marks} markers`, `<i>${h.ch}</i>`] : ["", ""]; // it gathers markers
-      return `<span class="hchip${ready ? " go" : ""}${c.marks ? " gfch" : ""}" data-a="${ready ? "card" : "zoom"}|${h.id}" title="${esc(c.title)}${marks[0]}">${A.sv(icon, 13, ready ? "#2a1c06" : "#c9b48a")}${marks[1]}</span>`;
-    })
-    .join("");
+  const ready = readyTasks(seat);
+  return p.held.map((h, i) => heldChip(h, ready.has(i))).join("");
+}
+/** The same cards in your tray, by name; what can be completed now comes first. */
+function keptRow(p, seat) {
+  const ready = readyTasks(seat);
+  const chips = p.held.map((h, i) => [ready.has(i), heldChip(h, ready.has(i), true)]).sort((a, b) => b[0] - a[0]);
+  return `<div class="kept sc x">${chips.map(([, c]) => c).join("") || '<span class="none">No tasks or other cards kept</span>'}</div>`;
 }
 
 /** Good fortune cards another hero has in play (Bodyguard, a Dwarven Armorer…): open, with their markers. */
@@ -420,29 +458,35 @@ function planHtml(p, players, seat) {
   const c = q && card(q.id);
   const ink = "#9fb0c8";
   const sides = c ? c.sides.map((s, i) => `<span class="qs${q.sq[i] ? " done" : ""}">${sideWhat(s, ink)}<b>${q.sq[i] ? "✓" : `+${s.vp}`}</b></span>`).join("") : "";
-  const quest = c ? `<div class="plan" data-a="zoom|${q.id}" style="--rc:${QUEST_COL[c.deck]}"><div class="pt"><b>${esc(c.title)}</b><span>+${c.vp}${A.sv("vp", 13, "#f0d58a")}</span></div><div class="pr"><span class="qs">${A.sv("flag", 12, p.loc === c.loc ? "#7fe0a6" : ink)}${c.loc}${proofIcons(c)}</span>${sides}</div></div>` : "";
+  const quest = c ? `<div class="plan" data-a="zoom|${q.id}" style="--rc:${QUEST_COL[c.deck]}"><div class="pt"><b>${esc(c.title)}</b><span>+${c.vp}${vp(13, "#f0d58a")}</span></div><div class="pr"><span class="qs">${hinted("place", A.sv("flag", 12, p.loc === c.loc ? "#7fe0a6" : ink))}${c.loc}${proofIcons(c)}</span>${sides}</div></div>` : "";
   if (players > 2) return quest;
   const chips = [...p.dev.map((d) => [d.id, d.ch, card(d.id).chargeable, DEV_COL[card(d.id).trait]]), ...p.comp.map((id) => [id, null, false, "#d9a93a"])];
   const own = chips.map(([id, ch, marks, col]) => `<span class="dchip" style="--rc:${col}" data-a="zoom|${id}${ch == null ? "" : `|${ch}`}">${esc(card(id).title)}${marks ? `<i>${ch}</i>` : ""}</span>`).join("");
-  return quest + (own ? `<div class="dchips">${own}<span class="dchip more" data-a="sheet|${seat}" title="All cards of ${hero(p.hero).name}" hidden></span></div>` : "");
+  return `${quest}<div class="dchips fit">${own}<span class="dchip more" data-a="sheet|${seat}" title="All cards of ${hero(p.hero).name}" hidden></span></div>`;
 }
-/** On the desktop the player cards share the height of the table: chips that find no room there are counted on a last
- * one ("+3 more"), which opens the hero sheet. On a phone the card grows and shows them all. */
+/** A player card never grows: chips that find no room in their box (`.fit`) are counted on its last one ("+3 more"), which
+ * opens the hero sheet, where all of them are. */
 let faces = 0; // web fonts that came in late change the width of words: measure again
 document.fonts.addEventListener("loadingdone", () => (faces++, S.hooks.render()));
 function fitChips() {
-  for (const box of document.querySelectorAll(".dchips")) {
+  for (const box of document.querySelectorAll("#side .fit")) {
     const chips = [...box.children];
     const more = chips.pop();
+    if (!box.clientHeight) continue; // a phone that shows something else
     const now = `${faces} ${$("vp").className.split(" ").filter((c) => c === "cmp" || c === "up")} ${box.clientWidth} ${chips.map((c) => c.textContent)}`;
     if (box._fit?.now === now && box._fit.html === box.innerHTML) continue; // as it was left last time
     for (const c of chips) c.hidden = false;
     more.hidden = true;
     let n = 0;
-    while (box.scrollHeight > box.clientHeight + 1 && n < chips.length) {
+    const leave = () => {
       more.hidden = false;
       chips[chips.length - ++n].hidden = true;
-      more.textContent = `+${n} more`;
+      more.textContent = more.matches(".hchip") ? `+${n}` : `+${n} more`;
+    };
+    if (box.scrollHeight > box.clientHeight + 1) {
+      const end = box.getBoundingClientRect().bottom;
+      for (let out = chips.filter((c) => c.getBoundingClientRect().bottom > end + 1).length; out > 0; out--) leave();
+      while (box.scrollHeight > box.clientHeight + 1 && n < chips.length) leave(); // room for the last one itself
     }
     box._fit = { now, html: box.innerHTML };
   }
@@ -458,17 +502,18 @@ function playerCard(st, g, seat) {
         const cost = card(q.id).sup;
         const target = legalOf("sup").find((a) => a.s === seat);
         return q.sup ? `<span class="supq done" title="Support quest done">${A.sv("check", 13, "#7fe0a6")}</span>` : SQ(costIcons(cost, 15), !!target, q.id);
-      })() : "";
+      })() : '<span class="supq nil"></span>';
   const [w, s, f] = wounds(p);
   const done = p.done.length;
   const flags = Array.from({ length: g.goal }, (_, i) => `<span class="pq"><svg width="16" height="16" viewBox="0 0 32 32">${A.I.flag(i < done ? "#f0d58a" : "#3b475b")}</svg></span>`).join("");
   const res = ["r", "b", "p"].map((c) => lead(c, p.lead[c], p.proof[c])).join("");
   const react = S.reacts[seat] ? `<span class="react">${S.reacts[seat]}</span>` : "";
   const playing = seat === g.turn.seat && !g.over;
-  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}${st.seats[seat].connected ? "" : " gone"}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${react}</div>
-<div><div class="nm"><b>${hd.name}</b>${person(st, seat)}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${A.sv("coin", 15)}<b>${p.gold}</b></span>${res}</div></div>
-<div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
-<div class="hrow"><span class="pipsq">${flags}</span>${sup}${me ? "" : openCards(p)}${heldChips(p, seat)}${autopilot(st, seat)}<span style="flex:1"></span><span class="tks">${toks(w, s, f)}</span></div>${g.players.length < 4 ? planHtml(p, g.players.length, seat) : ""}</div>`;
+  return `<div class="hero${me ? " me" : ""}${playing ? " act" : ""}${st.seats[seat].connected ? "" : " gone"}" data-key="pl-${seat}" data-seat="${seat}"><div class="av${playing ? " act" : ""}" data-a="sheet|${seat}" style="cursor:pointer">${avatar(p.hero, 50, 26)}${zzz(p)}${react}</div>
+<div class="nm"><b>${hd.name}</b>${person(st, seat)}${me ? '<span class="you">you</span>' : ""}</div><div class="rrow"><span class="res gold">${coin(15)}<b>${p.gold}</b></span>${res}${autopilot(st, seat)}</div>
+<div class="vp" data-seat-vp="${seat}">${once(`vd${p.hero}`, () => `<svg data-h="vp" width="22" height="22" viewBox="-12 -12 24 24">${A.vpDisc(p.hero, null, 10)}</svg>`)}${p.vp}</div>
+<div class="hrow"><span class="pipsq" data-h="done">${flags}</span>${sup}<span class="tks">${toks(w, s, f)}</span></div>
+<div class="hkept fit">${me ? "" : openCards(p)}${heldChips(p, seat)}<span class="hchip more" data-a="sheet|${seat}" title="All cards of ${hd.name}" hidden></span></div>${g.players.length < 4 ? planHtml(p, g.players.length, seat) : ""}</div>`;
 }
 
 function sideHtml(st, g, vs) {
@@ -479,43 +524,48 @@ function sideHtml(st, g, vs) {
 }
 
 
-/** The hero sheet. The tray shows two columns (an action token sits on the wound space); `three` (the hero sheet
- * dialog) shows the printed three: action token, foul fate, wound. */
-export function sheetBlock(g, p, mine, extra = "", three = false) {
+/** The hero sheet, in the tray and in its dialog: beside each action a space for foul fate and one for the action token
+ * and a wound. */
+export function sheetBlock(g, p, mine, extra = "") {
   const hd = hero(p.hero);
-  const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine, three)).join("");
+  const rows = ["travel", "investigate", "develop", "special", "rest"].map((k) => arow(g, p, k, mine)).join("");
   const rates = Object.entries(hd.rates).sort((a, b) => a[1] - b[1]);
   const foot = rates.map(([c, n]) => `<span class="ex">${ds(c, 17)}<b>${n}</b>→${sh(c)}</span>`).join("");
   const space = (w, i) => {
     const pick = mine && asked()?.kind === "row" && asked().rows.includes("armor" + i);
     return `<div class="sp ac${pick ? " go" : ""}" ${pick ? `data-a="act|${aj({ t: "row", r: "armor" + i })}"` : ""}>${w ? wTok(w === 2) : A.sv("shield", 13, "#6a5535")}</div>`;
   };
-  const armor = p.armor.length ? `<div class="armor" title="Armor: two more places for wounds">${p.armor.map(space).join("")}</div>` : "";
-  const head = `${three ? `<span>${A.sv("flame", 12, "#6a5535")}</span>` : ""}<span>${A.sv("skull", 12, "#6a5535")}</span><span>${A.sv("heart", 12, "#6a5535")}</span>`;
-  return `<div class="sheet${three ? " s3" : ""}"><div class="sport">${avatar(p.hero, 62, 27)}<div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${A.sv("coin", 16)}${p.gold}</div>${armor}</div>
+  const armor = p.armor.length ? `<div class="armor" data-h="armor">${p.armor.map(space).join("")}</div>` : "";
+  const head = `<span data-h="col.ff">${A.sv("skull", 12, "#6a5535")}</span><span data-h="col.act">${A.sv("heart", 12, "#6a5535")}</span>`;
+  return `<div class="sheet"><div class="sport"><div class="spav">${avatar(p.hero, 62, 27)}${zzz(p)}</div><div style="display:flex;gap:5px;align-items:center;font:700 14px Cinzel">${coin(16)}${p.gold}</div>${armor}</div>
 <div class="rows"><div class="sh5">${head}</div>${rows}</div>
 <div class="sheetfoot">${foot}${extra}</div></div>`;
 }
 
 // ------------------------------------------------------------------ your tray
-function arow(g, p, key, vsMine, three = false) {
+/** An (i) that shows a hint and does nothing else, wherever it stands (hints.js takes its clicks). */
+const infoBtn = (key, label) => `<span class="info" data-a="info" data-h="${key}" aria-label="${label}"><i>i</i></span>`;
+/** What is left in the hero's own development deck: beside the action that draws from it. */
+const deckLeft = (p) => `<span class="deckn" data-h="deck.${p.hero}"><svg width="15" height="17" viewBox="0 0 15 17"><rect x="4" y="1" width="10" height="13" rx="1.6" fill="#8a6c34" stroke="#2a1f12" stroke-width="1.2"/><rect x="1" y="3" width="10" height="13" rx="1.6" fill="#e9dfc4" stroke="#2a1f12" stroke-width="1.2"/></svg>${p.decks}</span>`;
+function arow(g, p, key, vsMine) {
   const cell = p.rows[key];
   const [name, ic] = key === "special" ? SPECIAL[hero(p.hero).special] : [ROWNAME[key], ROWICON[key]];
   const go = vsMine && legalOf("act").some((a) => a.r === key);
   const pickRow = vsMine && asked()?.kind === "row" && asked().rows.includes(key);
-  const tok = cell.tok ? `<div class="tok act">${A.sv(ic, 13, "#3a2a08")}</div>` : "";
   const wound = cell.wd ? wTok(cell.wd === 2) : "";
+  // an action already taken can be wounded in the same turn: both show, the action token small at the edge
+  const tok = cell.tok ? `<div class="tok act${wound ? " by" : ""}" data-h="tok">${A.sv(ic, wound ? 9 : 13, "#3a2a08")}</div>` : "";
   const a = go ? `data-a="act|${aj({ t: "act", r: key })}"` : pickRow ? `data-a="act|${aj({ t: "row", r: key })}"` : "";
-  const ff = `<div class="sp ff">${cell.ff ? fTok() : ""}</div>`;
-  const ac = `<div class="sp ac${key === "rest" ? " rest" : ""}">${three ? wound : tok || wound}</div>`;
-  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}>${three ? `<div class="sp tk">${tok}</div>` : ""}${ff}${ac}<div class="an">${name}</div></div>`;
+  const ff = `<div class="sp ff" data-h="col.ff">${cell.ff ? fTok() : ""}</div>`;
+  const ac = `<div class="sp ac${key === "rest" ? " rest" : ""}" data-h="${key === "rest" ? "col.rest" : "col.act"}">${wound}${tok}</div>`;
+  return `<div class="arow5${go ? " go" : ""}${pickRow ? " pickrow" : ""}" data-key="ar-${key}" ${a}>${ff}${ac}<div class="an">${name}${key === "develop" ? deckLeft(p) : ""}</div>${infoBtn(`act.${key}.${p.hero}`, `What ${name} does`)}</div>`;
 }
 
 /** Dandelion's operation on a Friend: one gold for a marker. The button stands on the card and in its large view. */
 export function bribeBtn(i, d, cls = "") {
   if (!card(d.id).friend || d.ch >= 3) return "";
   const can = legalOf("bribe").some((a) => a.i === i);
-  return `<div class="bribe${cls}${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "bribe", i })}"` : ""} title="Bribe this friend, any time during your turn: spend 1 gold, place a marker here"><span class="bw">Bribe:</span>1${A.sv("coin", 14)}</div>`;
+  return `<div class="bribe${cls}${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "bribe", i })}"` : ""} title="Bribe this friend, any time during your turn: spend 1 gold, place a marker here"><span class="bw">Bribe:</span>1${coin(14)}</div>`;
 }
 /** Yarpen's four companions, face up in his play area: his Command action uses two of them. */
 const companions = (p) => p.comp.length ? `<div class="dvs"><div class="dev comps" style="--rc:#d9a93a" data-key="comps"><div class="rib"></div><div class="tt">Companions</div>${p.comp.map((id) => `<div class="cpn" data-a="zoom|${id}" title="${esc(plain(card(id).text))}"><b>${esc(card(id).title.split(" ")[0])}</b><span>${fmt(card(id).brief, true)}</span></div>`).join("")}</div></div>` : ""; // fmt: skip
@@ -529,7 +579,7 @@ function devHtml(g, p, vsMine) {
     .map((d, i) => {
       const c = card(d.id);
       const mine = vsMine && uses.some((a) => a.i === i);
-      const m = c.chargeable ? Array.from({ length: 3 }, (_, k) => `<span class="mrk${k < d.ch ? "" : " e"}"></span>`).join("") : "";
+      const m = c.chargeable ? Array.from({ length: 3 }, (_, k) => `<span class="mrk${k < d.ch ? "" : " e"}" data-h="ch"></span>`).join("") : "";
       const words = c.text.replace(/ Bribe, .*/, ""); // the button says it; the large view has the whole text
       const long = words.replace(/\{\w+\}/g, "xx").length;
       return `<div class="dvs${mine ? " go" : ""}" data-key="dv-${d.id}" data-a="${mine ? `card|${d.id}` : `zoom|${d.id}|${d.ch}`}" title="${esc(plain(c.text))}"><div class="dev${mine ? " go" : ""}" style="--rc:${DEV_COL[c.trait] || "#888"}"><div class="rib"></div><div class="tt">${esc(c.title)}</div><div class="tx${long > 115 ? " xlng" : long > 85 ? " lng" : ""}">${fmt(words, true)}</div>${m ? `<div class="mk2">${m}</div>` : ""}${vsMine ? bribeBtn(i, d) : ""}</div></div>`;
@@ -537,9 +587,9 @@ function devHtml(g, p, vsMine) {
     .join("");
 }
 
-const proofIcons = (c) => Object.entries(c.req).map(([k, n]) => (k === "g" ? `<span class="cnt" style="font-size:12px;padding:1px 5px">${A.sv("coin", 14)}${n}</span>` : Array(n).fill(sh(k, 15)).join(""))).join("");
+const proofIcons = (c) => Object.entries(c.req).map(([k, n]) => (k === "g" ? `<span class="cnt" style="font-size:12px;padding:1px 5px">${coin(14)}${n}</span>` : Array(n).fill(sh(k, 15)).join(""))).join("");
 /** What a side quest asks for, in icons. */
-const sideWhat = (s, ink) => (s.kind === "go" ? `${A.sv("flag", 12, ink)}${s.arg}` : s.kind === "defeat" ? `${A.sv("monster", 13, ink)}Defeat` : s.kind === "gold" ? `${A.sv("coin", 14)}${s.arg}` : costIcons(s.arg, 15));
+const sideWhat = (s, ink) => (s.kind === "go" ? `${hinted("place", A.sv("flag", 12, ink))}${s.arg}` : s.kind === "defeat" ? `${beast(13, ink)}Defeat` : s.kind === "gold" ? `${coin(14)}${s.arg}` : costIcons(s.arg, 15));
 
 function questMini(g, p) {
   const q = p.quest;
@@ -551,9 +601,9 @@ function questMini(g, p) {
     const d = q.sq[i];
     return `<div class="mini${d ? " done" : ""}"><b style="font-family:Cinzel;font-size:12px">${i + 1}</b>${sideWhat(s, "#4a3a22")}<span style="margin-left:auto;font-weight:700">${d ? "✓" : s.vp}</span></div>`;
   };
-  return `<div class="qcard" style="--rc:${QUEST_COL[c.deck]}" data-a="zoom|${q.id}"><div class="rib"><b>${c.vp}</b></div><div class="tt">${esc(c.title)}</div>
-<div class="ln">${A.sv("flag", 12, here ? "#2e7d4f" : "#4a3a22")}${c.loc}<span style="margin-left:auto;display:flex;gap:2px">${proofs}</span></div><div style="padding:8px 0 0">${c.sides.map(sideRow).join("")}
-<div class="mini${q.sup ? " done" : ""}" style="border-top:1px solid #0002;margin-top:3px;padding-top:4px"><svg width="14" height="14" viewBox="0 0 32 32">${A.I.trade("#4a3a22")}</svg>${costIcons(c.sup, 15)}<span style="margin-left:auto;font-weight:700">${q.sup ? "✓" : "3·6"}</span></div></div></div>`;
+  return `<div class="qcard" style="--rc:${QUEST_COL[c.deck]}" data-a="zoom|${q.id}"><div class="rib"><b data-h="main">${c.vp}</b></div><div class="tt">${esc(c.title)}</div>
+<div class="ln">${hinted("place", A.sv("flag", 12, here ? "#2e7d4f" : "#4a3a22"))}${c.loc}<span style="margin-left:auto;display:flex;gap:2px">${proofs}</span></div><div style="padding:8px 0 0">${c.sides.map(sideRow).join("")}
+<div class="mini${q.sup ? " done" : ""}" style="border-top:1px solid #0002;margin-top:3px;padding-top:4px"><svg data-h="sup" width="14" height="14" viewBox="0 0 32 32">${A.I.trade("#4a3a22")}</svg>${costIcons(c.sup, 15)}<span style="margin-left:auto;font-weight:700">${q.sup ? "✓" : "3·6"}</span></div></div></div>`;
 }
 
 const gfTile = (g, p, vsMine) => {
@@ -563,13 +613,14 @@ const gfTile = (g, p, vsMine) => {
       const c = card(x.id);
       const can = vsMine && uses.some((a) => a.i === i);
       const ch = x.ch != null ? `<span class="gch">${x.ch}</span>` : ""; // in play, open to all, with its markers
-      return `<div class="gf6${can ? " go" : ""}${ch ? " keep" : ""}" data-key="gf-${x.id}" data-a="${can ? `card|${x.id}` : `zoom|${x.id}${x.ch == null ? "" : "|" + x.ch}`}" title="${esc(plain(c.text))}"><span class="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
+      return `<div class="gf6${can ? " go" : ""}${ch ? " keep" : ""}" data-key="gf-${x.id}" data-a="${can ? `card|${x.id}` : `zoom|${x.id}${x.ch == null ? "" : "|" + x.ch}`}" title="${esc(plain(c.text))}"><span class="gfc" data-h="gfc"><svg width="20" height="15" viewBox="10 14 80 66">${A.B4.defs}${A.B4.crown()}</svg></span><div class="gft">${esc(c.title)}</div>${ch}</div>`;
     })
     .join("");
 };
 
-function opTile(label, body, go, action, dis) {
-  return `<div class="op5 ${go ? "go" : dis ? "dis" : ""}" ${go ? `data-a="act|${aj(action)}"` : ""}><div class="oc">${label}</div><div class="of">${body}</div></div>`;
+/** An operation: what it costs under its name, and what it brings beside the name (there the longest cost leaves it room). */
+function opTile(label, body, go, action, brings = 0) {
+  return `<div class="op5 ${go ? "go" : "dis"}" ${go ? `data-a="act|${aj(action)}"` : ""}><div class="oc">${label}${brings ? `<b>+${brings}${vp(12, "#f0d58a")}</b>` : ""}</div><div class="of">${body}</div></div>`;
 }
 
 function trayHtml(st, g, vs) {
@@ -587,35 +638,35 @@ function trayHtml(st, g, vs) {
     const can = mine && exs.some((a) => a.c === c);
     return `<div class="lc"><span class="cnt">${ds(c, 18)}${p.lead[c]}</span><span class="xb${can ? " go" : ""}" ${can ? `data-a="act|${aj({ t: "ex", c })}"` : ""} title="Exchange ${rate} leads for 1 proof"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1v7M1.5 5L5 8.5 8.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>${rate}</span><span class="cnt pf">${sh(c, 18)}${p.proof[c]}</span></div>`;
   }).join("");
-  const gfs = mine ? gfTile(g, p, mine) : `<div style="color:#8a95a8;font-size:12px;align-self:center">${p.gfn} good fortune</div>`;
+  const gfs = mine ? gfTile(g, p, mine) || '<div class="none">No good fortune cards</div>' : `<div class="none">${p.gfn} good fortune</div>`;
   // operations
   const q = p.quest ? card(p.quest.id) : null;
   const sqs = [0, 1].map((i) => {
-    if (!q) return opTile(`Side quest ${i + 1}`, "", false, null, true);
+    if (!q) return opTile(`Side quest ${i + 1}`, "", false, null);
     const s = q.sides[i];
     const done = p.quest.sq[i];
     const can = mine && lg("sq").some((a) => a.i === i);
-    const what = s.kind === "go" ? `${A.sv("flag", 14, can ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${s.arg}</span>` : s.kind === "defeat" ? `${A.sv("monster", 15, "#9fb0c8")}<span class="pl">Defeat</span>` : s.kind === "gold" ? `<b>${s.arg}</b>${A.sv("coin", 16)}` : costIcons(s.arg, 18);
-    const body = done ? `${A.sv("check", 14, "#7fe0a6")}<span class="pl" style="color:#7fe0a6">done</span>` : `${what}<i>→</i><b>+${s.vp}</b>${A.sv("vp", 14, "#f0d58a")}`;
-    return opTile(`Side quest ${i + 1}`, body, can, { t: "sq", i }, true).replace('class="op5 ', `class="op5${S.ui.ask?.i === i ? " wait" : ""} `);
+    const what = s.kind === "go" ? `${hinted("place", A.sv("flag", 14, can ? "#f3dc9c" : "#9fb0c8"))}<span class="pl">${s.arg}</span>` : s.kind === "defeat" ? `${beast(15, "#9fb0c8")}<span class="pl">Defeat</span>` : s.kind === "gold" ? `<b>${s.arg}</b>${coin(16)}` : costIcons(s.arg, 18);
+    const body = done ? `${A.sv("check", 14, "#7fe0a6")}<span class="pl" style="color:#7fe0a6">done</span>` : what;
+    return opTile(`Side quest ${i + 1}`, body, can, { t: "sq", i }, done ? 0 : s.vp).replace('class="op5 ', `class="op5${S.ui.ask?.i === i ? " wait" : ""} `);
   });
   const canMain = mine && lg("main").length > 0;
-  const mainBody = q ? `${A.sv("flag", 14, canMain ? "#f3dc9c" : "#9fb0c8")}<span class="pl">${q.loc}</span>${canMain ? `<i>→</i><b>+${q.vp}</b>${A.sv("vp", 14, "#f0d58a")}` : ""}` : "";
+  const mainBody = q ? `${hinted("place", A.sv("flag", 14, canMain ? "#f3dc9c" : "#9fb0c8"))}<span class="pl">${q.loc}</span>` : "";
   const trades = mine ? lg("trade") : [];
   const here = g.players.filter((o, i) => i !== vs && o.loc === p.loc).map((o) => hero(o.hero).name);
   const tradeBody = `<span class="pl${here.length === 2 ? " two" : ""}">${!here.length ? "nobody here" : mine && asked()?.kind === "turn" && !trades.length ? "nothing to trade" : here.length > 2 ? `${here.length} heroes here` : `with ${here.join(", ")}`}</span>`;
-  const tasks = mine ? lg("task").map((a) => p.held[a.i].id).map((id) => `<div class="op5 go task" data-a="card|${id}"><div class="oc">Task ready</div><div class="of">${A.sv("check", 14, "#f3dc9c")}<span class="pl">${esc(card(id).title)}</span></div></div>`).join("") : "";
-  const ops = `<div class="ops5">${tasks}${sqs.join("")}${opTile("Main quest", mainBody, canMain, { t: "main" }, true)}
+  const ops = `<div class="ops5">${sqs.join("")}${opTile("Main quest", mainBody, canMain, { t: "main" }, q?.vp)}
 <div class="op5 ${trades.length ? "go" : "dis"}" ${trades.length ? `data-a="trade"` : ""}><div class="oc">Trade</div><div class="of">${tradeBody}</div></div>
+${keptRow(p, vs)}
 ${bigBtn(g, vs, mine)}</div>`;
-  const devs = `<div class="devs" id="devs">${devHtml(g, p, mine)}</div>`;
-  return [sheet, questMini(g, p), devs, `<div class="ledger5"><div class="lg5"><div class="lcols">${lcols}</div><div class="gfs">${gfs}</div></div>${ops}</div>`];
+  const devs = `<div class="devs sc x" id="devs">${devHtml(g, p, mine) || '<div class="none">Development cards<br>you gain lie here</div>'}</div>`;
+  return [sheet, questMini(g, p), devs, `<div class="ledger5"><div class="lg5"><div class="lcols">${lcols}</div><div class="gfs sc">${gfs}</div></div>${ops}</div>`];
 }
 
 function bigBtn(g, vs, mine) {
   if (mySeat() == null) return ""; // a spectator ends nobody's turn
   if (mine && legalOf("end").length) return `<div class="btn pri big" data-a="act|${aj({ t: "end" })}">End turn</div>`;
-  if (mine && legalOf("stand").length) return `<div class="btn pri big" data-a="act|${aj({ t: "stand" })}">Get up (lose this action)</div>`;
+  if (mine && legalOf("stand").length) return `<div class="btn pri big" data-a="act|${aj({ t: "stand" })}" data-h="delayed.${g.players[vs].hero}"><b>Get up</b><small>You are delayed: it costs this action</small></div>`;
   if (timedOut()) return `<div class="btn big off hint">The autopilot finishes your turn</div>`;
   if (mine && asked()?.kind === "turn") return `<div class="btn big off hint"><svg width="18" height="12" viewBox="0 0 18 12"><path d="M17 6H2M6.5 1.5 2 6l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Choose an action on your sheet</div>`;
   return `<div class="btn big off">End turn</div>`;
@@ -643,6 +694,7 @@ export function tableClick(name, arg) {
     return true;
   }
   if (name === "goto") {
+    S.ui.away = false; // choosing a place goes on with the question
     S.ui.sel = arg ? { go: arg } : null;
     S.hooks.render();
     return true;

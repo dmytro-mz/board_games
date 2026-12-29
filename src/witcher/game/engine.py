@@ -22,6 +22,9 @@ from witcher.game.fight import Fight
 from witcher.game.text import amounts
 
 GOAL = {False: 3, True: 5}  # completed main quests that end the game (Epic Adventuring: 5)
+# events that end taking back: something was rolled, turned over or drawn, and what was seen stays seen
+SEEN = {"broll", "brerolled", "bresult", "roll", "invdraw", "invcard", "ffcard", "gfdraw", "questdraw", "peek", "dev"}
+SEEN |= {"war", "mon_in", "mon_flip"}
 CAUSED = {"vp", "gold", "lead", "proof", "wound", "fate", "delay", "gfdraw", "dev"}  # events that say which card did it
 
 
@@ -85,6 +88,7 @@ class Game(Effects, Fight, Abil):
         self.turn = self._new_turn(0)
         self.bt: dict[str, Any] | None = None
         self._pd: dict[str, Any] = {}
+        self.undo: list[Game] = []  # the table as it was before each card used in this battle (`_take_back`)
         self.setup_i = 0
         self._setup()
 
@@ -120,6 +124,30 @@ class Game(Effects, Fight, Abil):
 
     def clone(self) -> Game:
         return copy.deepcopy(self)
+
+    def can_undo(self) -> bool:
+        """A card used in a battle can be taken back as long as nothing was rolled or shown since."""
+        return bool(self.undo) and self.undo[-1].rng.getstate() == self.rng.getstate()
+
+    def _remember(self) -> None:
+        kept, self.undo = self.undo, []  # a snapshot holds no snapshots of its own
+        kept.append(self.clone())
+        self.undo = kept
+
+    def _take_back(self, seat: int) -> list[dict[str, Any]]:
+        rest = self.undo
+        self.__dict__.update(rest.pop().__dict__)
+        self.undo = rest
+        self.events, self.lines = [], []
+        self.ev("bundo", s=seat)
+        self.say(f"{self.name(seat)} takes the last card back", seat)
+        return self.events
+
+    def _forget_undo(self, seat: int) -> None:
+        """Dice and cards that were seen stay seen: nothing before them can be taken back."""
+        mine = self.bt and self.bt["who"] == seat and self.pending and self.pending["who"] == seat
+        if not mine or not self.can_undo() or any(e["e"] in SEEN for e in self.events):
+            self.undo = []
 
     # ------------------------------------------------------------------------------------------ small helpers
     def say(self, text: str, seat: int | None = None) -> None:
@@ -438,7 +466,7 @@ class Game(Effects, Fight, Abil):
         pd = self.pending
         if pd is None or self.over or pd["who"] != seat:
             return []
-        return self._legal(seat, pd)
+        return self._legal(seat, pd) + ([{"t": "bundo"}] if self.can_undo() else [])
 
     def _legal(self, seat: int, pd: dict[str, Any]) -> list[Action]:
         k = pd["kind"]
@@ -478,14 +506,21 @@ class Game(Effects, Fight, Abil):
         if pd["kind"] == "turn" and action.get("t") == "trade":
             self._check_trade(seat, action)
         else:
-            legal = next((a for a in self._legal(seat, pd) if a == action), None)
+            legal = next((a for a in self.legal_actions(seat) if a == action), None)
             if legal is None:
                 raise IllegalMove(f"illegal action {action}")
             action = legal  # the engine's own copy: no look-alikes such as 1.0 or true for 1
+        if action["t"] == "bundo":
+            return self._take_back(seat)
+        if pd["kind"] in ("btstart", "battle") and action["t"] in ("use", "brr", "bconv"):
+            self._remember()
+        elif pd["kind"] == "btstart":
+            self.undo = []  # "Roll the dice" ends what comes before the roll
         self.events = []
         self.lines = []
         self.apply(seat, action)
         self.run()
+        self._forget_undo(seat)
         return self.events
 
     def apply(self, seat: int, a: Action) -> None:
@@ -515,7 +550,7 @@ class Game(Effects, Fight, Abil):
             p["delayed"] = False
             self.turn["n"] += 1
             self.ev("stand", s=seat)
-            self.say(f"{self.name(seat)} gets back up: this action is lost.", seat)
+            self.say(f"{self.name(seat)} is delayed: getting back up takes this action.", seat)
             return
         if t == "end":
             self.turn["stage"] = "enc"
@@ -801,6 +836,7 @@ class Game(Effects, Fight, Abil):
     def view(self, seat: int, rng: random.Random) -> Game:
         """A copy for a bot in `seat`: everything it cannot know is dealt again at random."""
         g = self.clone()
+        g.undo = []  # bots never take a card back
         g.seed, g.rng = 0, random.Random(rng.random())
         g.events, g.lines, g._pd = [], [], {}  # they name cards other heroes drew or turned down
         for deck in (

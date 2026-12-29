@@ -47,7 +47,7 @@ class Fight:
             "used": [],
             "no_before": False,
             "no_w": False,
-            "rr_any": 0,
+            "rr": {"battle": 0, "hero": 0},  # rerolls the potions promised, for each kind of dice
             "hero": [list(d) for d in hero_dice],
             "stage": "start",
             "card": token[2] if token else card,
@@ -88,11 +88,12 @@ class Fight:
         return res
 
     def reroll_sets(self, mode: str) -> list[list[int]]:
-        """The sets of battle dice that may be rolled again (one | any | blank). A die whose result was already spent or
-        doubled stays as it is."""
+        """The sets of dice that may be rolled again: one battle die (one), all blank battle dice (blank), any battle
+        dice (battle) or any hero dice (hero). A die whose result was already spent or doubled stays as it is."""
         bt = self.bt
         assert bt
-        free = [i for i, d in enumerate(bt["dice"]) if d["s"] == "b" and i not in bt["lock"]]
+        side = "h" if mode == "hero" else "b"
+        free = [i for i, d in enumerate(bt["dice"]) if d["s"] == side and i not in bt["lock"]]
         if mode == "blank":
             blank = [i for i in free if bt["dice"][i]["f"] == "blank"]
             return [blank] if blank else []
@@ -130,6 +131,7 @@ class Fight:
             dice.append({"s": "b", "f": self.rng.choice(d)})
         for d in bt["hero"]:
             dice.append({"s": "h", "f": self.rng.choice(d)})
+        self.undo = []  # the dice are out: what was drunk before them stays drunk
         bt["dice"] = dice
         bt["stage"] = "mod"
         self.ev("broll", s=bt["who"], dice=[dict(d) for d in dice])
@@ -137,7 +139,7 @@ class Fight:
     def op_bt_mod(self, ctx: dict[str, Any]) -> None:
         bt = self.bt
         seat = bt["who"]
-        if self.battle_actions(seat, None) == [{"t": "bgo"}]:
+        if self.battle_actions(seat, None) == [{"t": "bgo"}] and not self.can_undo():  # the last card can be taken back
             return self.bt_resolve()
         self.ask("battle", seat, ("battle",), src=None)
 
@@ -152,8 +154,7 @@ class Fight:
             res = self.bt_res()
             if res["dg"] >= 1 and res["sw"] >= 1:
                 out.append({"t": "bconv"})
-            if bt["rr_any"] > 0 and self.reroll_sets("any"):
-                out.append({"t": "brr"})
+            out += [{"t": "brr", "d": kind} for kind, n in bt["rr"].items() if n and self.reroll_sets(kind)]
         return [*out, {"t": "bgo"}]
 
     def c_battle(self, a: dict[str, Any]) -> None:
@@ -162,9 +163,9 @@ class Fight:
         if a["t"] == "bgo":
             return self.bt_resolve()
         if a["t"] == "brr":
-            bt["rr_any"] -= 1
+            bt["rr"][a["d"]] -= 1
             self.push([("bt_mod",)], {"who": seat})
-            return self.push([("bt_reroll", "any")], {"who": seat})
+            return self.push([("bt_reroll", a["d"])], {"who": seat})
         if a["t"] == "bconv":
             bt["adj"]["dg"] = bt["adj"].get("dg", 0) - 1
             bt["adj"]["sw"] = bt["adj"].get("sw", 0) - 1
@@ -188,8 +189,8 @@ class Fight:
             bt["no_before"] = True
         elif mod == "no_wound":
             bt["no_w"] = True
-        elif mod == "reroll_any":
-            bt["rr_any"] += 1
+        elif mod in ("reroll_battle", "reroll_hero"):
+            bt["rr"][mod.removeprefix("reroll_")] += 1
         elif mod == "reroll1":
             self.push([("bt_reroll", "one")], {"who": seat})
         elif mod == "reroll_blank":
@@ -206,13 +207,19 @@ class Fight:
     def c_reroll(self, a: dict[str, Any]) -> None:
         self.reroll(a["dice"])
 
+    def die_faces(self, i: int) -> Any:
+        """The faces of die `i` of the battle: the battle dice lie first, then the hero dice that were rolled."""
+        return [*D.BATTLE_DICE, *self.bt["hero"]][i]
+
     def reroll(self, idx: list[int]) -> None:
         bt = self.bt
-        for i in idx:  # battle dice only: they are the first three
-            bt["dice"][i]["f"] = self.rng.choice(D.BATTLE_DICE[i])
+        self.undo = []
+        for i in idx:
+            bt["dice"][i]["f"] = self.rng.choice(self.die_faces(i))
+        kind = "hero" if bt["dice"][idx[0]]["s"] == "h" else "battle"
         self.ev("brerolled", s=bt["who"], dice=[dict(d) for d in bt["dice"]], idx=idx)
         self.say(
-            f"{self.name(bt['who'])} rerolls {'a battle die' if len(idx) == 1 else f'{len(idx)} battle dice'}",
+            f"{self.name(bt['who'])} rerolls {f'a {kind} die' if len(idx) == 1 else f'{len(idx)} {kind} dice'}",
             bt["who"],
         )
 
@@ -223,7 +230,6 @@ class Fight:
         e, cl = bt["enemy"], bt["cl"]
         res = self.bt_res()
         bt["stage"] = "done"
-        self.ev("bresult", s=seat, res=res)
         ops: list[tuple[list[Any], dict[str, Any]]] = []
         base = {"who": seat, "btfx": True, "res": res, "card": None, "src": bt["card"]}
         won = {}
@@ -234,6 +240,7 @@ class Fight:
             c = {**base, "short": max(0, e[stat] - res[key])}
             ops.append((cl.get(key + ("ok" if ok else "bad"), []), c))
         defeated = (e["att"] > 0 and won.get("sw", False)) or (e["att"] <= 0 and e["sp"] > 0 and won.get("sp", False))
+        self.ev("bresult", s=seat, res=res, won=int(defeated))
         self.say(
             f"{self.name(seat)} rolls "
             + " and ".join(f"{res[key]} {word}{'' if res[key] == 1 else 's'}" for _stat, key, word in order)

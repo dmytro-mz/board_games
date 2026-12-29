@@ -27,6 +27,10 @@ BOT_SPEEDS = {"slow": 1.8, "normal": 1.0, "fast": 0.4}
 TURN_TIMERS = (0, 60, 120, 180, 300)
 STALE = "That is no longer possible"  # what a player reads when the engine refuses; the details are in the server log
 PRIVATE_EVENTS = ("gfdraw", "peek")  # the card is only for the hero it concerns (so is any event marked `priv`)
+# what happens by itself and is read first: the game waits until it was acknowledged (also a revealed `invdraw` and the
+# hero's own private cards)
+NEWS_EVENTS = ("invcard", "ffcard", "bresult", "roll", "main_done")
+BOARD_EVENTS = ("war", "mon_in")  # the same, on the board: they name no hero, so they concern whoever acted
 
 Plan = tuple[float, Callable[[], None]]
 
@@ -90,6 +94,7 @@ class Room(Table):
         self._step = 0  # counts game steps so bot delays restart after each one
         self._timed_out: set[tuple[Any, ...]] = set()  # clock keys: the autopilot plays that seat this turn
         self._paused: tuple[tuple[Any, ...], float] | None = None  # the active hero's clock while another seat decides
+        self._reading: set[str] = set()  # members who still have to press OK on what just happened
 
     # ------------------------------------------------------------------ members
     def _new_seat(self, member: Member) -> Seat:
@@ -157,6 +162,8 @@ class Room(Table):
                 self._to_lobby()
             case "action":
                 self._human_action(member, msg.get("action"))
+            case "read":
+                self._read(member, msg.get("step"))
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
             case _:
@@ -262,6 +269,7 @@ class Room(Table):
         self._step = 0
         self._timed_out = set()
         self._paused = None
+        self._reading = set()
         log.info("table %s: game %d started: %s", self.id, self.game_no, self._lineup())
         self._say(f"🐺 Game {self.game_no}: {self._lineup()}")
         events = self.game.start()
@@ -273,6 +281,7 @@ class Room(Table):
             return
         self.status = "lobby"
         self.game = None
+        self._reading = set()
         for seat in self.seats:
             seat.agent = None
             seat.autoplay = False
@@ -323,6 +332,12 @@ class Room(Table):
             raise RoomError("It's not your turn")
         if self._is_auto(seat):
             raise RoomError("Your time ran out: the autopilot finishes this turn")
+        waiting = self._waiting()
+        if member.id in waiting:
+            raise RoomError("First press OK on what happened")
+        if waiting:
+            names = " and ".join(self.members[m].name for m in waiting)
+            raise RoomError(f"Wait until {names} {'have' if len(waiting) > 1 else 'has'} read what happened")
         self._apply(seat, action)
 
     def _auto_move(self, seat: int) -> None:
@@ -344,7 +359,66 @@ class Room(Table):
         if game.over:
             self.status = "game_over"
             log.info("table %s: game %d won by %s", self.id, self.game_no, self.seats[game.winner or 0].name)
-        self._emit({"kind": "move", "seat": seat, "events": events})
+        self._reading = set() if game.over else self._readers(seat, events)
+        # the log lines of this step tell in words what happened: they go with what is to be read
+        self._emit({"kind": "move", "seat": seat, "events": events, "lines": [text for text, _ in game.lines]})
+
+    # ------------------------------------------------------------------ reading what happened
+    def _readers(self, actor: int, events: list[dict[str, Any]]) -> set[str]:
+        """The members who have to press OK before the game goes on: those whose heroes it happened to, and everybody at
+        the table when it happened to a bot."""
+        humans = {
+            i: s.member_id
+            for i, s in enumerate(self.seats)
+            if s.member_id is not None
+            and not s.autoplay
+            and not self._timed(i)
+            and self.members[s.member_id].connections
+        }
+        concerned: set[int] = set()
+        own: set[str] = set()  # cards only their hero sees
+        for e in events:
+            kind = e["e"]
+            if kind in NEWS_EVENTS or (kind == "invdraw" and e.get("reveal") and e.get("cards")):
+                concerned.add(e["s"])
+            elif kind in BOARD_EVENTS:
+                concerned.add(actor)
+            elif kind in PRIVATE_EVENTS and e["s"] in humans:
+                own.add(humans[e["s"]])
+        readers = own | {humans[s] for s in concerned if s in humans}
+        if any(s not in humans for s in concerned):
+            everybody = set(humans.values())
+            host = self.members.get(self.host_id or "")
+            if not everybody and host is not None and host.connections:
+                everybody = {host.id}  # a table of bots that somebody watches
+            readers |= everybody
+        return readers
+
+    def _waiting(self) -> list[str]:
+        """The members the game waits for now: nobody who left or handed their hero to the autopilot."""
+        if self.status != "playing":
+            return []
+        out = []
+        for member_id in sorted(self._reading):
+            member = self.members.get(member_id)
+            seat = self.seat_of(member_id)
+            if member is not None and member.connections and (seat is None or not self.seats[seat].autoplay):
+                out.append(member_id)
+        return out
+
+    def _read(self, member: Member, step: object) -> None:
+        if step != self._step_name() or member.id not in self._reading:
+            return  # late, or a second window of the same player: nothing to say
+        self._reading.discard(member.id)
+        self._emit({"kind": "presence"})
+
+    def _stop_reading(self) -> None:
+        """With a turn timer nobody holds up the table longer than a turn."""
+        self._reading = set()
+        self._emit({"kind": "presence"})
+
+    def _step_name(self) -> str:
+        return f"{self.game_no}.{self._step}"
 
     def _narrate(self) -> None:
         game = self.game
@@ -361,6 +435,10 @@ class Room(Table):
         if self.status != "playing" or self.game is None:
             return None
         game = self.game
+        if self._waiting():
+            if not self.settings.turn_timer:
+                return None
+            return self._wait(("read", self.game_no, self._step), self.settings.turn_timer), self._stop_reading
         seat = self._actor(game)
         if self._is_auto(seat):
             kind = game.pending["kind"] if game.pending else "turn"
@@ -381,9 +459,11 @@ class Room(Table):
                 if self.status != "playing" or game is None or not self._is_auto(self._actor(game)):
                     return
                 self._due = None
+                self._reading = set()
                 self._auto_move(self._actor(game))
         finally:
             self.delay_scale = scale
+            self._reading = set()  # nobody reads in a hurried game
 
     def _refresh_deadline(self) -> None:
         """Every seat has the full timer for its own turn. When somebody else decides in between (a trade offer, a card
@@ -391,7 +471,14 @@ class Room(Table):
         timer = self.settings.turn_timer
         key: tuple[Any, ...] | None = None
         game = self.game
-        if timer and self.status == "playing" and game is not None and not self._is_auto(self._actor(game)):
+        busy = self._waiting()  # reading is not thinking time
+        if (
+            timer
+            and self.status == "playing"
+            and game is not None
+            and not busy
+            and not self._is_auto(self._actor(game))
+        ):
             key = self._clock_key(self._actor(game))
         now = time.monotonic()
         old = self._deadline
@@ -451,6 +538,8 @@ class Room(Table):
             game["legal"] = self.game.legal_actions(you) if you is not None and mine else []
             if you is not None and not mine:
                 game["pending"] = self.game.pending_public(None)
+            waiting = self._waiting()
+            game["reading"] = {"you": member_id in waiting, "names": [self.members[m].name for m in waiting]}
             if self._deadline is not None:
                 game["time_left"] = round(max(0.0, self._deadline[1] - time.monotonic()), 2)
                 game["time_total"] = self.settings.turn_timer
@@ -460,7 +549,7 @@ class Room(Table):
             "event": self._filter_event(event, you),
             "room": self.id,
             "status": self.status,
-            "step": f"{self.game_no}.{self._step}",  # names the open question: a new one after every step of the game
+            "step": self._step_name(),  # names the open question: a new one after every step of the game
             "host": self.host_id,
             "you": {"member": member_id, "seat": you},
             "settings": dataclasses.asdict(self.settings),

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import random
+from copy import deepcopy
 
 import pytest
-from wt_helpers import answer, do, exec_ops, finish_prompts, force_dice, put_card_on_top, quest, ready, start_fight
+from wt_helpers import answer, dev, do, exec_ops, finish_prompts, force_dice, put_card_on_top, quest, ready, start_fight
 
 from witcher.game import cards as C
 from witcher.game import data as D
@@ -400,7 +401,8 @@ def test_dodge_and_sword_make_a_shield():
     force_dice(g, ["sword", "blank", "blank", "sword", "dodge", "sword"])
     start_fight(g, {"att": 2, "def": 1, "sp": 0}, {"shbad": [("hurt", 1, 0, False)]})
     assert g.pending["kind"] == "battle" and {"t": "bconv"} in g.legal_actions(0)
-    answer(g, "battle", t="bconv")  # nothing more to play: the battle resolves itself
+    answer(g, "battle", t="bconv")
+    answer(g, "battle", t="bgo")  # nothing more to play, but the conversion can still be taken back
     assert g.bt is None and not any(r["wd"] for r in g.P[0]["rows"].values())  # the shield held
 
 
@@ -427,7 +429,86 @@ def test_card_ability_produces_results_and_spends_its_marker():
     use = next(a for a in g.legal_actions(0) if a["t"] == "use")
     answer(g, "battle", **use)
     assert g.P[0]["dev"][0]["ch"] == 0  # the marker is spent and 1 + 4 shields beat the 5
+    answer(g, "battle", t="bgo")
     assert g.bt is None and not any(r["wd"] for r in g.P[0]["rows"].values())
+
+
+def test_a_card_used_in_a_battle_can_be_taken_back():
+    g = ready(("triss", "geralt"))
+    g.P[0]["dev"].append({"id": "XPTC_5", "ch": 1})  # Alzur's Shield
+    force_dice(g, ["shield", "blank", "blank", "ritual"])
+    start_fight(g, {"att": 0, "def": 5, "sp": 0})
+    assert {"t": "bundo"} not in g.legal_actions(0)
+    use = next(a for a in g.legal_actions(0) if a["t"] == "use")
+    before = g.bt_res()
+    answer(g, "battle", **use)
+    assert g.bt_res() != before
+    answer(g, "battle", t="bundo")
+    assert g.bt_res() == before and g.P[0]["dev"][0]["ch"] == 1 and use in g.legal_actions(0)
+    assert {"t": "bundo"} not in g.legal_actions(0)
+
+
+def test_a_potion_can_be_taken_back_until_the_dice_are_rolled():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_9=2, XPGC_11=2)  # Petri's Philtre, De Vries' Extract
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    assert {"t": "bundo"} not in g.legal_actions(0)
+    before, dice = deepcopy(g.P[0]), g.rng.getstate()
+    potions = [a for a in g.legal_actions(0) if a["t"] == "use"]
+    assert len(potions) == 2
+    answer(g, "btstart", **potions[0])
+    assert g.pending["kind"] == "btstart" and g.P[0] != before and {"t": "bundo"} in g.legal_actions(0)
+    answer(g, "btstart", t="bundo")
+    assert g.P[0] == before and not any(g.bt_res().values()) and g.rng.getstate() == dice
+    assert [a for a in g.legal_actions(0) if a["t"] == "use"] == potions and {"t": "bundo"} not in g.legal_actions(0)
+    # both drunk, or the dice asked for: they are out, and what was drunk stays drunk
+    for last in (potions[1], {"t": "bgo"}):
+        again = g.clone()
+        answer(again, "btstart", **potions[0])
+        answer(again, "btstart", **last)
+        assert any(e["e"] == "broll" for e in again.events)
+        assert not again.undo and {"t": "bundo"} not in again.legal_actions(0)
+
+
+def test_what_a_monster_does_before_the_roll_ends_taking_back_once_something_was_seen():
+    for before, kept in ([("hurt", 1, 0, False)], True), ([("war", 1), ("hurt", 1, 0, False)], False):
+        g = ready(("geralt", "triss"))
+        dev(g, 0, XPGC_9=1)
+        start_fight(g, {"att": 9, "def": 9, "sp": 0}, {"before": before})
+        rolled = g.clone()
+        answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+        assert g.pending["kind"] == "row" and not g.bt["dice"]  # where the wound goes; nothing is rolled yet
+        assert ({"t": "bundo"} in g.legal_actions(0)) == kept
+        answer(rolled, "btstart", t="bgo")
+        assert {"t": "bundo"} not in rolled.legal_actions(0)
+
+
+def test_picking_dice_to_reroll_can_be_cancelled_but_a_reroll_cannot():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_8=2)  # Brock Potion
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    assert {"t": "bundo"} not in g.legal_actions(0)  # the dice are out: drinking cannot be taken back
+    answer(g, "battle", t="brr", d="battle")
+    answer(g, "dice", t="bundo")
+    assert g.pending["kind"] == "battle" and {"t": "brr", "d": "battle"} in g.legal_actions(0)
+    answer(g, "battle", t="brr", d="battle")
+    answer(g, "dice", **next(a for a in g.legal_actions(0) if a["t"] == "rr"))
+    assert g.bt is None or {"t": "bundo"} not in g.legal_actions(0)
+
+
+def test_a_place_one_and_two_routes_away_is_offered_by_the_short_way():
+    g = ready(("triss", "geralt"))
+    g.P[0]["loc"], g.P[0]["gold"] = "Wyzima", 9
+    do(g, t="act", r="travel")
+    ways = [o["to"] for o in g.pending["opts"]]
+    assert len(ways) == len(set(ways))
+    for loc in D.LOCS:
+        g.P[0]["loc"] = loc
+        short = {to for to, n in D.paths(loc, 2) if n == 1}
+        g.pending = None
+        g.move_prompt(0, g.ctx(0), 2)
+        assert all(o["n"] == 1 for o in g.pending["opts"] if o["to"] in short)
 
 
 def test_monster_is_defeated_and_goes_to_the_bottom_of_its_stack():

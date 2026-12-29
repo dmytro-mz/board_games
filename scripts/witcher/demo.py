@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import contextlib
 import random
+import socket
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -76,6 +77,11 @@ def prepare(
 
 @contextlib.asynccontextmanager
 async def serving(app: Starlette, room: Room, port: int = PORT) -> AsyncIterator[str]:
+    """The game served with `room` in it. Port 0: any free one, so that checks run side by side."""
+    if not port:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(server.serve())
     while not server.started:

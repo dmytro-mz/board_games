@@ -28,10 +28,12 @@ const stored = (key) => {
 /** What the player has open, picked or answered at the table, as it is when a game begins. `syncUi` below is the one place
  * that takes any of it away when the game moves on.
  * zoom {id, ch, own}: a card in large (own: from my hand or play area) · sheet: a seat · view: a discard pile · mons: a
- * region · trade: the offer being put together · aside: the question stepped aside · sel {go}: a place on the map · count,
+ * region · trade: the offer being put together · aside: the battle, the cards or the result
+ * stepped aside · away: so did the question of the game, and with it all that lies over the map (`tabWas`: the tab to come back
+ * to on a phone) · sel {go}: a place on the map · count,
  * picks: the number and the dice chosen so far · ask: a side quest still waiting at "End turn" · asked: such quests
  * already answered with "end anyway" (`quest:side`) */
-const atTable = () => ({ zoom: null, sheet: null, view: null, mons: null, trade: null, aside: false, sel: null, count: null, picks: [], ask: null, asked: new Set() });
+const atTable = () => ({ zoom: null, sheet: null, view: null, mons: null, trade: null, aside: false, away: false, tabWas: null, sel: null, count: null, picks: [], ask: null, asked: new Set() });
 
 export const S = {
   cfg: null,
@@ -78,6 +80,9 @@ const gameNo = (st) => (st?.game ? st.step.split(".")[0] : "");
 /** Names the question this player has to answer: every step of the game opens a new one. "": nothing is asked. */
 const question = (st) => (st?.game?.over ? "over" : asked(st) ? st.step : "");
 
+/** Names the news the table waits for this player to read. "": none. */
+const unread = (st) => (st?.game?.reading?.you ? st.step : "");
+
 /** A question of yours (or the end of the game) opens: whatever you were looking at gives way, so that nothing can hide
  * it. The turn menu is no such question: the table shows it, and a card may stay open while you play from it. */
 function clearView() {
@@ -100,9 +105,11 @@ export function syncUi(prev, next) {
   }
   // answers to a question die with it: it was answered, the time ran out, or somebody else decides now
   if (question(prev) !== question(next)) {
-    Object.assign(u, { aside: false, sel: null, count: null, picks: [], ask: null, trade: null });
+    Object.assign(u, { aside: false, away: false, tabWas: null, sel: null, count: null, picks: [], ask: null, trade: null });
     if (question(next) && asked(next)?.kind !== "turn") clearView();
   }
+  // so does news that the table waits for: its OK must not lie behind a sheet, a card or the rules
+  if (unread(next) && unread(prev) !== unread(next)) clearView();
   const p = g.players[next.you.seat];
   if (u.zoom?.own && !holds(p, u.zoom.id)) u.zoom = null; // the card was used
   if (u.mons && !g.zones[u.mons].mon.length) u.mons = null;
@@ -123,6 +130,12 @@ export function send(msg) {
 /** Send a game action the server listed as legal (or a trade offer). */
 export function act(action) {
   if (S.ui.pend) return;
+  if (S.state?.game?.reading?.you) {
+    clearView(); // opened since: the OK comes back into sight
+    S.ui.trade = null;
+    S.hooks.render();
+    return toast("First press OK on what happened");
+  }
   S.ui.pend = true;
   S.ui.sel = null;
   if (action.t !== "bribe") S.ui.zoom = null; // what follows must not hide behind the card (a friend may be bribed again)

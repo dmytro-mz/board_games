@@ -98,6 +98,8 @@ class Abil:
             return not bt["no_w"] and any(minor_wound(ops) for ops in bt["cl"].values())
         if mod in ("reroll1", "reroll_blank"):
             return bool(self.reroll_sets("one" if mod == "reroll1" else "blank"))
+        if mod == "reroll_hero":  # drunk before the roll: is there a hero die left to roll?
+            return bool(bt["hero"])
         return True
 
     def does(self, seat: int, op: tuple[Any, ...], ctx: dict[str, Any] | None, after: Any = ()) -> bool:

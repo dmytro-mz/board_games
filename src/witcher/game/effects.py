@@ -651,7 +651,7 @@ class Effects:
     def set_delayed(self, seat: int) -> None:
         self.P[seat]["delayed"] = True
         self.ev("delay", s=seat)
-        self.say(f"{self.name(seat)} is delayed", seat)
+        self.say(f"{self.name(seat)} is delayed and loses the next action", seat)
 
     def op_place(self, ctx: Ctx, tier: str, where: str, n: int, up: bool) -> None:
         seat = ctx["who"]
@@ -661,8 +661,9 @@ class Effects:
             if not tiers:
                 return
             if len(tiers) > 1:
-                opts = [{"ok": True, "label": f"Place a {t} {{en}}"} for t in tiers]
-                return self.ask("choose", seat, ("place_tier", tiers, where, n, up, ctx), opts=opts, src=src_of(ctx))
+                opts = [{"ok": True, "label": f"Place a {t} {{en}}", "tier": t} for t in tiers]
+                cont = ("place_tier", tiers, where, n, up, ctx)
+                return self.ask("choose", seat, cont, opts=opts, why="kind", src=src_of(ctx))
             tier = tiers[0]
         if not self.mstack[tier]:  # none left: nothing to place, nothing to ask
             return self.say(f"No {tier} monster is left to place")
@@ -1311,8 +1312,9 @@ class Effects:
         if o[0] == "ff":
             return {"ok": True, "label": "The foul fate token", "ff": 1}
         m = z["mon"][o[1]]
-        label = self.mon_name(m) + ("" if m["up"] else " (face down)")
-        return {"ok": True, "label": label, "mon": m["id"] if m["up"] else None}
+        if m["up"]:
+            return {"ok": True, "label": self.mon_name(m), "mon": m["id"]}
+        return {"ok": True, "label": f"{self.mon_name(m)} (face down)", "mon": None, "tier": C.MONSTER[m["id"]]["tier"]}
 
     def c_meet(self, a: dict[str, Any], seat: int, reg: str, opts: list[Any]) -> None:
         self.meet(seat, reg, tuple(opts[a["i"]]))
@@ -1525,7 +1527,8 @@ class Effects:
         self.turn["flags"]["nomove"] = True
 
     def cu_teleport(self, ctx: Ctx) -> None:
-        """One or two routes more than the action's own one or two; the war track advances once they are travelled."""
+        """One or two routes more than the action's own one or two; the war track advances once they are travelled. Only
+        the action's own second route draws attention (the publisher's answer, see CLAUDE.md): `move_prompt`."""
         ctx["maxr"] = ctx.get("maxr", 2) + 2
         ctx["tele"] = True
 
@@ -1549,15 +1552,18 @@ class Effects:
         minr: int = 1,
     ) -> None:
         """Where to? The prompt says what kind of journey it is, because only a travel action gives leads and draws
-        attention on two routes (`action`), and what else it brings (`war`: Teleportation)."""
+        attention on two routes (`action`), and what else it brings (`war`: Teleportation). Of an option's `n` routes
+        the spell adds `add`, as many as it can, so that the second route of the action itself is the last resort."""
         p = self.P[seat]
         opts = []
         if anywhere:
-            opts = [{"to": loc, "n": 1, "gold": 0} for loc in D.LOCS if loc != p["loc"]]
+            opts = [{"to": loc, "n": 1, "gold": 0, "add": 0} for loc in D.LOCS if loc != p["loc"]]
         else:
+            best: dict[str, int] = {}  # one way to a place: the shortest; a longer one only if it costs less gold
             for (to, n), g in sorted(D.paths(p["loc"], maxr).items(), key=lambda kv: (kv[0][1], kv[0][0])):
-                if minr <= n and g <= p["gold"]:
-                    opts.append({"to": to, "n": n, "gold": g})
+                if minr <= n and g <= p["gold"] and g < best.get(to, g + 1):
+                    best[to] = g
+                    opts.append({"to": to, "n": n, "gold": g, "add": min(2, n - 1) if ctx.get("tele") else 0})
         if not opts:
             return
         war = bool(action and ctx.get("tele"))
@@ -1566,15 +1572,15 @@ class Effects:
 
     def c_go(self, a: dict[str, Any], seat: int, action: bool, ctx: Ctx) -> None:
         p = self.P[seat]
-        gold = next(o["gold"] for o in self._pd["opts"] if o["to"] == a["to"] and o["n"] == a["n"])
-        if gold:
-            self.add_gold(seat, -gold)
+        way = next(o for o in self._pd["opts"] if o["to"] == a["to"] and o["n"] == a["n"])
+        if way["gold"]:
+            self.add_gold(seat, -way["gold"])
         origin = p["loc"]
         p["loc"] = a["to"]
         ctx["routes"] = a["n"]
         self.ev("move", s=seat, a=origin, b=a["to"], n=a["n"])
         self.say(f"{self.name(seat)} travels to {a['to']}", seat)
-        if action and a["n"] >= 2:  # the card comes after the leads of the destination
+        if action and a["n"] - way["add"] >= 2:  # the card comes after the leads of the destination
             self.say(f"{self.name(seat)} drew attention on the road", seat)
             self.push([("ffcard", 1)], ctx)
         if action and ctx.get("tele"):
@@ -1900,7 +1906,10 @@ class Effects:
         ab = self.abilities(seat, "delay", ctx)
         if not ab:
             return False
-        opts = [*self.ability_opts(seat, ab), {"ok": True, "label": "Become delayed"}]
+        opts = [
+            *self.ability_opts(seat, ab),
+            {"ok": True, "label": "Become delayed", "text": "You lose your next action"},
+        ]
         self.ask("choose", seat, ("stop_delay", ab, ctx), opts=opts, why="ability")
         return True
 

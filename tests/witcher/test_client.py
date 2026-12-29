@@ -13,6 +13,7 @@ import pytest
 import witcher.game
 import witcher.web
 from witcher.bots import make_bot
+from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.game.engine import Game
 
@@ -25,7 +26,7 @@ OFFERED = set(re.findall(r'\{"t": "(\w+)"', ENGINE))
 AS_LISTED = {
     "use": 'legalOf("use")) if',
     "sup": 'of legalOf("sup")',
-    "task": 'lg("task")',
+    "task": 'legalOf("task")',
     "bconv": 'legalOf("bconv")',
     "brr": 'legalOf("brr")',
 }
@@ -112,6 +113,7 @@ SILENT = {
     "turn_end": "`turn` follows",
     "held_out": "the chip leaves the player card; `task` or the card that took it speaks",
     "inv_out": "a card that is not resolved goes to its pile",
+    "bundo": "the battle dialog is back as it was",
 }
 
 
@@ -134,3 +136,42 @@ def test_what_flies_or_floats_is_taken_away_again():
         assert f"{name}.remove()" in source, f"{name} stays on the page"
     assert source.count(".animate(") <= source.count("onfinish") + 2  # `bump` and `land` move what is there anyway
     assert "setInterval" not in CLIENT and "iterations: Infinity" not in CLIENT
+
+
+def monster_pictures() -> dict[str, str]:
+    table = SCRIPTS["cards.js"].split("export const MONSTER_ART = {")[1].split("};")[0]
+    return dict(re.findall(r'(E[SMB]C_\d+): "(\w+)"', table))
+
+
+def test_every_monster_has_a_picture_of_its_own_and_every_picture_a_drawing_that_stands_in() -> None:
+    art = monster_pictures()
+    assert set(art) == set(C.MONSTER) and len(set(art.values())) == len(art)
+    assert set(re.findall(r"^  (\w+): \{", SCRIPTS["busts.js"], re.M)) == set(D.HEROES)
+    # a picture is asked for only where it is known to be there (what is drawn without them: test_browser.py)
+    asked = SCRIPTS["art.js"].count("${artUrl(")
+    assert asked == 4 and SCRIPTS["art.js"].count("hasPicture(") >= asked and ".avif`" not in SCRIPTS["lobby.js"]
+
+
+@pytest.mark.skipif(not (STATIC / "art").is_dir(), reason="the pictures are not in the repository")
+def test_every_monster_and_hero_has_its_pictures() -> None:
+    art = monster_pictures()
+    files = [f"{name}-{kind}" for name in art.values() for kind in ("card", "token")]
+    files += [f"{hero}-{kind}" for hero in D.HEROES for kind in ("portrait", "avatar")]
+    assert not [f for f in files if not (STATIC / "art" / f"{f}.avif").is_file()]
+
+
+def test_every_region_has_a_sign_of_its_own() -> None:
+    """One table of signs, drawn on the map, on the zones and in the dialogs; the outlines differ, not the colour."""
+    art = SCRIPTS["art.js"]
+    signs = dict(re.findall(r"(\w+): '(M[^']+)'", art.split("const REGSIGN = {")[1].split("};")[0]))
+    assert set(signs) == set(D.REGIONS) and len(set(signs.values())) == len(signs)
+    outlines = {d.split("Z")[0] for d in signs.values()}  # not told apart by a hole or a line inside
+    assert len(outlines) == len(signs)
+    assert art.count("REGSIGN[") == 3 and "regSign(" in SCRIPTS["panels.js"]
+
+
+def test_the_sign_is_the_same_hand_everywhere() -> None:
+    """The hand with the triangle: one drawing for words and tiles, one for the dice, and no other."""
+    drawings = re.findall(r"^\s*(?:const )?sign(?::| =) \(c", SCRIPTS["art.js"], re.M)
+    assert len(drawings) == 2
+    assert "red triangle" not in CLIENT and "hand with the triangle" in SCRIPTS["hints.js"]

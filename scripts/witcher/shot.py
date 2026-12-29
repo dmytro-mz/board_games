@@ -4,7 +4,7 @@ one over in one step), dice rolls, card choices, obstacles, the travel prompt, t
 track at its start and in its second lap, a discard pile, a player who is away (also in a battle), a turn finished by the autopilot, the end of the game, the lobby; then Dandelion (his friends and seven
 good fortune cards), Yarpen in a two-player game (his companions, and up to 18 cards on his player card) and Geralt, who fights with six dice (also on a small phone).
 
-uv run python scripts/witcher/shot.py [--turns 9] [--seed 3] [--size 1440x900] [--out shots/witcher/views]
+uv run python scripts/witcher/shot.py [--turns 9] [--seed 3] [--size 1455x782] [--out shots/witcher/views]
 
 Every view is set up on its own (`clean`), so no view depends on what the one before it left behind. Fails on any
 JavaScript error, on a control that a player could not press (a battle's "Resolve", "Bribe", a card far down the hand…)
@@ -31,6 +31,7 @@ from witcher.game import cards as C
 from witcher.game.engine import Game
 from witcher.web.room import Room
 
+OWNER = (1455, 782)  # the window the owner plays in: every view is taken at this size first
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PHONES = {"phone-": (844, 390), "upright-": (390, 844)}
 SMALL = {"small-": (667, 375)}
@@ -178,6 +179,21 @@ def which_region(room: Room) -> None:
     if not g.mstack["silver"]:
         return
     resolve(room, [("custom", "disturbing_news", ())], s, card="BFC_22")
+
+
+def monsters(room: Room) -> None:
+    """A region with a monster of every kind lying face down and one lying face up."""
+    g, _s = clean(room)
+    up, *down = ("EMC_2", "ESC_1", "EMC_1", "EBC_1")
+    own(g, up, *down)
+    g.Z["gray"] = {"ff": 0, "mon": [{"id": up, "up": 1}] + [{"id": m, "up": 0} for m in down]}
+    show(room)
+
+
+def which_kind(room: Room) -> None:
+    """Fierce Creatures: a monster of any kind is placed, the hero chooses which."""
+    _g, s = clean(room)
+    resolve(room, [("place", "any", "any", 1, False)], s, card="TCD_40")
 
 
 def region_taken(room: Room) -> None:
@@ -342,11 +358,11 @@ async def flaws(page: Page) -> list[str]:
 
 
 async def put_away(page: Page) -> None:
-    """The cards and results that still tell of the view before."""
-    for _ in range(8):
+    """Press OK on the cards and results that wait to be read."""
+    for _ in range(24):
         if not await page.locator(".bres, .reveal").count():
             return
-        await page.evaluate("document.querySelector('.bres:not(.out), .reveal:not(.out)')?.click()")
+        await page.evaluate("document.querySelector('.bres:not(.out) .okbtn, .reveal:not(.out) .okbtn')?.click()")
         await page.wait_for_timeout(300)
 
 
@@ -399,8 +415,17 @@ async def views(page: Page, room: Room, out: Path, tag: str, errors: list[str]) 
     await view("pick-five", pick_of_five)
     await view("obstacles", obstacles)
     await view("region", which_region)
+    await page.click("[data-a=away]")
+    await need("[data-a=awayback]", "the map while a question waits")
+    await snap("region-map")
+    await page.click("[data-a=awayback]")
     await view("region-taken", region_taken)
-    await tab("map")
+    await view("kind", which_kind)
+    await view("monsters", monsters)
+    await tab("map")  # the turn menu brought up the sheet
+    await page.click("[data-a='mons|gray']")
+    await snap("monsters-open")
+    await page.keyboard.press("Escape")
     await view("travel", where_to)
     await page.locator("g.reach").first.dispatch_event("click")
     await snap("travel-place")
@@ -483,13 +508,13 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
     room = prepare("play", 7, 5, heroes)
     room.delay_scale = 500.0
     app = game_app("witcher", delay_scale=0.0)
-    async with serving(app, room, 8792) as url, async_playwright() as pw:
+    async with serving(app, room, 0) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
         for tag, (w, h) in {"": desktop, **PHONES, **(SMALL if me == "geralt" else {})}.items():
             page = await browser.new_page(viewport={"width": w, "height": h})
             page.set_default_timeout(6000)
             page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-            await page.goto(url)
+            await page.goto(url, timeout=30000)  # the web fonts can take seconds
             await page.wait_for_selector("#tbl .tray", state="attached")
             await page.wait_for_timeout(500)
             if await page.locator(".rot-box .btn").count():
@@ -517,9 +542,7 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
                 }.items():
                     make(room)
                     await snap(name, wait=2300)
-                    while await page.locator(".bres").count():  # results wait for each other: put them away
-                        await page.keyboard.press("Escape")
-                        await page.wait_for_timeout(300)
+                    await put_away(page)  # results wait for each other and for their OK
                     if name in ("signs", "few", "potions"):
                         await need(".v-battle .bend .btn.pri")
             elif me == "dandelion":
@@ -555,26 +578,18 @@ async def hero_views(heroes: tuple[str, ...], desktop: tuple[int, int], out: Pat
                     await need(".hero.me .dchip:not([hidden])")
                 await page.click(".hero.me .av")
                 await snap("sheet")
-                await need(".v-hero .hcomp .hc")
+                await need(".v-hero .hcomp .ctile")
             await page.close()
         await browser.close()
 
 
-async def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--turns", type=int, default=9)
-    ap.add_argument("--seed", type=int, default=3)
-    ap.add_argument("--size", default="1440x900")
-    ap.add_argument("--out", default="shots/witcher/views")
-    args = ap.parse_args()
+async def table_views(args: argparse.Namespace, desktop: tuple[int, int], out: Path, errors: list[str]) -> None:
+    """The four-player table at every size, then its lobby."""
     room = prepare("play", args.turns, args.seed)
     room.delay_scale = 500.0  # the bots wait while we look
     app = game_app("witcher", delay_scale=0.0)
-    w, h = (int(x) for x in args.size.split("x"))
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    errors: list[str] = []
-    async with serving(app, room) as url, async_playwright() as pw:
+    w, h = desktop
+    async with serving(app, room, 0) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
         page = await browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
         page.set_default_timeout(6000)
@@ -648,14 +663,30 @@ async def main() -> int:
         room._to_lobby()
         await page.wait_for_selector(".v-lobby .hc")
         await snap("lobby")
+        errors.extend(f"lobby: {x}" for x in await flaws(page))
         for tag, (pw_, ph) in PHONES.items():
             await page.set_viewport_size({"width": pw_, "height": ph})
             await snap(f"{tag}lobby")
+            errors.extend(f"{tag}lobby: {x}" for x in await flaws(page))
             if not await on_screen(page, ".v-lobby .lgo .btn.pri"):
                 errors.append(f"{tag}lobby: Start cannot be pressed")
         await browser.close()
-    for heroes in (("dandelion", "geralt", "triss"), ("yarpen", "triss"), ("geralt", "triss")):
-        await hero_views(heroes, (w, h), out, errors)
+
+
+async def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--turns", type=int, default=9)
+    ap.add_argument("--seed", type=int, default=3)
+    ap.add_argument("--size", default="{}x{}".format(*OWNER))
+    ap.add_argument("--out", default="shots/witcher/views")
+    args = ap.parse_args()
+    w, h = (int(x) for x in args.size.split("x"))
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    errors: list[str] = []
+    tables = (("dandelion", "geralt", "triss"), ("yarpen", "triss"), ("geralt", "triss"))
+    # every table has its own server and browser: they are photographed at once
+    await asyncio.gather(table_views(args, (w, h), out, errors), *(hero_views(t, (w, h), out, errors) for t in tables))
     print("errors:", "none" if not errors else "\n  " + "\n  ".join(errors))
     return 1 if errors else 0
 

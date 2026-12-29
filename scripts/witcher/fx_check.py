@@ -61,6 +61,19 @@ async def quiet(page: Page, wait: int = 6000) -> list[str]:
     return left
 
 
+async def read_all(page: Page) -> None:
+    """Press OK on everything that waits to be read."""
+    empty = 0
+    for _ in range(60):
+        ok = page.locator(".reveal:not(.out) .okbtn, .bres:not(.out) .okbtn")
+        if await ok.count():
+            await ok.first.click(force=True)
+        empty = 0 if await page.locator(".reveal, .bres, .banner").count() else empty + 1
+        if empty == 4:  # one comes a moment after the other, also after a banner
+            return
+        await page.wait_for_timeout(150)
+
+
 def trade(answer: str) -> Callable[[Room], None]:
     """The player offers a coin for a lead, and the other hero answers."""
 
@@ -129,6 +142,9 @@ def healed(room: Room) -> None:
 def rival_healed(room: Room) -> None:
     g, s = clean(room)
     o = (s + 1) % g.n
+    for row in g.P[o]["rows"].values():
+        row.update(wd=0)  # one wound only: with more of them the hero is asked which one
+    g.P[o]["armor"] = [0 for _ in g.P[o]["armor"]]
     g.P[o]["rows"]["travel"]["wd"] = 2
     resolve(room, [("heal", 0, 1)], o)
     clean(room)
@@ -158,6 +174,15 @@ def breakthrough(room: Room) -> None:
     room._emit({"kind": "move", "seat": s, "events": [{"e": "held_ch", "s": s, "card": card, "n": 1}]})
 
 
+def delayed(room: Room, rival: bool = False) -> None:
+    g, s = clean(room)
+    who = (s + 1) % g.n if rival else s
+    g.P[who]["delayed"] = False
+    resolve(room, [("delay",)], who)
+    clean(room)
+    g.P[who]["delayed"] = False
+
+
 def next_turn(room: Room) -> None:
     g, s = clean(room)
     other = (s + 1) % g.n
@@ -185,6 +210,8 @@ EVENTS: dict[str, tuple[Callable[[Room], None], str, str]] = {
     "another hero's marker goes": (marker("XPGC_7", 2, -1, rival=True), "floater", "Blizzard Potion"),
     "a kept card gets a marker": (breakthrough, "floater", "+1"),
     "gold, points and a lead": (richer, "floater", "VP"),
+    "the hero is delayed": (delayed, "toast", "you lose your next action"),
+    "another hero is delayed": (lambda room: delayed(room, rival=True), "floater", "Delayed"),
     "a new turn": (next_turn, "banner", "Your turn"),
 }
 
@@ -216,6 +243,7 @@ async def watch(page: Page, room: Room, size: tuple[int, int], moving: bool, sho
                 errors.append(f"{name}: {words!r} is not among {fx['texts']}")
         if not moving and (fx["moves"] or set(fx["made"]) - {"toast", "reveal", "bres"}):
             errors.append(f"{name}: moves in spite of reduced motion: {fx['moves']} {fx['made']}")
+        await read_all(page)
         left = await quiet(page)
         if left:
             errors.append(f"{name}: never ends: {left}")
@@ -227,7 +255,7 @@ async def check(size: tuple[int, int], shots: Path | None) -> list[str]:
     room = prepare("play", 7, 3)
     room.delay_scale = 500.0  # the bots wait while we look
     app = game_app("witcher", delay_scale=0.0)
-    async with serving(app, room, 8793) as url, async_playwright() as pw:
+    async with serving(app, room, 0) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME, args=["--autoplay-policy=no-user-gesture-required"])
         for motion in ("no-preference", "reduce"):
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, reduced_motion=motion)
@@ -255,6 +283,7 @@ async def check(size: tuple[int, int], shots: Path | None) -> list[str]:
                 g.Z, g.mstack = table  # the monsters that came are no leftovers
                 clean(room)
                 show(room)
+                await read_all(page)
                 errors.extend(f"after a storm of events: {x}" for x in await quiet(page, 12000))
                 after = await counts(cdp)
                 more = {k: after[k] - before[k] for k in after}
@@ -279,10 +308,9 @@ async def main() -> int:
     shots = Path("shots/witcher/fx") if args.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    errors = []
-    for size in [args.size] if args.size else ["1440x900", "844x390", "390x844"]:
-        w, h = (int(x) for x in size.split("x"))
-        errors += [f"{size} {e}" for e in await check((w, h), shots)]
+    sizes = [args.size] if args.size else ["1440x900", "844x390", "390x844"]
+    found = await asyncio.gather(*(check(tuple(int(x) for x in size.split("x")), shots) for size in sizes))
+    errors = [f"{size} {e}" for size, ones in zip(sizes, found, strict=True) for e in ones]
     print("errors:", "none" if not errors else "\n  " + "\n  ".join(errors))
     return 1 if errors else 0
 

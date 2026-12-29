@@ -232,7 +232,7 @@ _q(
     [gfcard(), charge(1, 2)],
     [_pay(3, b=2), _pay(3, p=2)],
     R3,
-    battle(5, 3, shbad=[hurt(1, per=True)]),
+    battle(5, 3, swbad=[discard_dev(1)], shbad=[hurt(1, per=True)]),
 )
 _q(
     "QCC_12",
@@ -946,17 +946,17 @@ _d("XPGC_4", "Yrden", "Witcher Sign", [ab(B, cost={"sign": 1}, give={"sp": 1}, o
 _d("XPGC_5", "Aard", "Witcher Sign", [ab(B, cost={"sign": 1}, mod="dbl_sw", once=B)], chargeable=False)
 _d("XPGC_6", "Axii", "Witcher Sign", [ab(B, cost={"sign": 1}, mod="sh_sw", once=B)], chargeable=False)
 _d("XPGC_7", "Blizzard Potion", "Potion", [ab("start", cost={"ch": 1}, mod="no_before", once=B)])
-_d("XPGC_8", "Brock Potion", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any", once=B)])
+_d("XPGC_8", "Brock Potion", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_battle", once=B)])
 _d("XPGC_9", "Petri's Philtre", "Potion", [ab("start", cost={"ch": 1}, give={"sign": 1}, once=B)])
 _d(
     "XPGC_10",
     "Maribor Forest",
     "Potion",
-    [ab("start", cost={"ch": 1}, give=[{"sw": 1}, {"sh": 1}, {"sign": 1}], once=B)],
+    [ab("start", cost={"ch": 1}, give=[{"sw": 1}, {"sh": 1}, {"sp": 1}], once=B)],
 )
 _d("XPGC_11", "De Vries' Extract", "Potion", [ab("start", cost={"ch": 1}, give={"sp": 2}, once=B)])
 _d("XPGC_12", "White Raffard's Decoction", "Potion", [ab("start", cost={"ch": 1}, mod="no_wound", once=B)])
-_d("XPGC_13", "Zeugl's Vigor", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_any", once=B)])
+_d("XPGC_13", "Zeugl's Vigor", "Potion", [ab("start", cost={"ch": 1}, mod="reroll_hero", once=B)])
 _d("XPGC_14", "Witcher Medallion", "Witcher Gear", [ab(B, cost={"ff": 1}, give={"sign": 1}, once=B)], chargeable=False)
 _d("XPGC_15", "Anathema", "Witcher Gear", [ab(B, cost={"w": 1}, give={"sw": 2}, once=B)], chargeable=False)
 

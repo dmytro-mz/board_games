@@ -48,13 +48,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 /* the prompt dock */
 .dock{position:absolute;left:190px;bottom:214px;width:640px;z-index:70;padding:14px 18px 16px;border-radius:16px;border:1.5px solid #c79a52;background:linear-gradient(#1b150ef2,#0c0906f5);box-shadow:0 18px 44px #000d,0 0 34px #d6b25e22;animation:rise .22s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+/* one box for each kind of question: as large for one option as for ten. What it is about stands above, what can be picked
+   below it, from the top; too much of either scrolls */
+.dock:not(.wait,.pill,.slim){display:flex;flex-direction:column;height:var(--qh)}
+.dock:is(.q-small,.q-row){--qh:236px}
+.dock.q-choose{--qh:300px}
+.dock.q-region{--qh:352px}
+.dock.q-foes{--qh:516px}
+.dtop{flex:0 1 auto;max-height:52%}
+.dbody{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.dbody>*{flex:none}
 .dock h3{margin:0 0 8px;font:700 17px Cinzel;color:#f3e3b4}
 .dock .sub2{color:#9fb0c8;font-size:12px;margin:-4px 0 8px}
 .dock .srct{margin:-1px 0 8px;font:500 12.5px/1.4 Inter;color:#b9c6d8}
 .two2{display:flex;gap:8px;margin-top:12px}
 .two2 .btn{flex:1;justify-content:center}
 .dock .srcc{font:600 10.5px Inter;letter-spacing:.14em;text-transform:uppercase;color:#c9a96a;margin-bottom:4px}
-.dock .opts{display:flex;flex-direction:column;gap:8px;max-height:510px;overflow-y:auto;scrollbar-width:thin}
+.dock .opts{display:flex;flex-direction:column;gap:8px}
 .dock .opts.row{flex-direction:row;flex-wrap:wrap}
 .dock .opt{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;border:1px solid #3a4a64;background:#141d2b;cursor:default;font:500 14px Inter;color:#e4e9f1}
 .dock .opt.go{cursor:pointer;border-color:#8a6c34;background:linear-gradient(#2e2614,#221c0e)}
@@ -63,7 +73,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .dock .opts.two{display:grid;grid-template-columns:1fr 1fr}
 .dock .otx{display:block;margin-top:3px;font:500 12.5px/1.35 Inter;color:#b9c6d8}
 .dock .opt .ol{flex:1;font:500 14px/1.35 Inter;color:#f3e3b4}
-.dock .rdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.dock .rdot{display:inline-block;height:20px;margin-right:8px;vertical-align:-5px}
+.regs{display:inline-block;flex:none}
+.pop .s .regs{margin-right:6px;vertical-align:-3px}
+/* every question can step aside: its first control, beside the words of the card or the title */
+.dock .lookb{float:right;margin:0 0 6px 14px;white-space:nowrap}
+.dock .opts,.dock .peek{clear:both}
+/* a monster lying face down is its token, not words */
+.dock h3 .mback{margin:-8px 0 -10px 10px;vertical-align:middle}
+.dock .opt .mback{display:block;margin:-3px 0}
+.dock .opts.backs{flex-direction:row;justify-content:center;gap:14px}
+.dock .foes .opt:has(>.mback){align-items:center}
 .dock .cols{display:flex;gap:14px;justify-content:center}
 .dock .colb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 22px;border-radius:14px;border:1px solid #8a6c34;background:linear-gradient(#2e2614,#221c0e);cursor:pointer;font:600 13px Inter;color:#f3e3b4;position:relative}
 .dock .colb:hover{box-shadow:0 0 20px #d6b25e55;border-color:#f0d58a}
@@ -73,8 +93,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090d}
 .dock .tr{display:flex;align-items:center;gap:20px;justify-content:center}
 .dock .tr small{display:block;color:#9fb0c8;font:600 10px Inter;letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px}
 .tchip{display:inline-flex;align-items:center;gap:4px;margin-right:8px;font:700 14px Inter}
-.dock.wait{width:auto;left:50%;transform:translateX(-50%);bottom:216px;padding:9px 22px;border-radius:99px;font:600 13px Inter;color:#cfd8e6;border-color:#4a5870;box-shadow:0 10px 26px #000b;display:flex;gap:10px;align-items:center;animation:none}
-.dots{width:14px;height:14px;border-radius:50%;border:2.5px solid #5d4426;border-top-color:#f0d58a;animation:spin 1s linear infinite;display:inline-block}
+.dock.wait{box-sizing:border-box;width:540px;justify-content:center;white-space:nowrap;left:483px;transform:translateX(-50%);bottom:216px;padding:9px 22px;border-radius:99px;font:600 13px Inter;color:#cfd8e6;border-color:#4a5870;box-shadow:0 10px 26px #000b;display:flex;gap:10px;align-items:center;animation:none}
+.ww{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dots{flex:none;width:14px;height:14px;border-radius:50%;border:2.5px solid #5d4426;border-top-color:#f0d58a;animation:spin 1s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
 svg.tk5{vertical-align:-.3em}
 .ti{margin:0 1px}
@@ -100,13 +121,14 @@ svg.tk5{vertical-align:-.3em}
 .of .ic{display:block}
 /* a full hand: only the development cards give way. They slide under each other (the title stays), then they scroll */
 .tray .sheet,.tray .qcard{flex:none}
-.devs{display:flex;padding-left:2px;min-width:0;flex:1 1 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.devs{display:flex;padding-left:2px;min-width:0}
 /* side by side with a gap; more cards than there is room for overlap. A card is hit where it shows: on its strip (.dvs) */
 .dvs{flex:0 1 96px;min-width:43px;position:relative;container-type:inline-size;cursor:pointer}
 .dvs:last-child{flex:none;width:92px}
 .dvs:has(>.comps){flex:none;width:96px}
 .dvs .dev{flex:none;margin-left:0}
 .dvs>.dev:not(.comps){pointer-events:none}
+.dvs>.dev [data-h]{pointer-events:auto}
 .dvs .bribe{pointer-events:auto}
 .dvs:is(:hover,:focus-visible,:focus-within){z-index:3}
 @container (max-width:84px){.dvs .bribe{width:calc(100cqw - 9px);box-sizing:border-box;justify-content:center;gap:1px;margin:0 0 5px 4px;padding:4px 0;font-size:10px}}
@@ -118,8 +140,13 @@ svg.tk5{vertical-align:-.3em}
 .zone4.go:hover{filter:drop-shadow(0 0 16px #fff1b0)}
 .supq{cursor:default}
 .supq.go{cursor:pointer;border-color:#f0d58a;background:#3a2c10;box-shadow:0 0 12px #f0d58a77}
-.supq.done{padding:2px 6px}
-.hchip{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#1d1910;border:1px solid #6a5b34;cursor:pointer;margin-left:2px}
+.hchip{flex:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:24px;height:24px;border-radius:7px;background:#1d1910;border:1px solid #6a5b34;cursor:pointer}
+.hchip[hidden]{display:none}
+.hchip.more{padding:0 6px;border-style:dashed;border-color:#8a6c34;font:600 11.5px Inter;color:#f0d58a}
+.kept .hchip{height:20px;max-width:200px;padding:0 7px;font:600 11.5px Inter;color:#d9cfb6}
+.kept .hchip.go{color:#2a1c06}
+.hchip em{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
+.hchip svg{flex:none}
 .hchip.go{background:linear-gradient(#f2cf74,#b8892f);border-color:#f3d48a}
 .hero.act{box-shadow:0 0 0 1.5px #7fe0a666}
 .hero.hit{animation:hit .55s}
@@ -128,9 +155,11 @@ svg.tk5{vertical-align:-.3em}
 .reach:hover rect:first-child{opacity:.28}
 svg.dyn{pointer-events:none}
 svg.dyn .reach{pointer-events:all}
-svg.dyn text{pointer-events:none}
+svg.dyn text,svg.dyn:has(.reach) .zz{pointer-events:none}
 g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
-.pop{z-index:30;pointer-events:auto;animation:rise .18s}
+.pop{z-index:30;pointer-events:auto;animation:rise .18s;box-sizing:border-box;height:300px;display:flex;flex-direction:column}
+.pop>*{flex:none}
+.pop>:last-child{margin-top:auto!important}
 .pop.flip:before{left:auto;right:-9px;transform:rotate(225deg)}
 .armor{display:flex;gap:5px;margin-top:2px}
 .armor .sp{width:22px;height:22px}
@@ -144,19 +173,32 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .floater.up.vp{font-size:26px;color:#ffe9a8}
 .floater.emoji{animation-duration:1.8s}
 @keyframes floatup{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}15%{opacity:1;transform:translate(-50%,-70%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
-/* reveals: over the player column, under the docks and dialogs (z 50+), dismissed by a click */
+/* news: what turned over, over the board, under the docks and dialogs (z 50+); it stays until its OK (or Escape) */
 #revealw{position:absolute;inset:0;pointer-events:none;z-index:45}
 #pnl #revealw>*{pointer-events:none}
 #pnl #revealw>.reveal:not(.out){pointer-events:auto}
-.reveal{position:absolute;left:1203px;top:66px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;animation:revin .3s ease-out}
+/* one box for one card, one for several and one for words alone, as large for a short text as for a long one */
+.reveal{position:absolute;left:483px;top:74px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;width:560px;height:580px;padding:14px 18px 0;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;animation:revin .3s ease-out}
+.reveal.many{width:926px;height:560px}
+.reveal.story{height:300px}
+.reveal .rcards{flex:1 1 0;min-height:0;box-sizing:border-box;width:100%;align-items:safe center;justify-content:safe center;padding:8px 10px}
 .reveal .rface{zoom:.76}
 .rcards{display:flex;gap:10px;justify-content:center}
-.reveal.many{left:483px;top:74px}
 .reveal.many .rcards:has(>:nth-child(4)) .rface{zoom:.56}
 .reveal.many .rface{zoom:.72;animation-fill-mode:both}
 .reveal.out{animation:revout .24s ease-in forwards}
-.rgo{display:block;margin-top:1px;font:500 11.5px Inter;color:#b9a888}
-.bres .rgo{margin-top:8px}
+/* under the news: the log of that step, and the button that says it was read (always in sight) */
+.rlines{flex:0 1 auto;min-height:44px;box-sizing:border-box;list-style:none;margin:0;padding:0;max-width:540px;text-align:left;font:500 13.5px/1.45 Inter;color:#cfd8e6}
+.bres .rlines{margin:10px auto 0}
+.reveal:not(.story) .rlines{max-height:104px} /* the card above it stays whole */
+.rlines li{padding:2px 0 2px 13px;text-indent:-13px}
+.rlines li::before{content:"• ";color:#c79a52}
+.okbtn{flex:none;justify-content:center;min-width:180px;min-height:42px;margin:2px auto 12px;cursor:pointer}
+.bres .okbtn{margin:auto auto 0}
+.reveal .okbtn{margin-top:auto}
+.bwrap{display:flex;align-items:flex-start;justify-content:center;gap:16px;margin-top:10px}
+.bfoe{flex:none;zoom:.6;text-align:left}
+.bmain{flex:1 1 0;min-width:360px;align-self:center} /* the enemy beside it stays put, however much there is to tell */
 .reveal .rcap{text-align:center;padding:7px 18px;border-radius:99px;background:#0b0907e6;border:1px solid #c79a52;font:600 13px Inter;color:#f3e3b4;box-shadow:0 8px 24px #000b}
 .rcard{perspective:900px}
 .rface{transform-origin:center;animation:flip .6s cubic-bezier(.3,.7,.3,1)}
@@ -184,9 +226,10 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-battle .cmp,.v-battle #opts>*{transition:opacity .3s}
 #modal.landing .v-battle :is(.cmp,#opts>*){opacity:0;transition:none}
 #modal.landing .v-battle :is(.ln,.fl){opacity:1!important;background:none!important}
-#pnl:not(.own) #modal.wait>*,#dockw:is(.wait,.landing) .dock:not(.wait){visibility:hidden}
+/* while news is unread its OK is all there is to press: nothing of the dock lies over it, the line that says who we wait for neither */
+#pnl:not(.own) #modal.wait>*,#dockw.wait :is(.dock,.ask),#dockw.landing .dock:not(.wait){visibility:hidden}
 /* the result of a battle no dialog showed, or of a roll of the hero dice (fx.js result): over the board, under every question and dialog */
-#pnl>.bres{position:absolute;left:483px;top:74px;transform:translateX(-50%);z-index:46;min-width:430px;max-width:860px;padding:14px 22px 15px;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;cursor:pointer;pointer-events:auto;text-align:center;animation:bresin .25s ease-out}
+#pnl>.bres{position:absolute;left:483px;top:74px;transform:translateX(-50%);z-index:46;width:760px;height:430px;display:flex;flex-direction:column;padding:14px 22px 15px;border-radius:16px;border:1.5px solid #6a5b34;background:linear-gradient(#171f2cf7,#0b0f16f8);box-shadow:0 20px 50px #000d;box-sizing:border-box;pointer-events:auto;text-align:center;animation:bresin .25s ease-out}
 #pnl>.bres.mine{border-color:#f0d58a;box-shadow:0 20px 50px #000d,0 0 34px #d6b25e33}
 #pnl>.bres.out{animation:bresout .24s ease-in forwards;pointer-events:none}
 #pnl>.bres.out *{pointer-events:none}
@@ -215,24 +258,29 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .bst.bad b{color:#ff9aa6}
 .bre{font:700 15px Cinzel;color:#e8c56a}
 .bre.ok{color:#7fe0a6}
-.brg{display:flex;align-items:center;gap:9px;font:600 14px Inter;color:#e4e9f1}
+.brg{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 9px;white-space:nowrap;font:600 14px Inter;color:#e4e9f1}
 .brg span{display:inline-flex;align-items:center;gap:3px}
 .brg:empty{display:none}
+/* words of a battle: at least 11 px on the screen in a window as low as 782 px (scale .87) */
+.v-battle :is(.btn.sm,.mh .sub,.chn,.form small){font-size:13px}
 /* the battle dialog never outgrows the table: only the list of cards scrolls, "Resolve" keeps its place */
-.v-battle{left:92px;top:66px;width:1256px;max-height:800px;display:flex;flex-direction:column}
+.v-battle{left:92px;top:90px;width:1256px;height:720px;display:flex;flex-direction:column}
 .v-battle>.mh{flex:none}
 .v-battle .body{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
 .v-battle #mon{display:flex;justify-content:center;align-items:flex-start}
 .v-battle .bmid{display:flex;flex-direction:column;gap:16px;min-height:0}
+.v-battle .bmid>.tray2:first-child{flex:none;box-sizing:border-box;height:126px;display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
 .v-battle #dice{gap:clamp(6px,2%,16px)}
 .v-battle .dsep{flex:none;width:1px;height:78px;background:#3a4a64;margin:0 clamp(1px,1%,8px)}
 .v-battle .dwait{color:#9fb0c8;padding:20px 6px;font:500 14px Inter}
-.v-battle #opts{flex:0 1 auto;min-height:226px;overflow-y:auto;scrollbar-width:thin;padding:12px 14px;box-sizing:border-box}
+.v-battle #opts{flex:1 1 0;min-height:0;padding:12px 14px;box-sizing:border-box}
 .v-battle .bend{display:flex;flex-direction:column}
 .v-battle .bstat{flex:1;padding-bottom:14px}
 .v-battle .bend .cmp:first-child{margin-top:4px}
 .v-battle .bgo{display:flex;flex-direction:column;gap:9px;min-width:0}
 .v-battle .bgo .btn{justify-content:center;padding:14px;font-size:14px;text-align:center;overflow-wrap:anywhere}
+.v-battle .bpair{display:flex;gap:9px}
+.v-battle .bpair .btn:first-child{flex:1;min-width:0}
 .foelines{display:none}
 .v-battle .cmp.ok .n{color:#7fe0a6}
 .v-battle .opt{margin:0 0 8px;padding:9px 12px;gap:12px;min-height:58px;box-sizing:border-box}
@@ -269,14 +317,21 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .locname{font-size:21px}
 .top .mzoom{display:none}
 .m3tx{overflow:hidden}
-.m3tx.long{font-size:12.4px;line-height:1.1;height:122px;padding:5px 7px;box-sizing:content-box}
-.v-pick{left:80px;top:50px;width:1280px;max-height:800px;display:flex;flex-direction:column}
+.m3tx.long{font-size:12.7px;line-height:1.1;height:122px;padding:5px 7px;box-sizing:content-box}
+.v-pick{left:80px;top:50px;width:1280px;height:800px;display:flex;flex-direction:column}
 .v-pick>*{flex:none}
-.v-pick .pickrow{flex:0 1 auto;min-height:0;display:flex;gap:26px;justify-content:center;flex-wrap:wrap;padding:20px 24px;overflow:auto}
-.pickc{position:relative;cursor:pointer;transition:transform .15s}
+.v-pick .pickrow{flex:1 1 0;min-height:0;display:flex;gap:26px;justify-content:center;align-content:safe center;align-items:center;flex-wrap:wrap;padding:20px 24px}
+/* the shadows of cards side by side lie under all of them (z -1): otherwise the right card's shadow falls on what sticks out
+   of the left one (the VP of a quest) as soon as that one is moved. So the card moves, not its box, which stays free of a
+   stacking context of its own */
+.pickc{position:relative;cursor:pointer}
+.pickc:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:16px;box-shadow:0 22px 50px #000c}
+.pickc:before,.pickc>*{transition:transform .15s}
+:is(.pickc,.reveal.many) .k3{--drop:0 0 #0000}
 .pch{display:none}
 .pickwhy{padding:11px 24px 0;font:500 13.5px/1.45 Inter;color:#b9c6d8;text-align:center}
 .pickwhy b{margin-right:10px;font:700 14px Cinzel;color:#e8c56a}
+.pickwhy.under{color:#e4d9bd}
 .pickend{display:flex;justify-content:center;padding:2px 24px 20px}
 .pickend .btn{padding:12px 26px;font-size:14px}
 .v-pick.n4 .pickc .zoomc{zoom:.95}
@@ -295,10 +350,9 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-pick.n5 .pickc .zoomc{zoom:.75}
 .v-pick.n6 .pickrow{gap:14px}
 .v-pick.n6 .pickc .zoomc{zoom:.62}
-/* a question that stepped aside while its player looks at the board */
-.dock.pill{left:483px;bottom:214px;transform:translateX(-50%);width:auto;padding:8px;border-radius:99px;animation:none}
-.dock.pill .btn{border-radius:99px;padding:11px 26px;font-size:14px}
-.dock.pill+.dock:not(.slim){bottom:284px}
+/* the way back to what stepped aside while its player looks at the board: in the header, where it covers nothing of the map */
+.dock.pill{left:800px;top:5px;bottom:auto;transform:translateX(-50%);width:auto;padding:0;border:0;background:none;border-radius:99px;animation:none}
+.dock.pill .btn{border-radius:99px;padding:12px 28px;font-size:14.5px}
 /* what the player opened goes over the prompts; in a battle the prompt leaves the enemy's words in view */
 #pnl.own .dock,#pnl.own .ask{z-index:48}
 #pnl.fight .dock:not(.wait){left:418px;width:584px;box-sizing:border-box}
@@ -310,19 +364,20 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .dock .foes.peek{padding:9px 14px;margin-bottom:10px;border-radius:12px;border:1px solid #3a4a64;background:#141d2b}
 .dock .foes.peek b{font:700 14px Cinzel;color:#f3e3b4}
 .dock h3 .left{margin-left:8px;font:600 12px Inter;color:#9fb0c8}
-.pickc:hover{transform:translateY(-8px) scale(1.02)}
+.pickc:hover:before,.pickc:hover>*{transform:translateY(-8px) scale(1.02)}
 .zoomc{zoom:1}
 .v-pick .pickc .zoomc{zoom:1.2}
-.v-zoom{left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:34px;background:none;border:0;box-shadow:none;cursor:zoom-out}
+/* the card in the middle, whatever can be done with it: that stands at its right */
+.v-zoom{left:120px;top:40px;width:1200px;height:820px;display:grid;place-items:center;background:none;border:0;box-shadow:none;cursor:zoom-out}
 /* what can be done with the card on show; the painting of a card is cropped from a larger one, whose hidden part must not take the clicks */
 .k3art{pointer-events:none}
-.zact{position:relative;z-index:1;flex:none;width:290px;display:flex;flex-direction:column;gap:12px;cursor:default}
+.zact{position:absolute;left:calc(50% + 254px);z-index:1;width:270px;display:flex;flex-direction:column;gap:12px;cursor:default}
 .zact .btn{justify-content:center;margin:0;padding:12px 18px;font-size:14px}
 .zact .act{flex-direction:column;gap:4px;text-align:center}
 .zact .act b{font:700 18px Cinzel}
 .zact .act span{font:600 13px/1.4 Inter}
 .zoomc.big{zoom:1.5;filter:drop-shadow(0 30px 50px #000d)}
-.v-trade{left:360px;top:130px;width:720px}
+.v-trade{left:360px;top:130px;width:720px;height:474px}
 .v-trade .tbody{padding:18px 24px 22px}
 .v-trade .tgrid{display:grid;grid-template-columns:1fr 40px 1fr;gap:10px}
 .v-trade .tarr{align-self:center;font-size:24px;text-align:center}
@@ -337,8 +392,7 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-over .seatr{display:flex;align-items:center;gap:13px;padding:11px 0;border-bottom:1px solid #2a2216}
 /* the monsters of a region */
 .monc{zoom:1.1}
-.mdown{width:230px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;border:1.5px dashed #6a5b34;background:#0f141c;color:#9fb0c8;text-align:center;padding:16px;box-sizing:border-box}
-.mdown b{font:700 17px Cinzel;color:#e8c56a}
+.mdown{display:grid;place-items:center}
 .hchip.gfch{display:inline-flex;width:auto;padding:0 5px;gap:3px}
 .hchip.gfch i{font:700 11px Inter;font-style:normal;color:#f0d58a}
 /* a card that leaves a hero (fx.js cardLeaves) */
@@ -354,9 +408,13 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .watching .tray .ops5 .go{pointer-events:none}
 @keyframes pop{from{transform:scale(.3)}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.ti,.tp>.ic,:is(.k3tx,.k3body,.opt,.floater,.menu,.pop,.msg,.m3tx,.srct,.sub2,.pickwhy,.dev .tx,.cpn,.fl,.act) .ic{display:inline-block;vertical-align:-3px}
+.ti,.tp>.ic,:is(.k3tx,.k3body,.ctile p,.opt,.floater,.menu,.pop,.msg,.m3tx,.srct,.sub2,.pickwhy,.dev .tx,.cpn,.fl,.act) .ic{display:inline-block;vertical-align:-3px}
 .k3tx .ti,.k3body .ti{vertical-align:-4px}
 .autob{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid #6a5b34;background:#1d1910;font:600 10.5px Inter;color:#e8c56a;cursor:pointer}
+/* on a player card it stands beside the name, in place of the word that they are away */
+.rrow .autob{position:absolute;right:102px;top:11px;margin:0;white-space:nowrap}
+.hero:has(.autob) .nm{padding-right:92px}
+.hero:has(.autob) .away{display:none}
 .autob.on{background:#3a2c10}
 .autob:not(.act){cursor:default}
 .dock.wait.gone .dots{border-color:#4a3a33;border-top-color:#ffb59a}
@@ -375,35 +433,52 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .k3q .k3fl:empty{display:none}
 /* the hero sheet: the sheet and your tokens on the left, the quest and the development cards on the right, every card readable */
 .v-hero{left:20px;top:28px;width:1400px;height:844px}
-.v-hero .g.hs{gap:22px;padding:18px 24px;height:calc(100% - 79px);box-sizing:border-box;grid-template-columns:560px 1fr}
-.v-hero .hl,.v-hero .hr{min-height:0;overflow:auto;scrollbar-width:thin}
+.v-hero .g.hs{gap:22px;padding:16px 24px 18px;height:calc(100% - 79px);box-sizing:border-box;grid-template:minmax(0,1fr)/560px 284px minmax(0,1fr)}
+.v-hero :is(.hl,.hm,.hr){min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
+.v-hero :is(.hl,.hm,.hr)>*{flex:none}
+/* the lists of the sheet: each has its place and scrolls by itself */
+.v-hero .pane{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.v-hero .pane h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font:600 12px Inter;letter-spacing:.04em;color:#c9a96a}
+.v-hero .pane h3 b{padding:1px 8px;border-radius:99px;background:#2a2312;color:#f0d58a}
+.v-hero .plist{flex:1 1 0;min-height:0;display:grid;gap:8px;align-content:start;padding:2px}
+.v-hero .plist:has(>.none:only-child){align-content:center;border:1px dashed #2f3a4d;border-radius:12px}
+.v-hero .pheld .plist{grid-template-columns:repeat(2,minmax(0,1fr))}
+.v-hero .plist>.none{grid-column:1/-1}
+.ctile{box-sizing:border-box;padding:7px 10px 8px;border-radius:10px;border:1px solid #3a3020;background:#15110b;cursor:pointer}
+.ctile:hover{border-color:#8a6c34}
+.ctile>b{display:flex;align-items:center;gap:6px;font:700 13px/1.2 Cinzel;color:#f3e3b4}
+.ctile>b svg{flex:none}
+.ctile>b i{display:inline-flex;align-items:center;gap:2px;margin-left:auto;font:700 12px Inter;color:#9fd2f5}
+.ctile small{display:block;margin-top:2px;font:600 11px Inter;color:#9fb0c8}
+.ctile p{margin:3px 0 0;font:500 12.5px/1.38 Inter;color:#d8e0ec}
 .v-hero .hsheet{zoom:1.5;width:fit-content}
-.v-hero .hleads{display:flex;gap:18px;align-items:center;padding:10px 16px;margin-top:14px;background:linear-gradient(#141c29,#101620);border:1px solid #2a3547;border-radius:14px}
+.v-hero .hleads{display:flex;gap:18px;align-items:center;padding:9px 16px;background:linear-gradient(#141c29,#101620);border:1px solid #2a3547;border-radius:14px}
 .v-hero .hleads>div{display:flex;gap:8px}
 .v-hero .hleads>i{width:1px;height:42px;background:#2a3547}
-.v-hero .hleads .cnt{font-size:19px;padding:5px 12px 5px 7px}
-.v-hero .hsmall{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px}
-.v-hero .hsmall .hc{zoom:.56}
-.v-hero .hsmall .k3art{height:110px}
-.v-hero .hsmall .k3body{font-size:23px}
-.v-hero .hcomp{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
-.v-hero .hcomp small{flex:0 0 100%;font:600 12px Inter;color:#c9a96a}
-.v-hero .hcomp .hc{zoom:.42}
-.v-hero .hcomp .k3art{height:120px}
-.v-hero .hcomp .k3body.k3big{font-size:31px}
-.v-hero .hcomp .k3ti{font-size:29px}
-.v-hero .hdone{width:60px;height:86px;border-radius:7px;background:linear-gradient(160deg,#d4c9a8,#9e9068);border:2px solid #2f78b8;display:grid;place-items:center;box-shadow:0 8px 16px #000a;cursor:pointer}
-.v-hero .hgfn{color:#9fb0c8;align-self:center}
-.v-hero .hr{display:flex;gap:16px;align-items:flex-start}
-.v-hero .hq{flex:none;cursor:pointer}
-.v-hero .hq.none{zoom:1;width:280px;color:#8a95a8;padding:40px 0;text-align:center;cursor:default}
-.v-hero .hdev{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.v-hero .hleads .cnt{box-sizing:border-box;width:76px;font-size:19px;padding:5px 10px 5px 7px}
+.v-hero .hdice{padding:9px 16px;background:linear-gradient(#141c29,#101620);border:1px solid #2a3547;border-radius:14px}
+.v-hero .hdies{display:flex;flex-wrap:wrap;gap:8px 12px;margin:8px 0}
+.v-hero .hdie{width:246px}
+.v-hero :is(.hdcap,.hdwin){font-size:13px}
+.v-hero .hcomp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.v-hero .hcomp small{grid-column:1/-1;font:600 12px Inter;color:#c9a96a}
+/* one place for each main quest the game asks for */
+.v-hero .hdones{display:flex;gap:6px}
+.v-hero .hdone{box-sizing:border-box;width:32px;height:42px;border-radius:5px;background:linear-gradient(160deg,#d4c9a8,#9e9068);border:2px solid #2f78b8;display:grid;place-items:center;cursor:pointer}
+.v-hero .hdone.nil{background:none;border:1.5px dashed #4a4030;cursor:default}
+.v-hero .late{gap:8px;border-color:#8a6c34;background:#2a2312;color:#f0d58a}
+.v-hero .hq{height:466px;cursor:pointer}
+.v-hero .hq .k3{zoom:.93}
+.v-hero .hq.none{display:grid;place-items:center;margin:0;color:#8a95a8;cursor:default}
+.v-hero .hdev .plist{grid-template-columns:1fr 1fr;gap:12px;padding:6px 5px}
 .v-hero .hdev .k3body{font-size:17.5px}
 .v-hero .hc{cursor:pointer}
 /* the travel prompt keeps the whole map free: a slim bar in the empty middle of the header */
-.dock.slim{left:470px;top:7px;bottom:auto;width:auto;max-width:700px;padding:7px 20px;border-radius:99px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 22px #000b,0 0 24px #d6b25e22}
+.dock.slim{box-sizing:border-box;left:526px;top:7px;bottom:auto;width:600px;padding:7px 20px;border-radius:99px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 22px #000b,0 0 24px #d6b25e22}
 .dock.slim h3{margin:0;font-size:15px;white-space:nowrap}
 .dock.slim .sub2{margin:0;white-space:nowrap}
+.dock.slim .dtop{display:contents}
+.dock.slim .lookb{order:9;margin:-2px -10px -2px 4px}
 /* a phone held upright: a full-screen request to turn it (dismissable) */
 .rotate{position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:24px;background:radial-gradient(600px 500px at 50% 40%,#151b25,#07090d);color:#e4e9f1;text-align:center;font:500 15px Inter}
 .rot-box{max-width:320px;display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -447,20 +522,33 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 /* the proofs a quest needs sit in the heading row, clear of the location below */
 .k3q .k3pr{top:-17px;right:-27px;height:20px;align-items:center}
 .k3q .k3pr svg{width:20px;height:20px}
-/* the hero sheet dialog shows the printed three columns: action token, foul fate, wound */
-.sheet.s3 .sh5,.sheet.s3 .arow5{grid-template-columns:26px 26px 26px 1fr}
-.sheet.s3 .sp.tk{background:radial-gradient(circle at 50% 40%,#3a3226,#120e0a)}
-.sheet.s3 .sp.ac.rest{background:none;box-shadow:none;border:2px dashed #7c6a4399}
-.v-hero .sheet.s3{width:372px}
+.v-hero .sheet{width:372px}
 .v-hero .hdev .hc{zoom:.72}
 .v-hero .hdev .k3big.k3s1{font-size:25px}
 .v-hero .hdev .k3big.k3s2{font-size:21.5px}
 .v-hero .hdev .k3big{font-size:19px}
-.v-hero .hsmall .k3body.k3s1{font-size:28px}
-.v-hero .hsmall .k3body.k3s2{font-size:25px}
 /* a kept card's marker count has a place of its own beside the title */
 .gf6.keep{padding-right:26px}
 .gf6.keep .gft{font-size:11.5px}
+/* hints (hints.js): over dialogs, cards and toasts; never in the way of the pointer */
+#hint{position:fixed;z-index:320;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(24em,calc(100vw - 16px));padding:.8em 1em .85em;border-radius:12px;border:1.5px solid #c79a52;background:linear-gradient(#1f1810,#0e0a07);box-shadow:0 14px 36px #000d,0 0 24px #d6b25e22;font:500 13px/1.45 Inter;color:#d8e0ec;animation:hintin .12s ease-out}
+@keyframes hintin{from{opacity:0}}
+#hint.say{max-width:min(20em,calc(100vw - 16px));padding:.5em .85em}
+#hint .hh{display:flex;align-items:center;gap:.7em}
+#hint .hh>:first-child:not(div){flex:none;margin:0}
+#hint .hh>svg,#hint .hh>.ti>svg{display:block;width:2em;height:2em}
+#hint .hh>.mrk{width:1.5em!important;height:1.5em!important;margin:0}
+#hint .hh b{display:block;font:700 1.2em/1.2 Cinzel;color:#f3e3b4}
+#hint .hh small{display:block;margin-top:.15em;font:600 .85em/1.3 Inter;color:#c9a96a}
+#hint .hh small:first-letter,#hint .hf small:first-letter{text-transform:uppercase}
+#hint p{margin:.55em 0 0}
+#hint p :is(.ti,.ic,.tk5){vertical-align:-.25em}
+#hint .hf{display:flex;flex-wrap:wrap;gap:.35em .4em;margin-top:.75em;padding-top:.65em;border-top:1px solid #3b2d1b;font-size:.92em}
+#hint .hf small{flex:0 0 100%;font:600 .92em Inter;color:#9fb0c8}
+#hint .hf span{padding:.1em .6em;border-radius:99px;background:#0c1118;border:1px solid #2a3547;white-space:nowrap}
+#hint .hf b{font-weight:600;color:#f0d58a}
+#hint .tk5,#hint .mrk{animation:none}
+[data-h]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* your turn: where to look */
 .btn.big.off.hint{opacity:.95;filter:none;color:#f0d58a;border:1px dashed #8a6c34;background:#1c170e}
 .chip.watch{gap:6px;color:#b9c6d8;border-color:#4a5870}
@@ -513,14 +601,13 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .lrib{transform-box:fill-box;transform-origin:50% 35%;transform:scale(1.25)}
 /* a question about the regions or their obstacles: the zones stay in view, right of them (or under the board) lies the question */
 #vp.cmp.zq .mzoom{visibility:hidden}
-#vp.cmp.zq:not(.up):not(.sd) .dock:not(.wait):not(.pill){left:var(--zx);max-height:calc(100% - 44px);border-radius:16px 0 0 0;padding:11px 14px 12px}
-#vp.up.zq #tbl .dock:not(.wait):not(.pill){max-height:calc(100% - 134px - var(--bh));padding:9px 12px 10px;border-radius:0}
+#vp.cmp.zq:not(.up):not(.sd) .dock:not(.wait):not(.pill){left:var(--zx);height:calc(100% - 44px);max-height:none;border-radius:16px 0 0 0;padding:11px 14px 12px}
+#vp.up.zq #tbl .dock:not(.wait):not(.pill){height:calc(100% - 134px - var(--bh));max-height:none;padding:9px 12px 10px;border-radius:0}
 #vp.cmp.zq .dock .opts.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #vp.cmp.zq .dock .opts.row .opt{padding:6px 10px;gap:6px}
 /* where it is narrow: small tiles, before what else there is to read */
-#vp.cmp.zq:is(.up,.sd) .dock:has(.rdot){display:flex;flex-direction:column}
-#vp.cmp.zq:is(.up,.sd) .dock:has(.rdot)>*{flex:none}
-#vp.cmp.zq:is(.up,.sd) .dock:has(.rdot)>:is(.peek,.sub2){order:1;margin:8px 0 0}
+#vp.cmp.zq:is(.up,.sd) .dock:has(.rdot) .dbody>*{margin-block:0}
+#vp.cmp.zq:is(.up,.sd) .dock:has(.rdot) .dbody>:is(.peek,.sub2){order:1;margin:8px 0 0}
 #vp.up.zq .dock .opts.row{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
 #vp.cmp.zq:is(.up,.sd) .dock .opts.row .opt{padding:5px 2px;justify-content:center;text-align:center}
 #vp.cmp.zq:is(.up,.sd) .dock .opts.row .okey{display:none}
@@ -535,7 +622,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.up.rq .dock .opts.row .opt{padding:6px 8px;gap:6px}
 #vp.up.rq .dock .okey{display:none}
 #vp.up.rq .dock:not(.wait){padding:10px 14px 12px}
-@media (min-width:660px){#vp.cmp.rq:not(.up) #tbl[data-tab=me] .dock:not(.wait):not(.pill){left:382px;max-height:calc(100% - 44px);border-radius:16px 0 0 0;padding:12px 14px}}
+@media (min-width:660px){#vp.cmp.rq:not(.up) #tbl[data-tab=me] .dock:not(.wait):not(.pill){left:382px;height:calc(100% - 44px);max-height:none;border-radius:16px 0 0 0;padding:12px 14px}}
 /* larger or smaller: in the header, where it covers nothing of the board. The rail has the log already */
 #vp.cmp #tbl[data-tab=map] .mzoom,#vp.up #tbl[data-tab=me] .mzoom{display:inline-flex}
 #vp.cmp #tbl .top #b3{display:none}
@@ -549,35 +636,50 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .pop .btn{min-height:38px;box-sizing:border-box;font-size:14px}
 #vp.cmp .pop .l{font-size:14px}
 #vp.cmp #tbl[data-tab=players] .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));grid-auto-rows:max-content;gap:8px;align-content:start;overflow:auto;padding:8px 8px 58px;border:0}
-#vp.cmp .side .hero{margin:0;flex:none;min-height:96px}
-#vp.cmp .dchips{max-height:none}
+#vp.cmp .side .hero{grid-template-rows:26px 24px 34px 34px}
+#vp.cmp .dchips{height:104px}
+#vp.cmp .hrow{height:34px}
+#vp.cmp .hkept{height:34px}
+#vp.up .side .hero{grid-template-rows:52px 24px 34px 34px}
+#vp.up .hero .av{grid-row:1}
+#vp.up .rrow{grid-column:1/4}
+#vp.up .rrow .autob{top:25px}
+#vp.up .hero>.vp{align-self:start}
 #vp.cmp .dchip{padding:6px 10px}
 #vp.cmp .hchip{min-width:32px;min-height:32px;box-sizing:border-box}
-#vp.cmp .supq{min-height:32px;box-sizing:border-box;display:inline-flex;align-items:center;gap:2px}
+#vp.cmp .supq{height:32px}
 #vp.cmp .hero .av{width:52px;height:52px;display:grid;place-items:center}
 /* room to scroll the tray clear of an open question. Not as padding: more of that than the tray is high would push it over the tabs */
 #vp.cmp .tray:after{content:"";order:9;flex:0 0 100%;height:var(--dh,0px)}
 #vp.cmp #tbl[data-tab=me] .tray{display:flex;height:auto;flex-wrap:wrap;gap:12px;overflow:auto;align-content:flex-start;align-items:flex-start;border:0;padding:10px}
-#vp.cmp .tray .sheet{width:300px;flex:none}
+#vp.cmp .tray .sheet{width:316px;flex:none}
 #vp.cmp .tray .arow5{height:34px}
 #vp.cmp .tray .sh5{height:16px}
+#vp.cmp .arow5{grid-template-columns:26px 26px 1fr 44px}
+#vp.cmp .deckn{font-size:15px}
+#vp.cmp .info i{width:20px;height:20px;font-size:14px}
 #vp.cmp .tray .rows{gap:2px}
 #vp.cmp .tray .qcard{width:136px;flex:none}
-#vp.cmp .tray .devs{flex:1 1 100%;order:3;padding-bottom:4px}
+#vp.cmp .tray .devs{flex:1 1 100%;order:3;height:186px;padding-bottom:4px}
 #vp.cmp .tray .dev{width:120px;height:180px;margin-left:6px}
 #vp.cmp .dvs{flex:none;width:126px}
 #vp.cmp .tray .dev .tx{font-size:13px}
 #vp.cmp .tray .dev .tx.xlng{font-size:12px}
 #vp.cmp .tray .ledger5{flex:1 1 280px;min-width:0;flex-direction:column}
-#vp.cmp .tray .lg5{align-self:stretch;justify-content:center}
-#vp.cmp .tray .ops5{flex:none}
+#vp.cmp .tray .lg5{width:auto;justify-content:center}
+#vp.cmp .tray .ops5{width:auto;grid-template-rows:62px 62px 40px 46px}
+#vp.cmp .kept{height:40px}
+#vp.cmp .kept .hchip{height:32px}
 #vp.cmp .tray .xb{min-height:32px;min-width:40px;box-sizing:border-box;justify-content:center}
-#vp.cmp .tray .op5{min-height:44px;box-sizing:border-box;padding-inline:8px}
+#vp.cmp .tray .op5{padding-inline:6px}
+#vp.up .oc{letter-spacing:.04em}
 #vp.cmp .tray .op5 .of{height:auto;min-height:22px;flex-wrap:wrap;row-gap:1px}
-#vp.cmp .tray .op5 .of i{display:none}
-#vp.cmp .tray .gfs{max-height:128px}
+#vp.cmp .tray .gfs{flex:none;height:128px}
 #vp.cmp .tray .gf6{min-height:40px}
 #vp.cmp .tray .ex.eye{min-width:34px;min-height:34px;justify-content:center}
+/* ending the turn (or getting up) is always within reach: under the sheet, whose actions are done by then */
+#vp.cmp:not(.up) .tray .big.pri{position:fixed;left:74px;bottom:8px;width:316px;height:44px;box-sizing:border-box;z-index:12;box-shadow:0 0 14px 8px #0c0906}
+#vp.cmp:not(.up) #tbl[data-tab] .tray:has(.big.pri){padding-bottom:62px;scroll-padding-bottom:62px}
 #vp.cmp .drawer{position:fixed;left:64px;top:44px;right:0;bottom:0;width:auto;height:auto;border-left:0}
 #vp.cmp .stream .le{min-height:40px;box-sizing:border-box}
 #vp.cmp .seg.piles{margin:8px 12px 0}
@@ -585,36 +687,42 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .drawer .emo span{min-width:34px;min-height:34px;display:inline-grid;place-items:center}
 #vp.cmp .drawer .x{min-width:34px;min-height:34px;display:inline-grid;place-items:center}
 #vp.cmp .dock:not(.wait):not(.pill){background:linear-gradient(#1b150e,#0c0906)}
-#vp.cmp .dock{position:fixed;left:64px;right:0;bottom:0;top:auto;width:auto;max-height:72%;overflow:auto;box-sizing:border-box;border-radius:16px 16px 0 0;transform:none}
+#vp.cmp .dock{position:fixed;left:64px;right:0;bottom:0;top:auto;width:auto;max-height:72%;overflow:hidden;box-sizing:border-box;border-radius:16px 16px 0 0;transform:none}
 #vp.cmp .dock .opt{min-height:44px;box-sizing:border-box}
 #vp.cmp .dock .btn{min-height:38px}
 #vp.cmp .dock.slim{top:44px;bottom:auto;max-width:none;border-radius:0 0 14px 14px;padding:6px 14px}
-#vp.cmp.sd .dock:not(.wait):not(.pill){left:auto;right:0;top:44px;bottom:0;width:var(--sd);max-height:none;border-radius:0;border-width:0 0 0 1.5px;padding:12px 14px}
+#vp.cmp.sd .dock:not(.wait):not(.pill){left:auto;right:0;top:44px;bottom:0;width:var(--sd);height:auto;max-height:none;border-radius:0;border-width:0 0 0 1.5px;padding:12px 14px}
 #vp.cmp.sd .dock.slim{display:block;bottom:auto}
 #vp.cmp.sd .dock.slim :is(h3,.sub2){white-space:normal}
 #vp.cmp.sd .dock .opts.row .opt{flex:1 1 40%;padding:8px 10px}
-#vp.cmp .dock.pill{left:calc(50% + 32px);right:auto;bottom:10px;width:auto;transform:translateX(-50%);border-radius:99px;overflow:visible}
-/* beside a question at the bottom the way back lies in the header */
-#vp.cmp #tbl .dock.pill:has(+.dock:not(.wait)){left:auto;right:106px;top:2px;bottom:auto;padding:0;border:0;background:none;box-shadow:none;transform:none}
-#vp.cmp .dock.pill:has(+.dock:not(.wait)) .btn{min-height:40px;padding:6px 18px;box-sizing:border-box}
-#vp.up #tbl .dock.pill:has(+.dock:not(.wait)){right:8px;top:38px}
-#vp.cmp #tbl:has(.dock.pill+.dock:not(.wait)) .mzoom{visibility:hidden}
+/* the way back lies in the header, left of its buttons (upright: below them) */
+#vp.cmp #tbl .dock.pill{left:auto;right:166px;top:2px;bottom:auto;width:auto;max-width:none;box-shadow:none;transform:none;border-radius:99px;overflow:visible}
+#vp.cmp .dock.pill .btn{min-height:40px;padding:6px 18px;box-sizing:border-box}
+#vp.up #tbl .dock.pill{right:8px;top:38px}
+#vp.cmp:not(.up) #tbl:has(.dock.pill) .flags{display:none}
+#vp.cmp .dock .lookb{min-height:40px;box-sizing:border-box;margin:0 0 4px 10px}
+/* a narrow strip or bar beside the map, which is whole already: only the eye */
+#vp:is(.cmp.sd,.up) .dock:is(.slim,#vp.sd .dock) .lookb{padding:0;width:40px;justify-content:center;margin:0 0 2px 8px}
+#vp:is(.cmp.sd,.up) .dock:is(.slim,#vp.sd .dock) .lookb span{display:none}
+#vp.up .dock.slim .lookb{margin:0 0 0 10px}
+#vp.up .dock .opts.backs{gap:10px}
+#vp.up .dock .opts.backs .okey{display:none}
+#vp.cmp .mdown .mback{width:168px;height:auto}
 #vp.cmp .dock .opts{max-height:none}
 #vp.cmp #pnl.fight .dock:not(.wait){left:228px;width:auto;border-radius:16px 0 0 0}
 #vp.cmp #pnl.own .dock:not(.wait){display:none}
-#vp.cmp .dock.wait{left:calc(50% + 32px);right:auto;bottom:10px;transform:translateX(-50%);border-radius:99px;max-width:calc(100% - 84px)}
+#vp.cmp .dock.wait{left:calc(50% + 32px);right:auto;bottom:10px;width:540px;transform:translateX(-50%);border-radius:99px;max-width:calc(100% - 84px)}
 #vp.cmp .ask{position:fixed;left:64px!important;right:0!important;bottom:0!important;top:auto!important;width:auto;box-sizing:border-box;border-radius:16px 16px 0 0}
 #vp.cmp .ask:before,#vp.cmp .ask:after{display:none}
 #vp.cmp .ask .btn{min-height:40px}
-#vp.cmp #modal .modal{position:fixed;left:0!important;top:0!important;width:calc(100vw / var(--mk))!important;height:auto!important;max-height:calc(100vh / var(--mk));overflow:auto;box-sizing:border-box;transform:scale(var(--mk));transform-origin:0 0;border-radius:0;border-width:0 0 2px}
-#vp.cmp #modal .modal.v-zoom{height:calc(100vh / var(--mk))!important;display:flex;align-items:safe center;justify-content:safe center}
+#vp.cmp #modal .modal{position:fixed;left:0!important;top:0!important;width:calc(100vw / var(--mk))!important;height:calc(100vh / var(--mk))!important;overflow:auto;box-sizing:border-box;transform:scale(var(--mk));transform-origin:0 0;border-radius:0;border-width:0 0 2px}
 #vp.cmp .zoomc.big{zoom:1}
 #vp.cmp #modal .v-pick{display:flex;overflow:hidden}
 #vp.cmp .v-pick .mh{padding:10px 18px}
 #vp.cmp .v-pick .pickc .zoomc{zoom:.92}
 #vp.cmp .v-pick .pickrow{flex-wrap:nowrap;justify-content:safe center;overflow:auto;padding:12px 14px}
 #vp.cmp .pickend{padding:4px 14px 12px}
-#vp.cmp #modal .v-battle{height:calc(100vh / var(--mk))!important;overflow:hidden}
+#vp.cmp #modal .v-battle{overflow:hidden}
 #vp.cmp .v-battle .mh{padding:10px 18px}
 #vp.cmp .v-battle .body{grid-template:"foe mid end" auto "words mid end" minmax(0,1fr)/264px minmax(0,1fr) 220px;gap:14px;padding:16px 18px}
 /* the enemy's words are too small on its token here: the token keeps the picture and the numbers, the words stand below */
@@ -633,6 +741,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .v-battle .tray2{padding:12px 14px}
 #vp.cmp .v-battle #dice>.dcell{width:78px}
 #vp.cmp .v-battle .bmid{gap:10px}
+#vp.cmp .v-battle .bmid>.tray2:first-child{height:104px}
 /* a small phone: the enemy and the totals give way to the dice, and what a card does has a line of its own */
 @media (max-width:760px){#vp.cmp:not(.up) .v-battle .body{grid-template-columns:226px minmax(0,1fr) 178px}
 #vp.cmp:not(.up) .v-battle #mon{zoom:.72}
@@ -647,25 +756,45 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .v-battle .cmp{margin-top:10px}
 #vp.cmp .v-battle .opt .btn.sm{min-height:40px;min-width:52px}
 /* held sideways every dialog is drawn smaller (--mk): its words start larger, so that none is under 11 px */
-#vp.cmp:not(.up) #modal :is(.mh .sub,.btn,.btn.sm,.pickwhy,.dwait,.on,.chn,.eff,.chipf,.form i,.cmp small,.sub2,.trow small,.hgfn,.hcomp small,.mdown){font-size:15.8px}
+#vp.cmp:not(.up) #modal :is(.mh .sub,.btn,.btn.sm,.pickwhy,.dwait,.on,.chn,.eff,.chipf,.form i,.cmp small,.sub2,.trow small,.hcomp small){font-size:15.8px}
 #vp.cmp:not(.up) #modal .form small,#vp.cmp:not(.up) #modal small.cap{font-size:15.4px}
 #vp.cmp:not(.up) #modal .bgo .btn{font-size:18px}
-#vp.cmp .v-hero .g.hs{height:auto}
-#vp.cmp .v-hero .hl,#vp.cmp .v-hero .hr{overflow:visible}
-#vp.cmp .v-hero .hr{flex-wrap:wrap}
-#vp.cmp #pnl>.bres{position:fixed;left:calc(50% + 32px);top:50px;min-width:0;width:max-content;max-width:calc(100% - 90px);padding:8px 16px 10px;box-sizing:border-box}
+#vp.cmp:not(.up) .bpair .rest{display:none} /* one line beside "Undo": the button keeps its height */
+/* the whole sheet scrolls; its lists keep their height here too, so that what follows them stays where it is */
+#vp.cmp .v-hero .g.hs{height:auto;grid-template:auto auto/560px minmax(0,1fr)}
+#vp.cmp .v-hero .hl{grid-row:1/3}
+#vp.cmp .v-hero .pane{flex:none;height:300px}
+#vp.cmp .v-hero .hdev{height:440px}
+#vp.cmp #pnl>.bres{position:fixed;left:calc(50% + 32px);top:50px;max-width:calc(100% - 90px);padding:8px 16px 10px;box-sizing:border-box}
 #vp.cmp .brd{margin:6px 0}
 #vp.cmp .brd{gap:6px}
 #vp.cmp .brd>.dcell{width:44px}
 #vp.cmp .brh>svg{width:30px;height:30px}
-#vp.cmp .reveal{left:calc(50% + 32px);top:50px}
+#vp.cmp .reveal{left:calc(50% + 32px);top:50px;max-width:calc(100% - 76px);max-height:calc(100% - 56px);padding:8px 10px 0;gap:6px}
+#vp.cmp #pnl>.bres{max-height:calc(100dvh - 56px);scroll-padding-bottom:56px}
+#vp.cmp .rlines{font-size:14px;line-height:1.35}
+#vp.cmp .okbtn{font-size:16px;min-height:44px;margin-bottom:6px}
+#vp.cmp .bwrap{gap:10px;margin-top:4px}
+#vp.cmp .bfoe{zoom:.42}
+#vp.cmp .bmain{min-width:0}
+/* sideways the height is short: the words and the button stand beside a single card, or beside a battle */
+#vp.cmp:not(.up) .reveal:not(.many,.story){display:grid;grid-template-columns:minmax(0,1fr) 230px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:14px;padding-bottom:8px}
+#vp.cmp:not(.up) .reveal:not(.many,.story)>.rcap{grid-column:1/-1;justify-self:center}
+#vp.cmp:not(.up) .reveal:not(.many,.story)>.rcards{grid-column:1;grid-row:2/4;height:0;min-height:100%}
+#vp.cmp:not(.up) .reveal:not(.many,.story)>.rlines{grid-column:2;grid-row:2;align-self:stretch;max-height:none}
+#vp.cmp:not(.up) .reveal:not(.many,.story)>.okbtn{grid-column:2;grid-row:3;align-self:end;min-width:0;width:100%;margin-bottom:0}
+#vp.cmp:not(.up) #pnl>.bres.fought{display:grid;grid-template-columns:minmax(0,1fr) 210px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:14px}
+#vp.cmp:not(.up) .bres.fought>.brh{grid-column:1/-1}
+#vp.cmp:not(.up) .bres.fought>.bwrap{grid-column:1;grid-row:2/4}
+#vp.cmp:not(.up) .bres.fought>.rlines{grid-column:2;grid-row:2;margin:6px 0 0}
+#vp.cmp:not(.up) .bres.fought>.okbtn{grid-column:2;grid-row:3;align-self:end;min-width:0;width:100%;margin:8px 0 0}
 /* a single card is drawn with a lower picture, so that its words are larger */
 #vp.cmp .reveal:not(.many) .k3{height:372px}
 #vp.cmp .reveal:not(.many) .k3art{height:86px}
 #vp.cmp .reveal:not(.many) .k3rib{height:136px}
 #vp.cmp .reveal:not(.many) .k3rib span{font-size:10.5px;letter-spacing:.08em}
 #vp.cmp .reveal .rface{zoom:.76}
-@media (max-height:389px){#vp.cmp:not(.up) .reveal .rface{zoom:.7}}
+@media (max-height:399px){#vp.cmp:not(.up) .reveal .rface{zoom:.7}}
 @media (max-height:364px){#vp.cmp:not(.up) .reveal .rface{zoom:.66}}
 #vp.cmp .reveal.many .rface{zoom:.62}
 #vp.cmp .reveal.many .rcards:has(>:nth-child(4)) .rface{zoom:.42}
@@ -680,6 +809,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.up #tbl .top .who{order:1;flex:1 1 0}
 #vp.up #tbl .top .spacer{display:none}
 #vp.up #tbl .top .mzoom{order:2}
+#vp.up #tbl .top #b4{order:2}
 #vp.up #tbl .top #b1{order:3}
 #vp.up #tbl .top #b2{order:4}
 #vp.up #tbl .top :is(.pips,.flags,.chip){order:6}
@@ -698,7 +828,7 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .tray .qcard{width:132px}
 #vp.up .tray .ledger5{flex:1 1 200px}
 #vp.up .tray .lg5{flex-wrap:wrap}
-#vp.up .tray .gfs{width:100%;max-height:none}
+#vp.up .tray .gfs{width:100%}
 #vp.up .tray .gf6{width:auto}
 /* ending the turn is always within reach */
 #vp.up .tray .big.pri{position:fixed;left:8px;right:8px;bottom:62px;z-index:12;padding:14px;box-shadow:0 -6px 24px 8px #0c0906}
@@ -709,13 +839,18 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .dock.slim{left:0;top:78px;display:block;height:58px;overflow:hidden;box-sizing:border-box;padding:7px 14px;border-radius:0;border-width:0 0 1.5px}
 #vp.up .dock.slim .sub2{white-space:normal}
 #vp.up .dock .opts.two{grid-template-columns:1fr}
-#vp.up :is(.dock.wait,.dock.pill){width:max-content;box-sizing:border-box;left:50%;bottom:66px;max-width:calc(100% - 24px)}
+#vp.up .dock.wait{left:50%;bottom:66px;max-width:calc(100% - 24px)}
 #vp.up #pnl.fight .dock:not(.wait){left:0}
 #vp.up .ask{left:0!important;bottom:56px!important}
-#vp.up #pnl>.bres{left:50%;top:84px;max-width:calc(100% - 20px)}
-#vp.up .reveal{left:50%;top:84px}
+#vp.up #pnl>.bres{left:50%;top:84px;max-width:calc(100% - 12px);max-height:calc(100dvh - 148px)}
+#vp.up .reveal{left:50%;top:84px;max-width:calc(100% - 8px);max-height:calc(100% - 148px)}
+#vp.up .bwrap{flex-direction:column;align-items:center}
+#vp.up #pnl>.bres.fought{height:calc(100dvh - 148px)}
+#vp.up #pnl>.bres.rolls{height:520px}
+#vp.up .bfoe{zoom:.5}
 #vp.up .reveal .rface{zoom:1}
-#vp.up .reveal.many .rcards{flex-wrap:wrap;width:calc(100vw - 16px)}
+#vp.up .reveal.many{height:auto;bottom:64px}
+#vp.up .reveal.many .rcards{flex-wrap:wrap;align-content:safe center}
 #vp.up .reveal.many .rface{zoom:.58}
 #vp.up .reveal.many .rcards:has(>:nth-child(4)) .rface{zoom:.4}
 @media (max-width:389px){#vp.up .reveal.many .rcards:has(>:nth-child(4)) .rface{zoom:.36}}
@@ -731,7 +866,7 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .v-battle .bstat{grid-area:stat;align-self:center;padding:0}
 #vp.up .v-battle .cmp{gap:10px}
 #vp.up .v-battle .cmp .n{width:82px;font-size:30px}
-#vp.up .v-battle .bmid>.tray2:first-child{grid-area:dice;padding:9px 8px}
+#vp.up .v-battle .bmid>.tray2:first-child{grid-area:dice;height:84px;padding:9px 8px}
 #vp.up .v-battle #dice{justify-content:center;gap:5px}
 #vp.up .v-battle .dsep{margin:0 2px;height:48px}
 #vp.up .v-battle #dice>.dcell{width:64px}
@@ -739,15 +874,15 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .v-battle .bgo{grid-area:go;position:sticky;bottom:0;z-index:1;border-radius:9px;background:#0d0a08}
 #vp.up .v-battle .bgo .btn{padding:15px}
 /* a tablet held upright has room for the whole token, its words included */
-@media (min-width:700px){#vp.up #modal .v-battle{height:auto!important}
-#vp.up #modal .v-battle .body{grid-template:"foe stat" minmax(280px,auto) "foe dice" auto "opts opts" minmax(0,1fr) "go go" auto/313px minmax(0,1fr);gap:16px 20px;padding:20px}
+@media (min-width:700px){#vp.up #modal .v-battle .body{grid-template:"foe stat" minmax(280px,auto) "foe dice" auto "opts opts" minmax(0,1fr) "go go" auto/313px minmax(0,1fr);gap:16px 20px;padding:20px}
 #vp.up .v-battle #mon{zoom:1.15}
 #vp.up .v-battle .m3{height:350px}
 #vp.up .v-battle .m3tx{display:flex}
 #vp.up .foelines{display:none}
-#vp.up .v-battle .bmid>.tray2:first-child{align-self:end}
+#vp.up .v-battle .bmid>.tray2:first-child{align-self:end;height:104px}
 #vp.up .v-battle #dice>.dcell{width:72px}}
-#vp.up #modal .modal.v-zoom{flex-direction:column;gap:20px}
+#vp.up #modal .modal.v-zoom{display:flex;flex-direction:column;justify-content:flex-start;gap:20px;padding:20px 0}
+#vp.up .zact{position:static}
 #vp.up .mh{flex-wrap:wrap;gap:6px 12px;padding:10px 14px!important}
 #vp.up .mh h2{font-size:19px}
 #vp.up .v-pile .mh{flex-wrap:nowrap}
@@ -756,13 +891,16 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .v-pick .pickrow{scroll-snap-type:x mandatory}
 #vp.up .v-pick :is(.pickc,.zoomc,.monc,.mdown){scroll-snap-align:center;flex:none}
 #vp.up .pickwhy{padding:10px 14px 0}
-#vp.up .v-hero .g.hs{grid-template-columns:minmax(0,1fr);padding:12px}
-#vp.up .v-hero .hsheet{zoom:.98}
+#vp.up .v-hero .g.hs{display:block;padding:12px}
+#vp.up .v-hero :is(.hm,.hr){margin-top:16px}
+#vp.up .v-hero .hdones{order:6}
+#vp.up .v-hero .late{order:7}
+#vp.up .v-hero .hsheet{zoom:.98;width:auto}
+#vp.up .v-hero .sheet{width:100%;max-width:372px}
 #vp.up .v-hero .hleads{flex-wrap:wrap;gap:8px;padding:8px}
 #vp.up .v-hero .hleads>i{display:none}
-#vp.up .v-hero .hleads .cnt{font-size:16px}
+#vp.up .v-hero .hleads .cnt{width:64px;font-size:16px}
 #vp.up .v-hero .hq{margin:0 auto}
-#vp.up .v-hero .hdev{flex:0 0 100%}
 #vp.up .v-hero .hdev .hc{zoom:.56}
 #vp.up .v-trade .tbody{padding:12px 16px 18px}
 #vp.up .v-trade .tgrid{grid-template-columns:1fr}
@@ -776,15 +914,18 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.cmp .v-lobby .who .t{font-size:13px;line-height:1.2}
 #vp.cmp .v-lobby .chip{white-space:nowrap;min-height:40px;box-sizing:border-box}
 #vp.cmp .v-lobby .top .btn{min-height:40px;min-width:40px}
+/* the narrowest phones still hold the full-screen button: the lobby's Rules is its book alone, a low table's header closes up */
+#vp.up .v-lobby .top [data-a=rules]{font-size:0;gap:0}
+@media (max-width:700px){#vp.cmp:not(.up) #tbl .top{gap:8px}#vp.cmp:not(.up) #tbl .top .who:has(.s){width:196px}#vp.cmp:not(.up) #tbl .top .flags{padding-inline:6px;min-width:0}}
+@media (max-width:420px){#vp.up #tbl .top{column-gap:6px}#vp.up #tbl .top .btn{padding-inline:8px}}
 #vp.cmp .v-lobby :is(.bgart,.shade){inset:48px 0 0 0}
 #vp.cmp .v-lobby .cont{grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:12px;padding:12px;min-height:0;overflow:hidden}
 #vp.cmp .v-lobby :is(.heroes,.lside){overflow:auto;min-height:0;scrollbar-width:thin}
 #vp.cmp .v-lobby .heroes{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;align-content:start}
 #vp.cmp .v-lobby .hc{height:auto;border-radius:14px}
-#vp.cmp .v-lobby .hc .ar{height:84px}
-#vp.cmp .v-lobby .hc .em{bottom:-26px}
-#vp.cmp .v-lobby .hc .em svg{width:80px;height:80px}
-#vp.cmp .v-lobby .hc .bd{grid-template:auto/minmax(0,1fr);gap:7px;padding:32px 9px 9px}
+#vp.cmp .v-lobby .hc .ar{height:108px}
+#vp.cmp .v-lobby .hc .ar img{object-position:50% 35%}
+#vp.cmp .v-lobby .hc .bd{grid-template:auto auto auto 1fr auto/minmax(0,1fr);gap:7px;padding:8px 9px 9px}
 #vp.cmp .v-lobby .hc .nm{height:auto;font-size:17px}
 #vp.cmp .v-lobby .hc .ds{font-size:14px;line-height:1.15}
 #vp.cmp .v-lobby .facts{flex-wrap:wrap;gap:6px}
@@ -792,6 +933,7 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.cmp .v-lobby .slot{height:auto;min-height:42px;padding:0 8px}
 #vp.cmp .v-lobby .lside{gap:12px}
 #vp.cmp .v-lobby .panel2{padding:4px 14px;border-radius:14px;flex:none}
+#vp.cmp .v-lobby .seats{height:256px}
 #vp.cmp .v-lobby .seatr{padding:7px 0;gap:10px}
 #vp.cmp .v-lobby :is(.seatr,.slot) .x{min-width:40px;min-height:40px}
 #vp.cmp .v-lobby .seatr.addb{min-height:42px;box-sizing:border-box;margin:8px 0}

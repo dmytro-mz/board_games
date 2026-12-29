@@ -46,7 +46,7 @@ FITS = r"""() => {
     for (const p of parts(box)) if (!p.matches(".badge, .react, .die5 *") && !inside(p.getBoundingClientRect(), r)) out.push(`${name(p)} leaves ${name(box)}`);
   }
   // neighbours keep out of each other's way
-  for (const row of all(".v-battle .body, .v-battle .opt, .v-battle #dice, .bend, .dock .opt, .brd, .mh, .hrow, .nm, .op5 .of")) {
+  for (const row of all(".v-battle .body, .v-battle .opt, .v-battle #dice, .bend, .dock .opt, .brd, .mh, .hrow, .rrow, .nm, .op5 .of")) {
     const c = flat(row).map((e) => [e, e.getBoundingClientRect()]);
     c.forEach(([a, p], i) => c.slice(i + 1).forEach(([b, q]) => {
       if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > T && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > T) out.push(`${name(a)} lies on ${name(b)}`);
@@ -56,6 +56,7 @@ FITS = r"""() => {
   const hits = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > T && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > T; };
   const areas = all("#hdr, .board, .side, .tray, .rail");
   areas.forEach((a, i) => areas.slice(i + 1).forEach((b) => { if (hits(a, b)) out.push(`${name(a)} lies on ${name(b)}`); }));
+  for (const p of all("#vp:not(.cmp) .dock.wait")) for (const c of all(".hero")) if (hits(p, c)) out.push(`${name(p)} lies on ${name(c)}`);
   const docks = all(".dock:not(.wait)");
   if (docks.length > 1 && hits(docks[0], docks[1])) out.push(`${name(docks[0])} lies on ${name(docks[1])}`);
   const ask = docks.find((d) => !d.matches(".pill"));
@@ -66,7 +67,7 @@ FITS = r"""() => {
   }
   for (const b of all("#vp.cmp:not(:has(#dockw.wait)) .board")) if (!ask?.matches(".slim") && b.scrollTop === 0 && b.firstElementChild.getBoundingClientRect().top > b.getBoundingClientRect().top + 3) out.push("an empty strip above the board");
   // words that are cut: on the cards of the tray, the chips, the tokens of monsters
-  for (const e of all(".dev .tx, .dev, .gf6, .qcard, .op5, .dchips, .plan, .k3ti, .mini")) {
+  for (const e of all(".dev .tx, .dev, .gf6, .qcard, .op5, .dchips, .plan, .k3ti, .mini, .v-lobby .hc")) {
     if (["auto", "scroll"].includes(style(e).overflowY)) continue;
     if (e.scrollHeight > e.clientHeight + 1 && style(e).overflowY !== "visible") out.push(`${name(e)}: ${e.scrollHeight - e.clientHeight}px of its words are cut`);
     if (e.scrollWidth > e.clientWidth + 1) out.push(`${name(e)}: too wide by ${e.scrollWidth - e.clientWidth}px`);
@@ -122,7 +123,7 @@ DRAW = """async ([ids, where]) => {
 async def main() -> int:
     sys.path.insert(0, str(Path(__file__).parent))
     from demo import prepare, serving
-    from shot import CHROME, clean, show
+    from shot import CHROME, OWNER, clean, show
 
     from boardgames.testing import game_app
     from witcher.game import cards as C
@@ -143,8 +144,6 @@ async def main() -> int:
             kind["quest"] + kind["inv"] + kind["fate"] + kind["good"] + kind["dev"] + kind["companion"],
         ),
         "sheet-dev": ("v-hero hdev hc", kind["dev"]),
-        "sheet-small": ("v-hero hsmall hc", kind["inv"] + kind["good"] + kind["fate"]),
-        "sheet-companions": ("v-hero hcomp hc", kind["companion"]),
         "enemies": ("v-pick monc", enemies),
     }
     errors: list[str] = []
@@ -153,9 +152,9 @@ async def main() -> int:
     for heroes in (("triss", "geralt", "yarpen", "dandelion"), ("dandelion", "yarpen")):
         room = prepare("play", 3, 3, heroes)
         room.delay_scale = 500.0
-        async with serving(app, room, 8795) as url, async_playwright() as pw:
+        async with serving(app, room, 0) as url, async_playwright() as pw:
             browser = await pw.chromium.launch(executable_path=CHROME)
-            for tag, w, h in (("desktop", 1440, 900), ("phone", 844, 390), ("upright", 390, 844)):
+            for tag, w, h in (("desktop", 1440, 900), ("owner", *OWNER), ("phone", 844, 390), ("upright", 390, 844)):
                 page = await browser.new_page(viewport={"width": w, "height": h}, reduced_motion="reduce")
                 page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
                 await page.goto(url)

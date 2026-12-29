@@ -2,8 +2,20 @@
 
 Goal: the physical game (Fantasy Flight / CD Projekt RED, rules reference and learn-to-play booklet) in the browser, 2-4
 heroes (people or bots), with Epic Adventuring (five quests). The owner's decisions are marked **(owner)**; the root
-`CLAUDE.md` rules apply. All art is our own SVG drawn in the browser; card **texts are written from the effect programs**
-(`game/text.py`), the published card texts and flavour are never copied.
+`CLAUDE.md` rules apply. Card **texts are written from the effect programs** (`game/text.py`), the published card texts and
+flavour are never copied.
+
+**Pictures (owner):** the 30 monsters and 4 heroes are the owner's pictures, `web/static/art/<name>-<kind>.avif`: `card`
+672×504 and `token` 258×192 for a monster (`cards.js` `MONSTER_ART`), `portrait` 600×800 (lobby) and `avatar` 256×256
+(every other place) for a hero. Some are published Witcher art and the repository is public: the folder is **not committed**
+until the owner decides where it lives. Everything else is our own SVG drawn in the browser, also the enemies that quest,
+investigation and foul fate cards make you fight (they have no picture). **Where a picture is missing a drawing stands in**,
+never a broken image: `art.js` `findPictures` tries one before the first view (it speaks for the folder) and notes any that fails
+later; `hasPicture` decides for each, `busts.js` has the heroes, `monsterArt` with `cards.js` `SHAPE` the monsters. A
+drawing kept for later carries `pictureState()` in its key.
+
+**Full screen:** the header's button (`panels.js` `fullButton`, table and lobby) asks the room page (`window.parent`) to fill the
+screen, not the game's frame: what the room shows over a game (back to game selection) would be hidden behind the frame.
 
 ## Layout and dependency direction (never import "upwards")
 
@@ -26,11 +38,15 @@ witcher/bots/      wolf.py (heuristic player: prompts, battle, turn plan) · wor
 witcher/runner.py  play_game(bots, heroes, seed)        witcher/cli.py  `bg witcher eval -a wolf,random -n 50`
 witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (vanilla ES-module client: app.js socket, layout,
                    clicks · table.js map, player cards, tray · panels.js prompts and dialogs · fx.js motion and sound ·
-                   cards.js + art.js drawings · lobby.js · style.css the pieces, game.css motion, dialogs, phones)
+                   hints.js what icons and actions mean · cards.js + art.js + busts.js drawings and pictures · lobby.js ·
+                   style.css the pieces, game.css motion, dialogs, phones)
 ```
 
 ## Commands
 
+- **Before you say you're done (owner: checks must not take an hour):** `uv run python scripts/witcher/check.py`. It runs
+  only what the changed files call for, side by side, and remembers what passed (`--plan` says what would run, `--all` runs
+  everything). While working, run the tests for the change alone. The commands below are for looking into one thing.
 - Tests: `uv run pytest tests/witcher -n 8` (rules, data, web protocol, bots)
 - Random games with the invariants checked after every step: `uv run python scripts/witcher/fuzz.py -n 100 [--epic]`
 - Bot strength: `uv run bg witcher eval -a wolf,random -n 50` · `uv run python scripts/witcher/duel.py -n 20 -a wolf,wolf,random`
@@ -41,6 +57,9 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   is an error, and so is an animation that never ends.
 - Does everything fit: every card wherever it can appear, no word cut: `uv run python scripts/witcher/fits.py [--shots]`.
   `shot.py` asks the same (`unfit`) of every view it takes: nothing leaves its dialog, lies on its neighbour or is cut off
+- Does nothing move: the table and every dialog with nothing, something and more than a game can bring in them, whoever's turn
+  it is, at the owner's window (1455x782), 1440x900 and on a phone held sideways and upright: `uv run python
+  scripts/witcher/stable.py [--size owner] [--shots DIR]` (`tests/witcher/test_stable.py` runs it)
 - Toasts, sounds and motion of every kind of event, on the desktop and on a phone: `uv run python scripts/witcher/fx_check.py
   [--shots]` (each shows and sounds, ends, asks for no frames afterwards, and leaves no nodes or listeners behind)
 
@@ -57,12 +76,19 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   turns your next action into `stand`. The end comes when someone completes the 3rd (5th) main quest: they finish the turn,
   every other hero plays one more turn. Ranking: VP, quests, leads+gold (proof turned back into leads), earliest last turn.
 - Dice: three battle dice plus the hero's dice; results are counted live (`bt_res`), cards modify (`adj`), a dodge and a sword
-  make a shield. When nothing can be played the battle resolves itself (the client then shows the result from the events:
-  `fx.js` `unseenBattles`). Results are resolved sword, shield, ritual; a ritual number that stands in place of the sword
+  make a shield. When nothing can be played the battle resolves itself (the client shows the result from the events:
+  `fx.js` `foughtBattles`). Results are resolved sword, shield, ritual; a ritual number that stands in place of the sword
   number (the Wraith) is resolved in its place, before the shield (Rules Reference p. 2 and 6): `data.py` `outcome_order` is
   the one place that says so, for the engine, the texts and the page. `battle_public` names the monster or card being fought; the
-  client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`). Geralt rolls six dice:
+  client has its clauses. A die whose result was spent or doubled is not rolled again (`reroll_sets`), battle and hero dice alike. Geralt rolls six dice:
   a row of dice shrinks to its box (`game.css`), never fix its size.
+- **(owner)** A card used in a battle (and a Dodge conversion, and picking dice to reroll) can be taken back with `bundo`: the
+  engine keeps a copy of itself before each one (`Game.undo`) and drops them all once anything is rolled or something is seen
+  (`can_undo`, `_forget_undo`, the events in `SEEN`), so the battle waits for Resolve after the last card. A potion drunk before
+  the roll can be taken back while the dice lie still: as long as another potion is on offer, or the enemy's "before rolling"
+  asks something. The last one rolls the dice at once and stays drunk, and so does everything after "Roll the dice". Bots never
+  see `bundo` (`view`).
+- **(owner)** Travel offers one way to a place, the shortest; a longer one only if it costs less gold (`move_prompt`).
 - Every roll of the hero dice outside a battle goes through `show_rolls` (a `roll` event and a log line). An event about what a hero gets
   or suffers names the open card that did it (`by`, set by `run` from the effect's context): a result tells only what its own
   card brought. An effect pushed for a kept card needs that card in its context (`src`).
@@ -107,9 +133,15 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   a number, dice, a place, a trade offer or the "side quest is waiting" question of the one before are gone; another game
   clears everything. A new temporary field goes into `atTable` and, if a question owns it, into that line of `syncUi`;
   `tests/witcher/test_browser.py` plays these cases in Chrome.
-- **A question is never hidden.** When one opens (or the game ends), `syncUi` closes whatever the player had open: a card, a
-  sheet, a pile, the monsters, the menu, the log on a phone, and every dialog made with `state.js` `pageDialog`. The turn menu
+- **A question is never hidden.** When one opens (or the game ends, or news comes that the table waits for this player to read),
+  `syncUi` closes whatever the player had open: a card, a sheet, a pile, the monsters, the menu, the log on a phone, and every
+  dialog made with `state.js` `pageDialog`. What they open over the news afterwards closes when they try to act. The turn menu
   is no such question: what is open stays, and a toast says that the turn began.
+- **(owner) Every question can be put aside to look at the whole map** and comes back as it was, on every layout. The dock's
+  button is put there by `dockHtml` for every question (`S.ui.away`), never by a kind of question or a card; the battle, a choice
+  of cards and the results have their own (`S.ui.aside`). Meanwhile a zone opens its monsters instead of answering, and the way
+  back lies in the header, where it covers nothing. `tests/witcher/questions.py` finds a position for every kind of question by
+  resolving all cards and playing on; `test_browser.py` puts each of them aside in Chrome.
 - Words typed and not sent (`draft`, `newName`) outlive the dialog they were typed in: it opens with them again.
 - **A card that is gone can be read again**: every discard pile opens (`view|<pile>`), and a card named in the log opens from there.
 - **A click on a card never uses it.** `card|<id>` opens its large view, which has a button for each thing it can do now
@@ -117,33 +149,65 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   show cost and effect act at once. Refer to cards by id, never by their place in the hand.
 - What the engine refuses is told to the player in plain words (`IllegalMove.plain`, else `room.py` `STALE`); the details go
   to the server log.
+- **(owner) Every game icon has a hint, and every action an (i)** (`hints.js`: the words; checked against the rules when these
+  change). A drawing gets it with `data-h="<key>"` (`text.js` `hinted`, `coin`, `vp`, `beast`), a new key goes into `HINTS`.
+  Hints never act: on a touch screen a tap reads an icon only where it would do nothing, close the card or choose it, elsewhere
+  the finger holds; the tap that puts a hint away does nothing else. `title` texts are drawn in the same box.
+- **(owner)** The hero sheet has two spaces beside each action, in the tray and in its dialog: foul fate, and one for the
+  wound and the action token. An action already taken can still be wounded: then the token is small at the edge, never on it.
+- **(owner)** A monster lying face down is shown as its token (`art.js` `B4.back`), not described; its hint has the words. The
+  back tells the kind at board size: brown for bronze, night blue under a silver wolf, bright silver under a golden one.
+- **(owner)** Every region has a sign of its own (`REGSIGN`, one table): ribbons on the map, zones, and `regSign` in dialogs.
+- The witcher sign is the hand with the triangle everywhere **(owner)**: `art.js` `F5` on the dice, `I.sign` at the size of a letter.
+- The number beside Develop is what is left in the hero's deck (`players[].decks`). Cards a hero is choosing from are out of it,
+  and go under it when not kept: the choice says so, for development cards only (`panels.js` `underDeck`).
+- A card that moves under the mouse moves inside its box (`.pickc>*`), and its shadow lies below all cards: a stacking context
+  on the box lets the next card's shadow fall on what sticks out (the VP of a quest).
 - A full hand slides under each other: the visible strip of a card (`.dvs`) is what can be hit, and its button is as wide.
 - Every player card shows who plays the hero and whether they are away; only the host can hand a seat to the autopilot.
 
 ## Client layouts
 
+- **(owner) Boxes hold still.** No panel, row, tile or dialog moves or changes its size because of how much lies in it, how long a
+  text is or whose turn it is. Every place is there from the start, also when it is empty (`.none` says what would lie there),
+  and what is too much stays inside its own box: it slides under each other, is counted (`.fit`, "+3 more", opens the hero sheet)
+  or scrolls (`.sc`: the edge behind which there is more fades, `table.js` `cues`). A question's box has the size of its **kind**
+  (`panels.js` `askSize`, `.q-…`), news that of its kind (one card, several, a battle, a roll, words alone). A new box gets a
+  fixed size and a line in `stable.py`. On a phone a dialog fills the window.
+- The cards a hero keeps (tasks, trait cards, lasting foul fate) are one line of chips on the player card, a row by name in the
+  own tray (what can be completed first), and are read in the hero sheet, each with its words.
+- The sign of a delayed hero (`zzz`, zZz) lies on the picture: map, player card, sheets. Its hint and that of the word "delayed"
+  in any text say what it costs.
 - 1440x900 stage, scaled (`app.js` `fit`). Below 520 px high or 900 px wide the compact layout (`#vp.cmp`): the lobby scrolls,
   the table shows one part at a time on a rail of tabs. Held upright (`#vp.up`) the map and the tray share a tab, the rail
-  lies at the bottom and dialogs have one column. Controls there are at least 40 px where a finger has to hit them.
+  lies at the bottom and dialogs have one column. Controls there are at least 40 px where a finger has to hit them. "End turn"
+  and "Get up" are pinned to the bottom of the window (sideways under the sheet): never below the fold.
 - Numbers that float and cards that leave rise from the hero's player card; where a phone does not show it, from your own tray,
   else from the tab that leads there (`fx.js` `spot`). A new event needs a `case` in `playEvents` or a line in `SILENT`
   (`tests/witcher/test_client.py`).
-- **What lies over the board for a moment never lies on something else.** Results of dice, cards that turn over and banners are
-  items of one queue in `fx.js` (`show`): a single card has the player column on the desktop, everything else shares the middle
-  of the board, and on a phone all share one place. They show in the order things happened, sooner when others wait. A card
-  lies flat for the time its words take to read (`reading`: at least 2.5 s for your own, 1.5 s for others), a click puts it away.
-- **What led to a dialog is seen before it, never behind it.** When an update ends with a question or dialog that would cover
-  its cards and results (`inFront`), those items are held (`hold`) and the dialog stays out of sight (`.wait`) until they were
-  read or put away; its dice roll when it appears (`onFree`). A card whose words the question repeats takes less time. A new
-  thing of this kind is another item, never an element with a timer of its own; a class that ends by itself is given with `flash`.
+- **(owner) Nothing that happens by itself goes unread.** A card that turns over (investigation, foul fate, a revealed
+  card, your own good fortune card, a completed main quest), every battle and roll of hero dice, and what the war track
+  brings is *news*: it stays until its **OK** button (or Escape), never on a timer. The room waits (`room.py` `_readers`):
+  for the hero it happened to; when it happened to a bot, for everybody at the table. Until then bots do not move, actions
+  are refused and no clock runs (with a turn timer the wait ends after one turn's time). A player who left or is on
+  autopilot is not waited for. **The game never waits for an OK that cannot be seen**: `catchUp` runs after every state and
+  compares the step the server waits for with the one this page has shown (`laid`): never shown (reloaded) puts up an OK in
+  front of the open dialog, read already but not heard by the server (the connection dropped) is said again without asking.
+  Revealed cards that the player now chooses among count as shown. The log lines of the step stand
+  under the last item of the news. A new event of this kind goes into `NEWS_EVENTS` / `BOARD_EVENTS` and into `playEvents`.
+- **News and banners never lie on each other.** They are items of one queue in `fx.js` (`show`), one at a time, in the
+  order things happened, over the middle of the board; a banner leaves by itself.
+- **What led to a dialog is seen before it, never behind it.** While news is unread the dialog stays out of sight
+  (`.wait`), and its dice roll when it appears (`onFree`). A new thing of this kind is another item, never an element with
+  a timer of its own; a class that ends by itself is given with `flash`.
 - **A question leaves in view what it asks about** (`app.js` `askedOn`): the map for a journey (a strip is kept free for it),
   the obstacle zones for a region or obstacle (`.zq`: the question lies right of them, or under the board), the sheet for one of
   its spaces (`.rq`). `fits.py` `unfit` checks it, and that no part of the table lies on another; `shot.py` and
   `test_browser.py` do so at 667x375, 375x667 and 360x640 as well.
 - Only cards that take markers show places for them (`chargeable`, `keep`, or `marks` of a kept investigation card).
 - Words in a battle are at least 11 px on the screen (`fits.py` `tiny`). On a phone the enemy's words stand below its token
-  (`.foelines`), on a tablet held upright the whole token has room. Player cards on a phone grow with their lists; on the
-  desktop cards that find no room are counted ("+3 more", `table.js` `fitChips`).
+  (`.foelines`), on a tablet held upright the whole token has room. Cards that find no room on a player card are
+  counted ("+3 more", `table.js` `fitChips`).
 - Heroes on the map: `table.js` `spots()` fits the group into its place and moves it (or hangs it below the place) where it
   would cover a neighbour's leads or name.
 
@@ -155,14 +219,38 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   the consequence only repeats the outcome of the fight.
 - Cover Your Tracks: the foul fate token is placed in a region **whatever the roll** ("Then, place…" is a sentence of its own;
   cards that make a second effect depend on the first say "if you do" or join them with "and").
-- Teleportation: the marker adds one or two routes to the action's one or two, so the journey is 2-4 routes long; the war
-  track advances **after** the move ("if you do"), in the region where it ended, before the foul fate card of the road.
 - Dark Times spends markers "without resolving the effect", but spends them: with a Spell the Lodge Ring may put each one back.
 - Shadows of the Past **places** its wound on the travel action; that is not "suffering" one (the Rules Reference words the two
   differently), so Dwarven Chainmail and White Raffard's Decoction do not prevent it. The same goes for Dangerous Travel.
 
+The digital game does the same as the first two (its effect scripts, compared card by card with ours).
+
 Others:
 
+- **Names and effects** of all 322 cards were compared with the digital game's own card data (English and Polish words and effect
+  scripts). Two of its slips are not copied: "Regan Dahlerg", and no VP on the second side quest of Of Dwarven Make (3, as printed).
+  Where its words and its scripts disagree the English words count: The Rat King brings 2 gold, Going Rogue costs minor wounds, A
+  Talk with the City Guard has 3 shields, We, the People of Oxenfurt asks for 4 blue leads.
+- The Tower Ruins, failed sword: discard a development card. The English digital words name no effect there; the Polish words and
+  the script do. The printed card was not seen.
+- A rest removes two minor wounds or one severe one, never one of each, and turns none (Rules Reference p. 2, Learn to Play); a
+  healing place removes a minor one or turns a severe one.
+- **(owner)** Brock Potion rolls battle dice again, Zeugl's Vigor hero dice (`reroll_sets("battle" | "hero")`): so FFG's own preview of
+  Geralt (fantasyflightgames.com, 21 Nov 2014) and a player who compared the printed cards (GOG forum, Jan 2015); the printed cards
+  themselves were not seen. The digital game has the words of Brock on both, a mistake that is not copied.
+- **(owner)** Maribor Forest gives a sword, a shield or a **ritual**, as the printed card shows (a picture in the same preview).
+  The digital game gives a witcher sign instead of the ritual; that is not copied.
+- **Teleportation** adds one or two routes to the action's one or two (2-4 in all). Only the action's **own** second route draws
+  a foul fate card: 1 + 1 and 1 + 2 draw none, 2 + 1 and 2 + 2 draw one. The war track advances after the move, where it ended.
+  This is FFG's answer as a player quoted it (FFG forum, "Rules // FAQs // Clarification", 28 June 2016, now in
+  ffg-forum-archive.entropicdreams.com); the digital script moves on without a card too. So a journey of 2 or 3 routes always
+  counts as 1 of the action's own (`add` of a `move` option), and the popup says what each cost comes from. That the war track
+  comes before the foul fate card of a 2 + 2 journey is our reading.
+- Place of Power and Amulet of Power do the same in battle in the digital data (once per battle, a marker for a ritual). They
+  differ in their markers: the Spell has 1 and is refilled (Prepare, Magic Tome, Lodge Ring), the object has 3 and those
+  three do nothing for it. The printed cards were not seen; nothing found says that their effect differs.
+- A delayed hero loses the next action, the second of this turn or the first of the next (`stand` in its place); becoming delayed
+  again does nothing (Rules Reference p. 3).
 - **(owner)** The printed support chart is only a reminder and is not shown; a support quest costs what the owner's card says
   (returned to the supply), the helper gets 6 VP, the owner 3 VP. A free "go to" side quest is never automatic; ending the turn
   with one waiting asks once.

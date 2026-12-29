@@ -1,10 +1,11 @@
 // The lobby: four hero cards, who sits where, and the options of the game.
 import { morph } from "/static/shared/dom.js";
 import * as A from "./art.js";
-import { soundItems } from "./panels.js";
+import { heroDice } from "./cards.js";
+import { fullButton, soundItems } from "./panels.js";
 import { S, hero, isHost, keyable } from "./state.js";
+import { coin, hinted } from "./text.js";
 
-const SPOT = { geralt: [1750, 175], triss: [920, 700], dandelion: [640, 470], yarpen: [1205, 1020] };
 const DESC = {
   geralt: "Monster hunter with three dice, signs and potions.",
   triss: "Powerful spells that need time to prepare.",
@@ -36,10 +37,10 @@ function heroCard(st, id, rand, you) {
     else slot = `<div class="slot tk">Free</div>`;
   }
   const take = !rand && !seat ? `data-a="send|${act({ type: "hero", hero: id })}"` : mine ? `data-a="send|${act({ type: "hero", hero: id })}"` : "";
-  return `<div class="hc${rand ? " rnd" : mine ? " sel" : seat ? " tk" : ""}" ${take}><div class="ar">${A.mapArt(...SPOT[id], 0.75)}<div style="position:absolute;inset:0;background:linear-gradient(#0000 40%,#0b0907)"></div><div class="em"><svg width="128" height="128" viewBox="-40 -40 80 80">${A.pawn2(id, 32, false)}</svg></div></div>
+  return `<div class="hc${rand ? " rnd" : mine ? " sel" : seat ? " tk" : ""}" ${take}><div class="ar">${A.portrait(id)}</div>
 <div class="bd"><div class="nm">${hd.title}</div><div class="ds">${DESC[id]}</div>
-<div class="facts"><div class="fct" title="Quest decks">${QCOL[id].map((c) => `<i style="width:14px;height:20px;border-radius:3px;background:${c};display:block"></i>`).join("")}</div><div class="fct" title="Success faces of the hero dice">${hd.success.map((k) => A.F5.face(k, id, 34)).join("")}</div></div>
-<div class="facts"><div class="fct">${A.sv("flag", 16, "#9fb0c8")}${hd.start}</div><div class="fct">${A.sv("coin", 17)}${hd.gold}</div></div>${slot}</div></div>`;
+<div class="facts"><div class="fct">${hinted("start", A.sv("flag", 15, "#9fb0c8"))}${hd.start}</div><div class="fct">${coin(16)}${hd.gold}</div><div class="fct" title="Quest decks">${QCOL[id].map((c) => `<i style="width:13px;height:18px;border-radius:3px;background:${c};display:block"></i>`).join("")}</div></div>
+${heroDice(id)}${slot}</div></div>`;
 }
 
 function seatRows(st, rand) {
@@ -68,10 +69,10 @@ export function renderLobby(root, st) {
   const everyone = st.seats.length >= 2 && (rand || st.seats.every((x) => x.hero));
   const timers = [0, 60, 120, 180, 300];
   const body = `<div class="pg"><header class="top"><div class="who"><div class="t">The Witcher Adventure Game</div></div>
-<div class="chip" data-a="copy" title="Copy the invite link" style="cursor:pointer">${S.code} ⧉</div><div class="spacer"></div><div class="btn" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menu()}</header>
+<div class="chip" data-a="copy" title="Copy the invite link" style="cursor:pointer">${S.code} ⧉</div><div class="spacer"></div>${fullButton()}<div class="btn" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menu()}</header>
 <div class="bgart">${A.mapArt(940, 640, 0.62, "filter:blur(3px) brightness(.7)")}</div><div class="shade"></div>
 <div class="cont"><div class="heroes">${S.cfg.hero_order.map((id) => heroCard(st, id, rand)).join("")}</div>
-<div class="lside"><div class="panel2">${seatRows(st, rand)}</div>
+<div class="lside"><div class="panel2 seats">${seatRows(st, rand)}</div>
 <div class="panel2"><div class="lcap">Quests to win</div>${seg("goal", [3, 5], s.goal, ["3", "5 · Epic"])}
 ${toggle("random_heroes", `<svg width="26" height="26" viewBox="-15 -15 30 30"><circle r="13" fill="none" stroke="#c9a96a" stroke-width="2"/><text y="6" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="17" fill="#c9a96a">?</text></svg>`, "Random heroes", rand)}
 ${toggle("random_seats", A.sv("trade", 24, "#c9a96a"), "Random seat order", s.random_seats)}

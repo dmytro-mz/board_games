@@ -1,6 +1,6 @@
 """Play a Witcher game through the page in Chrome: a human clicks the table against bots, once as every hero.
 
-uv run python scripts/witcher/ui_check.py [--hero all|geralt|…] [--steps 400] [--shots] [--size 1440x900] [--seed 3] [--epic]
+uv run python scripts/witcher/ui_check.py [--hero all|geralt|…] [--steps 400] [--shots] [--size 1455x782] [--seed 3] [--epic]
 
 Fails on any JavaScript error, on a table that stops moving, and whenever the engine offers an action the page has no
 control for (`unreachable`). `--shots` saves a screenshot of every kind of screen it meets in shots/witcher/ui/.
@@ -63,12 +63,20 @@ class Covered(Exception):
 
 
 async def dismiss(page: Page) -> bool:
-    """Put the card away that tells what just happened, as a tap on it does."""
-    for sel in (".bres:not(.out)", ".reveal:not(.out)"):
-        if await page.locator(sel).count():
-            await page.locator(sel).first.click(force=True)
-            return True
+    """Say that what just happened was read: its OK button."""
+    ok = page.locator(".bres:not(.out) .okbtn, .reveal:not(.out) .okbtn")
+    if await ok.count():
+        await press_ok(ok.first)
+        return True
     return False
+
+
+async def press_ok(ok: Locator) -> None:
+    """The button that ends the news has to be where a finger can reach it."""
+    over = await ok.evaluate(HIT)
+    if over and "banner" not in over:
+        raise Covered(over)
+    await ok.click(force=True)
 
 
 async def press(loc: Locator) -> None:
@@ -161,10 +169,14 @@ async def act_once(page: Page, room: Room, rng: random.Random, seen: set[str], s
         if rng.random() < 0.85:
             await press(do.nth(rng.randrange(await do.count())))
             return "card: use"
-    for sel, name in ((".bres", "result"), (".reveal", "reveal"), (".v-zoom", "zoom")):
-        if await page.locator(sel).count():
+    for sel, name in ((".bres", "result"), (".reveal", "reveal")):
+        if await page.locator(f"{sel}:not(.out)").count():
             await shot(page, name, seen, shots)
-            await page.locator(sel).first.click(force=True)
+            await dismiss(page)
+            return "read"
+    if await page.locator(".v-zoom").count():
+        await shot(page, "zoom", seen, shots)
+        await page.locator(".v-zoom").first.click(force=True)
     cards = page.locator(".v-pick .pickc")
     if await cards.count():
         await shot(page, "pick-cards", seen, shots)
@@ -215,6 +227,9 @@ async def act_once(page: Page, room: Room, rng: random.Random, seen: set[str], s
     dock = page.locator(".dock:not(.wait)")
     if await dock.count():
         await shot(page, "dock", seen, shots)
+        if rng.random() < 0.1:  # the same for every other question
+            await press(page.locator("[data-a=away]"))
+            await press(page.locator("[data-a=awayback]"))
         opts = page.locator(".dock .opt.go, .dock .colb")
         if await opts.count():
             await opts.nth(rng.randrange(await opts.count())).click(force=True)
@@ -296,7 +311,7 @@ async def play(args: argparse.Namespace, hero: str) -> int:
     w, h = (int(x) for x in args.size.split("x"))
     shots = Path("shots/witcher/ui") if args.shots else None
     seen: set[str] = set()
-    async with serving(app, room, 8791) as url, async_playwright() as pw:
+    async with serving(app, room, 0) as url, async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=CHROME)
         page = await browser.new_page(
             viewport={"width": w, "height": h}, reduced_motion="no-preference" if args.motion else "reduce"
@@ -311,7 +326,7 @@ async def play(args: argparse.Namespace, hero: str) -> int:
             ),
         )
         page.set_default_timeout(4000)
-        await page.goto(url)
+        await page.goto(url, timeout=30000)  # the web fonts can take seconds: that is not what is checked here
         await page.wait_for_selector("#tbl")
         if await page.locator(".rot-box .btn").count():
             await page.click(".rot-box .btn")
@@ -326,13 +341,13 @@ async def play(args: argparse.Namespace, hero: str) -> int:
             lost = await unreachable(page, room, met)
             if lost:
                 errors.append(f"no control for {lost[:3]}")
-                await page.screenshot(path="shots/witcher/lost.png")
+                await page.screenshot(path=f"shots/witcher/lost-{hero}.png")
                 break
             try:
                 what = await act_once(page, room, rng, seen, shots)
             except Covered as e:
                 errors.append(f"covered: {e}")
-                await page.screenshot(path="shots/witcher/covered.png")
+                await page.screenshot(path=f"shots/witcher/covered-{hero}.png")
                 break
             except Exception as e:
                 fails += 1
@@ -377,7 +392,7 @@ async def play(args: argparse.Namespace, hero: str) -> int:
                         "| last:",
                         trail[-8:],
                     )
-                    await page.screenshot(path="shots/witcher/failed.png")
+                    await page.screenshot(path=f"shots/witcher/failed-{hero}.png")
                     errors.append("click failed")
                     break
                 await page.wait_for_timeout(100)
@@ -397,10 +412,10 @@ async def play(args: argparse.Namespace, hero: str) -> int:
                         room.game.turn if room.game else None,
                     )
                     print((await page.evaluate("document.getElementById('pnl')?.innerText.slice(0,300)")) or "")
-                    await page.screenshot(path="shots/witcher/idle.png")
+                    await page.screenshot(path=f"shots/witcher/idle-{hero}.png")
                 if idle > 400:
                     errors.append("the table stopped moving")
-                    await page.screenshot(path="shots/witcher/stuck.png")
+                    await page.screenshot(path=f"shots/witcher/stuck-{hero}.png")
                     print(await page.evaluate("document.getElementById('dockw')?.innerHTML.slice(0,600)"))
                     print(room.game.pending if room.game else None)
                     break
@@ -415,15 +430,13 @@ async def play(args: argparse.Namespace, hero: str) -> int:
                 errors.append(f"never ends: {left}")
         print(f"{hero}: {done} clicks; every action had a control: {' '.join(sorted(met))}")
         await browser.close()
-    print("errors:", errors or "none")
+    print(f"{hero} errors:", errors or "none")
     return 1 if errors else 0
 
 
 async def check(args: argparse.Namespace) -> int:
-    failed = 0
-    for hero in D.HERO_ORDER if args.hero == "all" else [args.hero]:
-        failed |= await play(args, hero)
-    return failed
+    heroes = D.HERO_ORDER if args.hero == "all" else [args.hero]
+    return int(any(await asyncio.gather(*(play(args, hero) for hero in heroes))))  # all at once
 
 
 if __name__ == "__main__":
@@ -432,7 +445,7 @@ if __name__ == "__main__":
     ap.add_argument("--steps", type=int, default=400, help="clicks per hero")
     ap.add_argument("--seconds", type=int, default=100, help="at most, per hero")
     ap.add_argument("--seed", type=int, default=3)
-    ap.add_argument("--size", default="1440x900")
+    ap.add_argument("--size", default="1455x782")  # the window the owner plays in
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--epic", action="store_true")
     ap.add_argument("--verbose", action="store_true")

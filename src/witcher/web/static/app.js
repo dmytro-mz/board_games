@@ -3,9 +3,11 @@ import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
 import { S, act, asked, fail, game, pageDialog, send, syncUi } from "./state.js";
 import { sfx, unlockAudio, setMuted, setVolume, toggleSound } from "./sound.js";
 import { renderLobby } from "./lobby.js";
+import { findPictures } from "./art.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
-import { clearResults, dismissReveal, playEvents, showReaction } from "./fx.js";
-import { panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, waitingFree } from "./panels.js";
+import { catchUp, clearResults, dismissReveal, forgetRead, playEvents, showReaction } from "./fx.js";
+import "./hints.js";
+import { panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, toggleFullScreen, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
 const stage = document.getElementById("app");
@@ -78,10 +80,10 @@ function fit() {
   stage.style.top = `${Math.max(0, (innerHeight - 900 * k) / 2)}px`;
 }
 /** What an open question is about, so that it stays in view: where to go, which region or obstacle, which space of your
- * sheet ("": nothing of the table, or a battle covers it). */
+ * sheet ("": nothing of the table). */
 function askedOn(st) {
   const pd = asked(st);
-  if (st?.game?.bt && !S.ui.aside) return "";
+  if (S.ui.away || (st?.game?.bt && !S.ui.aside)) return ""; // the player looks at the whole map, or a battle covers it
   return ["move", "region", "row"].includes(pd?.kind) ? pd.kind : ["obstacle", "which"].includes(pd?.why) ? "obstacle" : "";
 }
 addEventListener("resize", () => {
@@ -127,7 +129,7 @@ async function boot() {
   if (!c) return leaveRoom();
   S.code = c;
   document.title = `The Witcher Adventure Game · ${c}`;
-  S.cfg = await fetch(`${BASE}api/config`).then((r) => r.json());
+  [S.cfg] = await Promise.all([fetch(`${BASE}api/config`).then((r) => r.json()), findPictures(render)]);
   if (!S.name && !S.urlToken) await askName(`Join table ${c}`);
   stage.replaceChildren(h("div", { class: "center-msg" }, h("p", {}, "Gathering the heroes…")));
   connect();
@@ -164,6 +166,7 @@ function onMessage(msg) {
       S.log = msg.log;
       S.connected = true;
       S.retry = 0;
+      forgetRead();
       banner();
       renderLogFeed();
       break;
@@ -208,8 +211,10 @@ function applyState(next) {
   render();
   const pg = prev?.game;
   const ng = next.game;
-  if (next.event?.kind === "game_start" || !ng) clearResults();
-  if (pg && ng && !document.hidden) playEvents(events, prev, next, acted);
+  const another = pg && prev.step.split(".")[0] !== next.step.split(".")[0]; // begun while this page was not connected
+  if (next.event?.kind === "game_start" || !ng || another) clearResults();
+  if (pg && ng) playEvents(events, prev, next, acted, document.hidden);
+  if (ng) catchUp();
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
   const mine = asked(next);
@@ -253,7 +258,7 @@ const tickTimer = frameLoop(
 let keyboard = false; // the player is using the keyboard (a pointer press turns this off): only then focus is restored
 addEventListener("keydown", () => (keyboard = true), true);
 addEventListener("pointerdown", () => (keyboard = false), true);
-const NEXTFOCUS = ".modal [data-a]:not(.dim), .dock [data-a], .ask [data-a], g.reach, #tray [data-a]";
+const NEXTFOCUS = ".modal [data-a]:not(.dim, .info), .dock [data-a]:not(.lookb), .ask [data-a], g.reach, #tray [data-a]:not(.info)";
 export function render() {
   const st = S.state;
   if (!st) return;
@@ -277,7 +282,7 @@ export function render() {
     }
     renderTable(stage, st);
     renderPanels(stage, st);
-    if (isCompact()) vp.style.setProperty("--dh", `${document.querySelector("#dockw .dock:not(.wait)")?.offsetHeight ?? 0}px`);
+    if (isCompact()) vp.style.setProperty("--dh", `${document.querySelector("#dockw .dock:not(.wait):not(.pill)")?.offsetHeight ?? 0}px`);
   }
   if (focused && (document.activeElement === document.body || !document.activeElement)) {
     const back = document.querySelector(`[data-a="${CSS.escape(focused)}"]`) || document.querySelector(NEXTFOCUS);
@@ -301,7 +306,7 @@ document.addEventListener("click", (e) => {
   if (name === "act") {
     sfx.click();
     const action = JSON.parse(arg);
-    if (action.t === "end") {
+    if (action.t === "end" && !game().reading.you) {
       const w = waitingFree(game());
       if (w) {
         S.ui.ask = w;
@@ -317,6 +322,7 @@ document.addEventListener("click", (e) => {
   if (name === "leave") return leaveTable();
   if (name === "copy") return copyInvite();
   if (name === "rules") return rulesDialog(S.cfg);
+  if (name === "full") return void toggleFullScreen().then(render, () => toast("The browser did not allow full screen"));
   if (name === "mute") {
     toggleSound();
     render();

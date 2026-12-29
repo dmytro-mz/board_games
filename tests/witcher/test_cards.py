@@ -257,6 +257,31 @@ def test_rest_takes_one_severe_wound_of_the_heros_choice():
     assert dict(g.wound_cells(0)) == {"travel": 2, "special": 1} and g.pending["kind"] == "turn"
 
 
+def test_rest_with_one_wound_of_each_kind_removes_only_one_and_turns_none():
+    """Rules Reference p. 2: two minor wounds or one severe one. Only healing places turn a severe one."""
+    for pick, left in (("travel", {"develop": 2}), ("develop", {"travel": 1})):
+        g = ready(("geralt", "triss"))
+        wound(g, travel=1, develop=2)
+        do(g, t="act", r="rest")
+        answer(g, "row", t="row", r=pick)
+        assert dict(g.wound_cells(0)) == left and g.pending["kind"] == "turn"
+
+
+def test_the_rock_elemental_costs_a_development_card():
+    """The Tower Ruins, failed sword. The digital game says so in Polish and does it in every language."""
+    for ruined, faces in ((True, ["blank"] * 3), (False, ["sword"] * 3)):
+        g = ready(("geralt", "triss"))
+        dev(g, 0, XPGC_1=0, XPGC_2=0)
+        fight = C.QUEST["QCC_11"]["fight"]
+        if not ruined:
+            fight = ("battle", {**fight[1], "att": 1}, fight[2])
+        force_dice(g, [*faces, "sword", "sword", "sword"][: 3 + 3 * (not ruined)] + ["shield"] * 3)
+        exec_ops(g, [fight])
+        finish_prompts(g)
+        assert len(g.P[0]["dev"]) == (1 if ruined else 2)
+        assert len(g.P[0]["dev"]) + len(g.P[0]["deck"]) == 15  # it goes under the hero's own deck
+
+
 def test_yarpens_rest_clears_only_one_armor_space():
     g = ready(("yarpen", "triss"))
     wound(g, armor0=1, armor1=1)
@@ -625,10 +650,10 @@ def test_battle_cards_that_change_nothing_are_not_offered():
 
 def test_a_potion_works_once_at_the_start_of_a_battle():
     g = ready(("geralt", "triss"))
-    dev(g, 0, XPGC_10=3)  # Maribor Forest: a sword, a shield or a sign
+    dev(g, 0, XPGC_10=3)  # Maribor Forest: a sword, a shield or a ritual, as printed
     start_fight(g, {"att": 9, "def": 9, "sp": 0})
-    answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use" and a["alt"] == 1))
-    assert g.P[0]["dev"][-1]["ch"] == 2 and g.bt["adj"] == {"sh": 1} and g.bt["dice"]  # the dice are rolled at once
+    answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use" and a["alt"] == 2))
+    assert g.P[0]["dev"][-1]["ch"] == 2 and g.bt["adj"] == {"sp": 1} and g.bt["dice"]  # the dice are rolled at once
 
 
 # ------------------------------------------------------------------ three leads of another colour
@@ -844,7 +869,7 @@ def test_a_spent_die_is_not_rolled_again():
     start_fight(g, {"att": 0, "def": 9, "sp": 0})
     assert g.reroll_sets("one") == [[0], [1], [2]]
     answer(g, "battle", t="bconv")
-    assert g.reroll_sets("one") == [[1], [2]] and g.reroll_sets("any") == [[1], [2], [1, 2]]
+    assert g.reroll_sets("one") == [[1], [2]] and g.reroll_sets("battle") == [[1], [2], [1, 2]]
     force_dice(g, ["shield", "shield"])
     answer(g, "battle", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
     assert g.pending["subsets"] == [[1], [2]]
@@ -861,7 +886,99 @@ def test_a_doubled_die_is_not_rolled_again():
     start_fight(g, {"att": 0, "def": 9, "sp": 0})
     heliotrop = next(a for a in g.legal_actions(0) if a["t"] == "use" and a["src"] == "dev")
     answer(g, "battle", **heliotrop)
-    assert g.bt_res()["sh"] == 4 and g.reroll_sets("any") == [[1]]
+    assert g.bt_res()["sh"] == 4 and g.reroll_sets("battle") == [[1]]
+    assert g.reroll_sets("hero") == [[3], [4], [5], [3, 5], [4, 5]]  # one of the two signs paid for the card
+
+
+def drink(g, *ids):
+    """Use these potions before the roll, then roll."""
+    for cid in ids:
+        i = next(i for i, d in enumerate(g.P[0]["dev"]) if d["id"] == cid)
+        answer(g, "btstart", **next(a for a in g.legal_actions(0) if a["t"] == "use" and a["i"] == i))
+    if g.pending["kind"] == "btstart":
+        answer(g, "btstart", t="bgo")
+
+
+def rerolls(g):
+    return {a["d"] for a in g.legal_actions(0) if a["t"] == "brr"}
+
+
+@pytest.mark.parametrize(("cid", "kind", "dice"), [("XPGC_8", "battle", {0, 1, 2}), ("XPGC_13", "hero", {3, 4, 5})])
+def test_brock_rolls_battle_dice_again_and_zeugls_vigor_hero_dice(cid, kind, dice):
+    """As in the box (FFG's preview of Geralt, 21 Nov 2014); the digital game has the words of Brock on both."""
+    assert f"any number of {kind} dice" in words(cid)
+    g = ready(("geralt", "triss"))
+    dev(g, 0, **{cid: 2})
+    force_dice(g, ["blank", "blank", "blank", "shield", "dodge", "ritual"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    drink(g, cid)
+    assert g.P[0]["dev"][-1]["ch"] == 1 and rerolls(g) == {kind}
+    answer(g, "battle", t="brr", d=kind)
+    assert g.pending["why"] == kind and len(g.pending["subsets"]) == 7
+    assert {i for s in g.pending["subsets"] for i in s} == dice
+    pick = sorted(dice)[1:]  # any number: two of the three; the third keeps its face
+    before = [d["f"] for d in g.bt["dice"]]
+    force_dice(g, ["shield", "shield"] if kind == "battle" else ["sign", "dsword"])
+    answer(g, "dice", t="rr", dice=pick)
+    after = next(e for e in g.events if e["e"] == "brerolled")
+    assert after["idx"] == pick and [d["s"] for d in after["dice"]] == ["b"] * 3 + ["h"] * 3
+    assert [d["f"] for d in after["dice"]] == (
+        ["blank", "shield", "shield", "shield", "dodge", "ritual"]
+        if kind == "battle"
+        else [*before[:4], "sign", "dsword"]
+    )
+    assert any(f"rerolls 2 {kind} dice" in t for t, _ in g.lines)
+    assert not g.pending or g.pending["kind"] != "battle" or not rerolls(g)  # once in the battle
+
+
+def words(cid):
+    return ability_text(C.DEV[cid]["abil"][0])
+
+
+def test_both_potions_help_in_one_battle_each_with_its_own_dice():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_8=1, XPGC_13=1)
+    force_dice(g, ["blank"] * 3 + ["shield", "dodge", "ritual"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    drink(g, "XPGC_8", "XPGC_13")
+    assert rerolls(g) == {"battle", "hero"}
+    answer(g, "battle", t="brr", d="hero")
+    answer(g, "dice", t="rr", dice=[3])
+    assert rerolls(g) == {"battle"}
+
+
+def test_a_hero_die_whose_result_was_spent_or_doubled_is_not_rolled_again():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_13=1, XPGC_5=0)  # Aard: a sign, and each sword produces one more
+    force_dice(g, ["blank", "blank", "sword", "sign", "dodge", "sword"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    drink(g, "XPGC_13")
+    assert len(g.reroll_sets("hero")) == 7
+    answer(g, "battle", **next(a for a in g.legal_actions(0) if a["t"] == "use"))
+    assert g.reroll_sets("hero") == [[4]]  # the sign is spent and the swords are doubled: only the dodge is left
+    answer(g, "battle", t="brr", d="hero")
+    assert g.pending["subsets"] == [[4]]
+
+
+def test_zeugls_vigor_rolls_only_the_hero_dice_that_are_in_the_battle():
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_13=1)
+    g.P[0]["held"].append({"id": "TCD_36", "kind": "hold", "hk": "sore_joints", "ch": 0})
+    force_dice(g, ["blank"] * 3 + ["dodge", "ritual"])
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    answer(g, "choose", t="pick", i=0)  # the first hero die stays on the table
+    drink(g, "XPGC_13")
+    assert g.reroll_sets("hero") == [[3], [4], [3, 4]]
+    answer(g, "battle", t="brr", d="hero")
+    force_dice(g, ["dsword"])  # a face only the third hero die has, which is die 4 of this battle
+    answer(g, "dice", t="rr", dice=[4])
+    assert next(e for e in g.events if e["e"] == "brerolled")["dice"][4]["f"] == "dsword"
+    g = ready(("geralt", "triss"))
+    dev(g, 0, XPGC_13=1)
+    g.P[0]["held"] += [{"id": "TCD_36", "kind": "hold", "hk": "sore_joints", "ch": 0} for _ in range(3)]
+    start_fight(g, {"att": 9, "def": 9, "sp": 0})
+    assert not [e for e in g.events if e["e"] == "ability"]  # no hero die in the battle: the potion is not offered
+    assert g.pending["kind"] == "turn"
 
 
 def test_the_hero_picks_the_die_that_stays_on_the_table():

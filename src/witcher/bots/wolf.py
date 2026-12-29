@@ -159,16 +159,17 @@ class Wolf(Bot):
 
     def far_travel(self, w: Worth, anywhere: bool) -> float:
         """What it brings to be able to go further than two routes."""
-        extra = {k: gold for k, gold in D.paths(w.p["loc"], 4).items() if k[1] > 1}  # Teleportation adds a route or two
+        # Teleportation adds a route or two, and only the action's own second route draws a foul fate card
+        extra = [(loc, max(1, n - 2), gold) for (loc, n), gold in D.paths(w.p["loc"], 4).items() if n > 1]
         if w.end:
-            reach = {(loc, 1): 0 for loc in D.LOCS} if anywhere else extra
-            far = [self.last_trip(w, *k, gold) for k, gold in reach.items() if k[0] != w.p["loc"]]
+            reach = [(loc, 1, 0) for loc in D.LOCS] if anywhere else extra
+            far = [self.last_trip(w, *way) for way in reach if way[0] != w.p["loc"]]
             near = [self.last_trip(w, *k, gold) for k, gold in D.paths(w.p["loc"], 2).items()]
             return max(far) - max(near)
         near = max(self.trips(w, 2).values(), default=0.0)
         if anywhere:
             return max(self.arrive(w, loc, 1, 0) for loc in D.LOCS if loc != w.p["loc"]) - near
-        far = [self.arrive(w, *k, gold) for k, gold in extra.items() if gold <= w.p["gold"]]
+        far = [self.arrive(w, *way) for way in extra if way[2] <= w.p["gold"]]
         return max(far, default=0.0) - near - 0.5
 
     def k_colour(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
@@ -264,10 +265,13 @@ class Wolf(Bot):
         return value
 
     def k_move(self, w: Worth, pd: Prompt, acts: list[Action]) -> Action:
-        gold = {(o["to"], o["n"]): o["gold"] for o in pd["opts"]}
+        ways = {(o["to"], o["n"]): o for o in pd["opts"]}
         go = [a for a in acts if a["t"] == "go"]
         trip = self.last_trip if w.end else self.arrive
-        value = [trip(w, *k, gold[k]) + self.rng.random() * 0.02 for k in ((a["to"], a["n"]) for a in go)]
+        value = []
+        for a in go:
+            o = ways[a["to"], a["n"]]
+            value.append(trip(w, a["to"], o["n"] - o["add"], o["gold"]) + self.rng.random() * 0.02)
         return go[value.index(max(value))]
 
     @staticmethod
@@ -340,7 +344,7 @@ class Wolf(Bot):
                 for k, v in D.FACE_RES[d["f"]].items():
                     fixed[RES.index(k)] += v
         total, n = 0.0, 0
-        for faces in itertools.product(*(D.BATTLE_DICE[i] for i in idx)):
+        for faces in itertools.product(*(w.g.die_faces(i) for i in idx)):
             res = list(fixed)
             for f in faces:
                 for k, v in D.FACE_RES[f].items():
@@ -367,7 +371,7 @@ class Wolf(Bot):
             if a["t"] == "use":
                 mod = w.g.src_card(w.seat, a["src"], a["i"])[1]["abil"][a["a"]]["mod"]
             if a["t"] == "brr":
-                sets, price = w.g.reroll_sets("any"), 0.0
+                sets, price = w.g.reroll_sets(a["d"]), 0.0
             elif mod == "reroll1":
                 sets, price = w.g.reroll_sets("one"), 0.0 if w.last else 0.5
             elif mod == "reroll_blank":
@@ -405,7 +409,7 @@ class Wolf(Bot):
                 w.no_w = True
                 gain = w.battle(bt["enemy"], bt["cl"], bonus, extra) - now
                 w.no_w = False
-            elif ab["mod"] == "reroll_any" and not bt["rr_any"]:
+            elif ab["mod"] in ("reroll_battle", "reroll_hero") and not any(bt["rr"].values()):
                 top = w.clause_values(bt["enemy"], bt["cl"], bonus)((99, 99, 99, 0, 0)) + before
                 gain = 0.4 * (top - now)
             if gain > bv:
@@ -481,7 +485,8 @@ class Wolf(Bot):
         return {"t": "act", "r": min(rows, key=lambda r: (w.p["rows"][r]["ff"], order.index(r)))}
 
     def arrive(self, w: Worth, loc: str, n: int, gold: int) -> float:
-        """Walking to a place: what the place gives and allows, and how the hero stands there."""
+        """Walking to a place: what the place gives and allows, and how the hero stands there. `n` counts the action's
+        own routes, not those a spell adds: two draw a foul fate card."""
         p = w.p
         _, slots, heal = D.LOCS[loc]
         value = -gold * w.gold_worth() - (self.LONG_ROAD if n >= 2 else 0.0)
