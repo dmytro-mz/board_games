@@ -71,6 +71,7 @@ def prepare(
                 and game.turn["n"] == 0
             )
         )
+    room._forget_news()  # the player has seen all of it
     room.delay_scale = 1.0
     return room
 

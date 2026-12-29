@@ -13,6 +13,7 @@ import pytest
 from boardgames.testing import GameClient
 from witcher.game import cards as C
 from witcher.game import data as D
+from witcher.web import room as room_module
 from witcher.web.room import Room, RoomError
 from witcher.web.spec import catalogue
 
@@ -51,9 +52,9 @@ def _room(humans: int = 1, bots: int = 1, **settings: Any) -> tuple[Room, list[I
 
 
 def _read(room: Room, inboxes: list[Inbox]) -> None:
-    """Everybody who is waited for presses OK."""
+    """Everybody presses OK on all there is."""
     for i in inboxes:
-        room.handle(i.member_id, {"type": "read", "step": room._step_name()})
+        room.handle(i.member_id, {"type": "read", "seq": room.seq})
 
 
 def _human_moves(room: Room, inboxes: list[Inbox], rng: random.Random, limit: int = 20000) -> None:
@@ -596,67 +597,155 @@ def _started(humans: int, bots: int, **settings: Any) -> tuple[Room, list[Inbox]
     return room, inboxes
 
 
-def test_the_game_waits_until_the_hero_it_happened_to_has_read_it():
+def _told(inbox: Inbox) -> list[dict[str, Any]]:
+    """The states with something to read that this page was sent."""
+    return [m for m in inbox.messages if m["type"] == "state" and (m["event"] or {}).get("news")]
+
+
+def test_nobody_waits_for_the_ok_of_another_player_or_of_their_own():
+    room, (host, guest) = _started(humans=2, bots=1)
+    bot = next(i for i, seat in enumerate(room.seats) if seat.is_bot)
+    for seat in (0, bot):
+        _happens(room, seat, [("ffcard", 1)])
+        assert _told(host)[-1]["event"]["lines"] == _told(guest)[-1]["event"]["lines"] != []  # both get to read it
+        assert host.last_state["step"] == guest.last_state["step"]
+        game = room.game
+        assert game is not None
+        who = room._actor(game)
+        if room.seats[who].is_bot:
+            assert room.plan() is not None
+        else:  # the next move is taken though nobody has pressed anything
+            step = room._step
+            member = room.seats[who].member_id
+            assert member is not None
+            room.handle(member, {"type": "action", "action": game.legal_actions(who)[0]})
+            assert room._step == step + 1
+    assert "reading" not in host.last_state["game"]
+
+
+def test_a_page_that_comes_back_gets_what_its_player_has_not_read_in_order_and_then_the_present():
     room, (host, guest) = _started(humans=2, bots=0)
-    _happens(room, 0, [("ffcard", 1)])
-    assert host.last_state["game"]["reading"]["you"] and not guest.last_state["game"]["reading"]["you"]
-    assert guest.last_state["game"]["reading"]["names"] == [room.members[host.member_id].name]
-    assert host.last_state["event"]["lines"], "what happened is told in words"
+    g = room.game
+    assert g is not None
+    for _ in range(3):
+        _happens(room, 1, [("ffcard", 1)])
+        _happens(room, 1, [("gold", 1)])  # nothing to read in a coin
+    first, *others = _told(guest)
+    assert len(others) == 2
+    room.handle(guest.member_id, {"type": "read", "seq": first["seq"]})
+    for bad in (None, "3", True, [], {}, 1.5, -1):
+        room.handle(guest.member_id, {"type": "read", "seq": bad})
+    room.disconnect(guest)
+    _happens(room, 0, [("ffcard", 1)])  # while they are away
+    g.P[0]["rows"]["travel"]["wd"] = 2  # what comes later does not show in what is kept
+    again = Inbox(guest.member_id)
+    room.connect(again)
+    assert again.messages[0]["type"] == "welcome"
+    states = again.messages[1:]
+    assert [m["seq"] for m in states[:-1]] == [*(m["seq"] for m in others), _told(host)[-1]["seq"]]
+    plain = lambda m: json.loads(json.dumps(m))  # noqa: E731
+    assert [plain(m) for m in states[:2]] == [plain(m) for m in others]
+    assert states[2]["game"]["players"][0]["rows"]["travel"]["wd"] != 2
+    assert states[-1]["event"]["kind"] == "presence" and states[-1]["step"] == room._step_name()
+    assert states[-1]["game"]["players"][0]["rows"]["travel"]["wd"] == 2
+    assert [e["step"] for e in again.messages[0]["log"] if "step" in e][-1] == room._step_name()
+    room.handle(guest.member_id, {"type": "read", "seq": room.seq})
+    assert not room._unread[guest.member_id] and room._unread[host.member_id]  # each for themselves
+    room.handle(host.member_id, {"type": "to_lobby"})
+    assert not room._unread
+
+
+def test_what_is_kept_for_a_player_has_a_bound_and_says_what_is_missing(monkeypatch):
+    monkeypatch.setattr(room_module, "MOST_UNREAD", 5)
+    room, (_host, guest) = _started(humans=2, bots=0)
+    room.disconnect(guest)
+    for _ in range(8):
+        _happens(room, 0, [("war", 1)])
+    again = Inbox(guest.member_id)
+    room.connect(again)
+    assert len(_told(again)) == 5
+    assert [m["event"].get("missed") for m in _told(again)] == [3, None, None, None, None]
+    room.handle(guest.member_id, {"type": "read", "seq": room.seq})
+    assert guest.member_id not in room._missed
+
+
+def test_a_step_that_is_sent_again_hides_what_it_hid():
+    """The own good fortune card, a look at a deck and the card that was picked are for their hero alone, also later."""
+    room, (host, guest) = _started(humans=2, bots=0)
+    _happens(room, 0, [("gfcard", 1)])
+    secret = next(e["card"] for m in _told(host) for e in m["event"]["events"] if e["e"] == "gfdraw")
+    assert not _told(guest)
     game = room.game
     assert game is not None
-    who, member = room._actor(game), (host, guest)[room._actor(game)]
-    with pytest.raises(RoomError):
-        room.handle(member.member_id, {"type": "action", "action": game.legal_actions(who)[0]})
-    assert room.plan() is None
-    room.handle(guest.member_id, {"type": "read", "step": host.last_state["step"]})  # nothing was asked of him
-    room.handle(host.member_id, {"type": "read", "step": "1.999"})  # another step
-    assert room._waiting() == [host.member_id]
-    room.handle(host.member_id, {"type": "read", "step": host.last_state["step"]})
-    assert not room._waiting() and not host.last_state["game"]["reading"]["names"]
-    room.handle(member.member_id, {"type": "action", "action": game.legal_actions(who)[0]})
+    game.push([("inv", "b", 3, 1)], game.ctx(0))
+    game.pending = game.cont = None
+    game.run()
+    room.handle(host.member_id, {"type": "action", "action": {"t": "card", "i": 0}})
+    pages = []
+    for inbox in (host, guest):
+        room.disconnect(inbox)
+        pages.append(Inbox(inbox.member_id))
+        room.connect(pages[-1])
+    mine, theirs = (_told(p) for p in pages)
+    assert secret in json.dumps(mine) and secret not in json.dumps(theirs)
+    assert mine[-1]["event"]["picked"] and all("picked" not in m["event"] for m in theirs)
 
 
-def test_what_happens_to_a_bot_is_read_by_everybody_before_it_plays_on():
-    room, (host, guest) = _started(humans=2, bots=1)
-    bot = next(i for i, seat in enumerate(room.seats) if seat.is_bot)
-    _happens(room, bot, [("ffcard", 1)])
-    assert sorted(room._waiting()) == sorted([host.member_id, guest.member_id])
-    room.handle(host.member_id, {"type": "read", "step": host.last_state["step"]})
-    assert room._waiting() == [guest.member_id]
-    room.disconnect(guest)  # nobody waits for a player who left
-    assert not room._waiting()
+def test_the_fight_a_player_resolves_is_marked_and_carries_its_beginning():
+    room, (host, guest) = _started(humans=2, bots=0)
+    g = room.game
+    assert g is not None
+    g.P[0]["dev"] = [{"id": "XPTC_4", "ch": 3}]
+    _happens(room, 0, C.INV["TMD_37"]["ops"])
+    while g.pending["kind"] == "btstart":
+        room.handle(host.member_id, {"type": "action", "action": {"t": "bgo"}})
+    assert g.pending["kind"] == "battle"
+    assert not host.last_state["event"].get("resolved")
+    room.handle(host.member_id, {"type": "action", "action": {"t": "bgo"}})
+    for inbox in (host, guest):
+        event = _told(inbox)[-1]["event"]
+        assert event["resolved"] and event["seat"] == 0 and event["bt"]["who"] == 0
 
 
-def test_a_refused_move_names_who_still_reads():
-    room, (host, guest) = _started(humans=2, bots=1)
-    bot = next(i for i, seat in enumerate(room.seats) if seat.is_bot)
-    game = room.game
-    assert game is not None
-    _happens(room, bot, [("ffcard", 1)])
-    third = room.join("c" * 32, "Carl")
-    seat = room.seat_of(host.member_id)
-    assert seat is not None
-    room.seats[seat].member_id, third.connections = third.id, 1  # who is to move has read it all
-    game.pending = {"kind": "turn", "who": seat}
-    for readers, verb in ((2, "have"), (1, "has")):
-        room._reading = {host.member_id, guest.member_id} if readers == 2 else {guest.member_id}
-        with pytest.raises(RoomError, match=rf"^Wait until .+ {verb} read what happened$"):
-            room.handle(third.id, {"type": "action", "action": {"t": "end"}})
+def test_only_what_the_player_to_move_reads_stops_the_clock_and_for_one_turns_time_at_most():
+    room, (host, guest) = _started(humans=2, bots=0, turn_timer=60)
+    g = room.game
+    assert g is not None
+    while g.pending["kind"] != "turn":
+        who = g.pending["who"]
+        room.handle((host, guest)[who].member_id, {"type": "action", "action": g.legal_actions(who)[0]})
+    assert g.pending["who"] == 0
 
+    def turns_over(seat: int) -> None:
+        room._emit({"kind": "move", "seat": seat, "events": [{"e": "ffcard", "s": seat, "card": "BFC_7"}], "lines": []})
 
-def test_an_ordinary_move_and_the_war_track():
-    room, (host,) = _started(humans=1, bots=1)
-    _happens(room, 0, [("gold", 1)])
-    assert not room._waiting(), "nothing to read in a coin"
-    _happens(room, 0, [("war", 1)])
-    assert room._waiting() == [host.member_id]
+    turns_over(1)
+    room.handle(host.member_id, {"type": "read", "seq": room.seq})
+    assert room._unread[guest.member_id] and room._deadline is not None  # the other one reads: the clock runs
+    room._deadline = (room._deadline[0], time.monotonic() + 30)
 
+    turns_over(0)
+    assert room._deadline is None and room._grace is not None and "time_left" not in host.last_state["game"]
+    room._grace = (room._grace[0], room._grace[1] - 40)  # they read for 40 seconds
+    room.handle(host.member_id, {"type": "read", "seq": room.seq})
+    assert 25 < host.last_state["game"]["time_left"] <= 30  # it goes on where it stood
 
-def test_reading_takes_no_time_off_the_clock_and_cannot_hold_the_table_for_ever():
-    room, _ = _started(humans=2, bots=0, turn_timer=60)
-    _happens(room, 0, [("ffcard", 1)])
-    assert room._deadline is None
+    turns_over(0)
     plan = room.plan()
-    assert plan is not None
+    assert plan is not None and 15 < plan[0] <= 20  # 40 of the 60 seconds are used up
     plan[1]()
-    assert not room._waiting() and room._deadline is not None
+    assert room._unread[host.member_id] and 25 < host.last_state["game"]["time_left"] <= 30
+    turns_over(0)
+    assert room._grace is None and room._deadline is not None  # no second helping in the same turn
+
+
+def test_bots_play_on_while_somebody_reads():
+    room, (_host,) = _started(humans=1, bots=2)
+    bot = next(i for i, seat in enumerate(room.seats) if seat.is_bot)
+    _happens(room, bot, [("ffcard", 1)])
+    game = room.game
+    assert game is not None
+    game.turn, game.pending, game.cont, game.stack = game._new_turn(bot), {"kind": "turn", "who": bot}, ("menu",), []
+    step = room._step
+    room.step_bots(limit=1)
+    assert room._step == step + 1

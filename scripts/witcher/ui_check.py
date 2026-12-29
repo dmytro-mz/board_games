@@ -68,6 +68,10 @@ async def dismiss(page: Page) -> bool:
     if await ok.count():
         await press_ok(ok.first)
         return True
+    done = page.locator(".bres:not(:has(.okrow)):not(.out)")  # the outcome after Resolve goes by itself, or with a tap
+    if await done.count():
+        await done.first.click(force=True)
+        return True
     return False
 
 
@@ -134,6 +138,8 @@ async def unreachable(page: Page, room: Room, met: set[str]) -> list[dict[str, A
         step, seat = room._step, next(i for i, s in enumerate(room.seats) if not s.is_bot)
         legal = game.legal_actions(seat)
         acts, other = await page.evaluate(CONTROLS)
+        if await page.locator("#modal.wait").count():
+            return []  # something is still to be read: the page shows the table as of then
         missing = [a for a in legal if not has_control(a, acts, set(other), card_of(a, game, seat))]
         if step == room._step and not missing:
             met |= {a["t"] for a in legal}

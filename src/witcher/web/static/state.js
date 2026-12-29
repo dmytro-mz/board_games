@@ -32,8 +32,9 @@ const stored = (key) => {
  * stepped aside · away: so did the question of the game, and with it all that lies over the map (`tabWas`: the tab to come back
  * to on a phone) · sel {go}: a place on the map · count,
  * picks: the number and the dice chosen so far · ask: a side quest still waiting at "End turn" · asked: such quests
- * already answered with "end anyway" (`quest:side`) */
-const atTable = () => ({ zoom: null, sheet: null, view: null, mons: null, trade: null, aside: false, away: false, tabWas: null, sel: null, count: null, picks: [], ask: null, asked: new Set() });
+ * already answered with "end anyway" (`quest:side`) · notes: what is told in passing (a good fortune card, the war track),
+ * until the player's next action */
+const atTable = () => ({ zoom: null, sheet: null, view: null, mons: null, trade: null, aside: false, away: false, tabWas: null, sel: null, count: null, picks: [], ask: null, asked: new Set(), notes: [] });
 
 export const S = {
   cfg: null,
@@ -48,12 +49,14 @@ export const S = {
   fatal: null,
   me: null,
   bots: [],
-  log: [],
-  state: null,
+  log: [], // what the table has said up to the step on show
+  later: [], // and what comes after it
+  state: null, // the game as of the step this player has read up to (pace.js)
+  live: null, // the last state that came in
   reacts: {},
   // draft, newName: words typed but not sent yet; a question that closes their dialog does not lose them
   ui: { menu: false, chat: false, draft: "", newName: null, unread: 0, mapzoom: false, tab: null, pend: false, ...atTable() },
-  hooks: { render() {} },
+  hooks: { render() {}, logged() {}, ready: () => true },
   dialogs: new Set(), // how to close each dialog that lies over the whole page (rules, a new name, ending the game)
 };
 try {
@@ -80,12 +83,9 @@ const gameNo = (st) => (st?.game ? st.step.split(".")[0] : "");
 /** Names the question this player has to answer: every step of the game opens a new one. "": nothing is asked. */
 const question = (st) => (st?.game?.over ? "over" : asked(st) ? st.step : "");
 
-/** Names the news the table waits for this player to read. "": none. */
-const unread = (st) => (st?.game?.reading?.you ? st.step : "");
-
 /** A question of yours (or the end of the game) opens: whatever you were looking at gives way, so that nothing can hide
  * it. The turn menu is no such question: the table shows it, and a card may stay open while you play from it. */
-function clearView() {
+export function clearView() {
   Object.assign(S.ui, { zoom: null, sheet: null, view: null, mons: null, menu: false });
   if (document.getElementById("vp").classList.contains("cmp")) S.ui.chat = false; // on a phone the log covers the table
   const name = document.getElementById("newname")?.value;
@@ -108,8 +108,6 @@ export function syncUi(prev, next) {
     Object.assign(u, { aside: false, away: false, tabWas: null, sel: null, count: null, picks: [], ask: null, trade: null });
     if (question(next) && asked(next)?.kind !== "turn") clearView();
   }
-  // so does news that the table waits for: its OK must not lie behind a sheet, a card or the rules
-  if (unread(next) && unread(prev) !== unread(next)) clearView();
   const p = g.players[next.you.seat];
   if (u.zoom?.own && !holds(p, u.zoom.id)) u.zoom = null; // the card was used
   if (u.mons && !g.zones[u.mons].mon.length) u.mons = null;
@@ -129,17 +127,35 @@ export function send(msg) {
 
 /** Send a game action the server listed as legal (or a trade offer). */
 export function act(action) {
-  if (S.ui.pend) return;
-  if (S.state?.game?.reading?.you) {
-    clearView(); // opened since: the OK comes back into sight
-    S.ui.trade = null;
-    S.hooks.render();
-    return toast("First press OK on what happened");
-  }
+  if (S.ui.pend || !S.hooks.ready()) return; // something is still to be read: fx.js points at it
   S.ui.pend = true;
   S.ui.sel = null;
+  S.ui.notes = [];
   if (action.t !== "bribe") S.ui.zoom = null; // what follows must not hide behind the card (a friend may be bribed again)
   send({ type: "action", action });
+}
+
+// ------------------------------------------------------------------ the log keeps pace with the table (pace.js)
+const at = (step) => step.split(".").reduce((sum, n) => sum * 1e6 + Number(n), 0);
+const isLater = (e, st) => !!e.step && !!st?.game && at(e.step) > at(st.step);
+/** A line of the log came in: one of a step that this player has not got to yet waits. */
+export function logged(e) {
+  if (isLater(e, S.state)) return void S.later.push(e);
+  S.log.push(e);
+  S.hooks.logged([e]);
+}
+/** The whole log comes (again): `releaseLog` gives what belongs to the table on show. */
+export function putOffLog(log) {
+  S.log = [];
+  S.later = log;
+  if (S.state) releaseLog(S.state);
+}
+export function releaseLog(st) {
+  const next = S.later.filter((e) => !isLater(e, st));
+  if (!next.length) return;
+  S.later = S.later.filter((e) => isLater(e, st));
+  S.log.push(...next);
+  S.hooks.logged(next);
 }
 
 export function fail(message) {

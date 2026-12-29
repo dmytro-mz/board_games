@@ -5,6 +5,7 @@ import { DEV_COL, MONSTER_ART, costIcons, shapeOf } from "./cards.js";
 import { beast, coin, fmt, hinted, vp } from "./text.js";
 import { S, asked, card, game, hero, isHost, keyable, mySeat, timedOut } from "./state.js";
 import { fullButton, menuHtml } from "./panels.js";
+import { unread } from "./fx.js";
 
 export const html = (s) => {
   const t = document.createElement("template");
@@ -148,6 +149,7 @@ function railHtml(g) {
   const pd = S.ui.away ? null : asked();
   const need = { map: pd?.kind === "move" || pd?.kind === "region" || pd?.why === "obstacle", me: pd?.kind === "turn" || pd?.kind === "row", players: legalOf("sup").length > 0, log: !!S.ui.unread && !S.ui.chat };
   if (up) need.map ||= need.me;
+  need.map ||= now === "log" && unread(); // news waits while the log covers a phone
   return TABS.filter(([k]) => !up || k !== "me").map(([k, label, ic]) => `<div class="rt${k === on ? " on" : ""}${need[k] && k !== on ? " need" : ""}" data-a="tab|${k}" aria-pressed="${k === on}">${A.sv(ic, 20, k === on ? "#2a1c06" : "#cfd8e6")}<span>${label}</span></div>`).join("");
 }
 
@@ -168,11 +170,16 @@ function headerHtml(st, g, vs) {
   const timer = g.time_left != null ? `<div class="chip" id="timer" data-total="${g.time_total}" data-left="${g.time_left}">⏱ ${Math.floor(g.time_left / 60)}:${String(Math.floor(g.time_left % 60)).padStart(2, "0")}</div>` : "";
   return `<div class="who">${avatar(ap.hero, 44, 25, true)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></div>
 <div class="hsep"></div><div class="pips" title="Actions left this turn">${[0, 1].map((i) => `<i class="pip${i < left ? " on" : ""}"></i>`).join("")}</div>
-<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div><div class="spacer"></div>${timedOut() ? `<div class="chip auto" role="status">🤖 Time is up: the autopilot plays</div>` : ""}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}${timer}
+<div class="flags" title="${hero(g.players[vs].hero).name}: completed quests of ${goal}">${flags}</div><div class="spacer">${notesHtml()}</div>${timedOut() ? `<div class="chip auto" role="status">🤖 Time is up: the autopilot plays</div>` : ""}${mySeat() == null ? `<div class="chip watch" title="You are watching this game">${A.sv("ritual", 14, "#9fb0c8")}Watching</div>` : ""}${timer}
 <div class="btn chatb${S.ui.chat ? " on" : ""}" id="b3" data-a="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfd8e6" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>${S.ui.unread && !S.ui.chat ? `<span class="badge">${S.ui.unread}</span>` : ""}</div>
 <div class="btn mzoom" data-a="mapzoom" title="Make the map ${S.ui.mapzoom ? "smaller" : "larger"}">${A.sv(S.ui.mapzoom ? "zoomout" : "zoomin", 17, "#f0d58a")}</div>
 ${fullButton()}<div class="btn" id="b1" data-a="rules">${A.sv("book", 15, "#9fb0c8")}Rules</div><div class="btn" id="b2" data-a="menu">☰</div>${menuHtml()}`;
 }
+
+/** What is told in passing, needs no OK and stays until the player's next action (fx.js `newsOf`). */
+const notesHtml = () => S.ui.notes.map((n) => (n.card
+  ? `<div class="chip note" data-a="zoom|${n.card}" title="You draw a good fortune card: ${esc(card(n.card).title)}">${A.sv("crown", 15, "#f0c860")}<span><i>You draw </i><b>${esc(card(n.card).title)}</b></span></div>`
+  : `<div class="chip note" title="${esc(n.more)}">${A.sv("flag", 14, "#d9a96a")}<span>${esc(n.words)}</span></div>`)).join(""); // fmt: skip
 
 // ------------------------------------------------------------------ zones, decks, war track
 // a zone's drawing gets fresh element ids on every call: keep the drawing while its contents stay the same, so the patch skips it
@@ -369,7 +376,7 @@ function wayText(pd, o) {
 function travelPop(g) {
   const pd = asked();
   const name = S.ui.sel?.go;
-  if (!(pd?.kind === "move" && name) || g.reading.you) return "";
+  if (!(pd?.kind === "move" && name) || unread()) return "";
   const L = A.LOC[name];
   let left = MAPK.x0 + L.x * MAPK.k + 87;
   const top = Math.max(70, Math.min(336, MAPK.y0 + (L.y - 175) * MAPK.k));

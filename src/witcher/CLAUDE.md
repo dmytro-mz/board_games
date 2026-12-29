@@ -37,7 +37,8 @@ witcher/bots/      wolf.py (heuristic player: prompts, battle, turn plan) · wor
                    development card) · base.py (Bot, RandomBot) · REGISTRY: wolf
 witcher/runner.py  play_game(bots, heroes, seed)        witcher/cli.py  `bg witcher eval -a wolf,random -n 50`
 witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (vanilla ES-module client: app.js socket, layout,
-                   clicks · table.js map, player cards, tray · panels.js prompts and dialogs · fx.js motion and sound ·
+                   clicks · pace.js the step this player has read up to · table.js map, player cards, tray ·
+                   panels.js prompts and dialogs · fx.js news, motion and sound ·
                    hints.js what icons and actions mean · cards.js + art.js + busts.js drawings and pictures · lobby.js ·
                    style.css the pieces, game.css motion, dialogs, phones)
 ```
@@ -111,8 +112,9 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   An event about hidden cards is `gfdraw`, `peek` or carries `priv`: `Room._filter_event` strips its cards for the others.
   Good fortune cards in play with markers are open (`gfup`), and so are all discard piles (`ffd`, `gfd`, `invd`). `view(seat, rng)` deals everything unknown again for a bot and
   blanks the seed, the last events and the log.
-- Turn timer (`room.py`): the active hero's clock stops while another seat decides. When it runs out the seat is marked and
-  `plan()` plays it like a bot until the turn ends; meanwhile its player gets no legal actions and no question
+- Turn timer (`room.py`): the active hero's clock stops while another seat decides, and while its **own** player has something
+  left to read, for one turn's time in all (`_grace`); what others read never stops it. When it runs out the seat is marked
+  and `plan()` plays it like a bot until the turn ends; meanwhile its player gets no legal actions and no question
   (`timed_out` in `seats`; the client asks `state.js` `asked()`, never `pending.who` alone).
 - **Every kind of action has a control.** `tests/witcher/test_client.py` compares the engine's action types with the
   client's source; `ui_check.py` compares the legal actions with the page at every step, for every hero, and fails with
@@ -133,10 +135,11 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
   a number, dice, a place, a trade offer or the "side quest is waiting" question of the one before are gone; another game
   clears everything. A new temporary field goes into `atTable` and, if a question owns it, into that line of `syncUi`;
   `tests/witcher/test_browser.py` plays these cases in Chrome.
-- **A question is never hidden.** When one opens (or the game ends, or news comes that the table waits for this player to read),
-  `syncUi` closes whatever the player had open: a card, a sheet, a pile, the monsters, the menu, the log on a phone, and every
-  dialog made with `state.js` `pageDialog`. What they open over the news afterwards closes when they try to act. The turn menu
-  is no such question: what is open stays, and a toast says that the turn began.
+- **A question is never hidden.** When one opens (or the game ends), `syncUi` closes whatever the player had open: a card, a
+  sheet, a pile, the monsters, the menu, the log on a phone, and every dialog made with `state.js` `pageDialog`. News does the
+  same (`pace.js` `moveOn`) when it came of the player's own move or the others wait for their decision; other news closes
+  nothing and waits below. What they open over news closes when they try to act (`S.hooks.ready`): the OK is pointed at,
+  nothing is sent. The turn menu is no such question: what is open stays, and a toast says that the turn began.
 - **(owner) Every question can be put aside to look at the whole map** and comes back as it was, on every layout. The dock's
   button is put there by `dockHtml` for every question (`S.ui.away`), never by a kind of question or a card; the battle, a choice
   of cards and the results have their own (`S.ui.aside`). Meanwhile a zone opens its monsters instead of answering, and the way
@@ -168,12 +171,12 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 
 ## Client layouts
 
-- **(owner) Boxes hold still.** No panel, row, tile or dialog moves or changes its size because of how much lies in it, how long a
-  text is or whose turn it is. Every place is there from the start, also when it is empty (`.none` says what would lie there),
-  and what is too much stays inside its own box: it slides under each other, is counted (`.fit`, "+3 more", opens the hero sheet)
-  or scrolls (`.sc`: the edge behind which there is more fades, `table.js` `cues`). A question's box has the size of its **kind**
-  (`panels.js` `askSize`, `.q-…`), news that of its kind (one card, several, a battle, a roll, words alone). A new box gets a
-  fixed size and a line in `stable.py`. On a phone a dialog fills the window.
+- **(owner) Boxes hold still.** No panel, row, tile or dialog moves or changes its size because of how much lies in it, how
+  long a text is or whose turn it is. Every place is there from the start, also when it is empty (`.none` says what would lie
+  there), and what is too much stays inside its own box: it slides under each other, is counted (`.fit`, "+3 more", opens the
+  hero sheet) or scrolls (`.sc`: the edge behind which there is more fades, `table.js` `cues`). A question's box has the size
+  of its **kind** (`panels.js` `askSize`, `.q-…`), news that of its kind (one card, several, a battle, a roll, a card with its
+  dice, words alone). A new box gets a fixed size and a line in `stable.py`. On a phone a dialog fills the window.
 - The cards a hero keeps (tasks, trait cards, lasting foul fate) are one line of chips on the player card, a row by name in the
   own tray (what can be completed first), and are read in the hero sheet, each with its words.
 - The sign of a delayed hero (`zzz`, zZz) lies on the picture: map, player card, sheets. Its hint and that of the word "delayed"
@@ -185,18 +188,31 @@ witcher/web/       room.py (sync table) · spec.py (tile + backend) · static/ (
 - Numbers that float and cards that leave rise from the hero's player card; where a phone does not show it, from your own tray,
   else from the tab that leads there (`fx.js` `spot`). A new event needs a `case` in `playEvents` or a line in `SILENT`
   (`tests/witcher/test_client.py`).
-- **(owner) Nothing that happens by itself goes unread.** A card that turns over (investigation, foul fate, a revealed
-  card, your own good fortune card, a completed main quest), every battle and roll of hero dice, and what the war track
-  brings is *news*: it stays until its **OK** button (or Escape), never on a timer. The room waits (`room.py` `_readers`):
-  for the hero it happened to; when it happened to a bot, for everybody at the table. Until then bots do not move, actions
-  are refused and no clock runs (with a turn timer the wait ends after one turn's time). A player who left or is on
-  autopilot is not waited for. **The game never waits for an OK that cannot be seen**: `catchUp` runs after every state and
-  compares the step the server waits for with the one this page has shown (`laid`): never shown (reloaded) puts up an OK in
-  front of the open dialog, read already but not heard by the server (the connection dropped) is said again without asking.
-  Revealed cards that the player now chooses among count as shown. The log lines of the step stand
-  under the last item of the news. A new event of this kind goes into `NEWS_EVENTS` / `BOARD_EVENTS` and into `playEvents`.
-- **News and banners never lie on each other.** They are items of one queue in `fx.js` (`show`), one at a time, in the
-  order things happened, over the middle of the board; a banner leaves by itself.
+- **(owner) Everybody goes through the game at their own pace; nobody waits for another player's OK**, not the active player,
+  a bot or the next one in turn. A card that turns over (investigation, foul fate, a revealed card, a completed main quest),
+  every battle and roll of hero dice and a monster that comes is *news* for **every** player: it stays until its **OK** (or
+  Escape), never on a timer, never replaced or dropped. While something of a step is unread, `pace.js` keeps the later ones in
+  a queue, and **all the page shows (`S.state`) is the game as of the step that was read up to**; an OK goes on to the next
+  step with news, quiet ones in between are passed through at once. Always of the present (`S.live`): who is here, host, chat,
+  reactions, the clock, and the two words beside the OK: how many more there are to read, and that the others wait for this
+  player's decision. The log keeps pace too: its lines carry their `step`, `S.later` holds back what the player has not got
+  to. So a client that needs the present asks `S.live`, everything else `S.state`; a player who is behind cannot act, their
+  own turn waits for them, nothing else does.
+- **What was not read survives a reload.** The room keeps each player's unread steps as they were sent (`_unread`: per viewer,
+  filtered, at most `MOST_UNREAD`, the older ones are only counted: `missed`) until the page says `read` with the last `seq`.
+  `_catch_up` sends them after the welcome, before the present; a page that has them already knows them by `seq`, and says
+  again what it had read. A kept step must tell its story alone (`event.bt`: the fight that was open before it), and what a
+  snapshot holds must not change later (`Game.snapshot` copies). A new event to be read goes into `NEWS_EVENTS` and `fx.js`
+  `newsOf`.
+- **(owner) One event, one OK** (`newsOf`): a card shares its window with the dice it asked for, or with its own fight, when
+  they come in the same step (`.faced`); a card the player has just picked does not turn over once more (`event.picked`,
+  theirs alone); who pressed Resolve sees the outcome for 3 s without an OK (`event.resolved`, `brief`; a tap or their next
+  action ends it), the others get theirs. The war track without a monster, and the own good fortune card, are notes in the
+  free part of the header until the player's next action (`S.ui.notes`). Revealed cards that the player now chooses among need
+  no OK. The log lines of the step stand under the last item of its news.
+- **News and banners never lie on each other.** They are items of one queue in `fx.js` (`show`), one at a time, in the order
+  things happened, over the middle of the board; a banner leaves by itself. On a phone news waits while the log covers the
+  table, and the Map tab says so.
 - **What led to a dialog is seen before it, never behind it.** While news is unread the dialog stays out of sight
   (`.wait`), and its dice roll when it appears (`onFree`). A new thing of this kind is another item, never an element with
   a timer of its own; a class that ends by itself is given with `flash`.

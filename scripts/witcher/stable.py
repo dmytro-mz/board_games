@@ -260,6 +260,18 @@ def rolls(n: int, lines: int) -> View:
     return make
 
 
+def with_card(card: str, times: int, lines: int) -> View:
+    """A card that turned over and the dice it asked for, in one window."""
+
+    def make(room: Room) -> None:
+        g, s = load(room, "empty")
+        one = {"e": "roll", "s": s, "faces": [d[0] for d in D.HEROES[g.P[s]["hero"]]["dice"]], "ok": 1, "card": card}
+        events = [{"e": "invcard", "s": s, "card": card}, *[one] * times]
+        room._emit({"kind": "move", "seat": s, "events": events, "lines": LINES[:lines]})
+
+    return make
+
+
 # name -> (the box and the parts of it that must stay, what is clicked first, the variants)
 NEWS = {"news": ":is(.reveal, .bres):not(.out)", "its OK": ":is(.reveal, .bres):not(.out) .okbtn"}
 SHEET = ".v-hero, .v-hero .hsheet, .v-hero .hleads, .v-hero .hdice, .v-hero .hq, .v-hero .hdones, .v-hero .mh>.btn"
@@ -277,9 +289,10 @@ DIALOGS: dict[str, tuple[dict[str, str], str, list[View]]] = {
     "a trade": ({"trade": ".v-trade, .v-trade .tgrid, .v-trade .btn.wide"}, "[data-a=trade]", [partners(1, False), partners(3, True)]),
     "a card that turned over": (NEWS, "", [told({"e": "invcard", "card": "TMD_5"}, n) for n in (0, 1, 9)]),
     "several cards that turned over": (NEWS, "", [told({"e": "invdraw", "reveal": 1, "cards": list(C.INV)[:n]}, k) for n, k in ((2, 0), (3, 1), (5, 9))]),
-    "what the war brought": (NEWS, "", [told({"e": "war"}, n) for n in (1, 9)]),
+    "a monster that came": (NEWS, "", [told({"e": "mon_in", "reg": "red", "tier": "bronze", "up": 0, "card": None}, n) for n in (1, 9)]),
     "the result of a battle": (NEWS, "", [won(0, 0), won(2, 1), won(6, 9)]),
     "a roll of the hero dice": (NEWS, "", [rolls(1, 0), rolls(3, 9)]),
+    "a card with its dice": (NEWS, "", [with_card("TMD_38", 1, 0), with_card("TCD_19", 3, 9)]),
 }  # fmt: skip
 
 

@@ -206,8 +206,6 @@ function dockHtml(st, g) {
   const mine = asked();
   if (S.ui.ask && mine?.kind === "turn") return askHtml();
   if (!pd || g.over) return "";
-  const { reading } = g;
-  if (reading.names.length && !reading.you) return waitPill(`${esc(reading.names.join(" and "))} ${reading.names.length > 1 ? "are" : "is"} reading what happened…`);
   if (timedOut() && pd.who === mySeat()) return waitPill("Your time ran out: the autopilot finishes this turn");
   const seat = st.seats[pd.who];
   if (!mine && isAway(seat) && !(g.bt && pd.kind !== "turn" && !S.ui.aside)) return waitPill(`${esc(seat.name)} (${heroName(pd.who)}) is away${isHost() ? "" : ". The host can let the autopilot play"}`, " gone", autopilot(st, pd.who));
@@ -460,13 +458,13 @@ export function renderLogFeed() {
   f.innerHTML = S.log.slice(-120).map(entryHtml).join("");
   f.scrollTop = f.scrollHeight;
 }
-export function appendLogEntry(e) {
+export function appendLogEntries(entries) {
   const f = $("stream");
   if (!f) return;
   const bottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80;
-  f.insertAdjacentHTML("beforeend", entryHtml(e));
+  f.insertAdjacentHTML("beforeend", entries.slice(-120).map(entryHtml).join(""));
   while (f.children.length > 200) f.firstChild.remove();
-  if (bottom || e.member === S.me) f.scrollTop = f.scrollHeight;
+  if (bottom || entries.some((e) => e.member === S.me)) f.scrollTop = f.scrollHeight;
 }
 function drawerHtml(st) {
   if (!S.ui.chat) return "";

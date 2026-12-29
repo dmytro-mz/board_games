@@ -1,13 +1,14 @@
 import { NAME_KEY, frameLoop, gameBase, leaveRoom, socketUrl } from "/static/shared/platform.js";
 import { copyText, h, openDialog, toast } from "/static/shared/dom.js";
-import { S, act, asked, fail, game, pageDialog, send, syncUi } from "./state.js";
+import { S, act, asked, clearView, fail, game, logged, pageDialog, send, syncUi } from "./state.js";
 import { sfx, unlockAudio, setMuted, setVolume, toggleSound } from "./sound.js";
 import { renderLobby } from "./lobby.js";
 import { findPictures } from "./art.js";
 import { buildTable, noteMoves, renderTable, tableClick } from "./table.js";
-import { catchUp, clearResults, dismissReveal, forgetRead, playEvents, showReaction } from "./fx.js";
+import { clearResults, dismissReveal, nudge, playEvents, putAway, showReaction, unread } from "./fx.js";
+import { clock, comeBack, moveOn, receive } from "./pace.js";
 import "./hints.js";
-import { panelClick, renderPanels, renderLogFeed, appendLogEntry, rulesDialog, toggleFullScreen, waitingFree } from "./panels.js";
+import { panelClick, renderPanels, renderLogFeed, appendLogEntries, rulesDialog, toggleFullScreen, waitingFree } from "./panels.js";
 
 const BASE = gameBase(import.meta.url);
 const stage = document.getElementById("app");
@@ -163,19 +164,18 @@ function onMessage(msg) {
     case "welcome":
       S.me = msg.you;
       S.bots = msg.bots;
-      S.log = msg.log;
       S.connected = true;
       S.retry = 0;
-      forgetRead();
       banner();
+      comeBack(msg.log);
       renderLogFeed();
       break;
     case "state":
-      applyState(msg);
+      receive(msg, applyState);
+      if (document.hidden && asked(msg)) document.title = "🔔 Your turn! · The Witcher";
       break;
     case "log":
-      S.log.push(msg.entry);
-      appendLogEntry(msg.entry);
+      logged(msg.entry);
       if (msg.entry.kind === "chat" && msg.entry.member !== S.me) {
         sfx.chat();
         if (!S.ui.chat) {
@@ -199,12 +199,12 @@ function onMessage(msg) {
   }
 }
 
+/** The table moves on to this state: the present one, or the next one this player has not seen (pace.js). */
 function applyState(next) {
   const prev = S.state;
   const acted = S.ui.pend; // this is what came of the player's own click
   S.state = next;
   syncUi(prev, next);
-  timerEnd = next.game?.time_left != null ? performance.now() + next.game.time_left * 1000 : 0;
   const events = next.event?.events || [];
   if (!document.hidden) noteMoves(events);
   followPrompt(prev, next);
@@ -213,8 +213,8 @@ function applyState(next) {
   const ng = next.game;
   const another = pg && prev.step.split(".")[0] !== next.step.split(".")[0]; // begun while this page was not connected
   if (next.event?.kind === "game_start" || !ng || another) clearResults();
-  if (pg && ng) playEvents(events, prev, next, acted, document.hidden);
-  if (ng) catchUp();
+  // a page that was loaded anew has not seen the table before this step: it is told the news, nothing moves
+  if (ng && (pg || next.event?.news)) playEvents(another ? null : prev, next, acted, document.hidden || !pg);
   if (next.status === "playing" && prev && prev.status !== "playing" && !document.hidden) sfx.war();
   const g = next.game;
   const mine = asked(next);
@@ -222,8 +222,21 @@ function applyState(next) {
   // the turn menu does not close what you are reading: a word says that it is your turn
   const covered = S.ui.zoom || S.ui.sheet != null || S.ui.view || S.ui.mons || S.dialogs.size;
   if (mine?.kind === "turn" && pg && pg.turn.seat !== g.turn.seat && covered) toast("It is your turn");
-  if (mine && document.hidden) document.title = "🔔 Your turn! · The Witcher";
 }
+S.hooks.logged = appendLogEntries;
+S.hooks.moveOn = () => moveOn(applyState);
+/** May the player act now? Not before they have read what is on show: it is brought to the front. What only passes by is
+ * put away, and what they pressed counts when the table is still the one they saw. */
+S.hooks.ready = () => {
+  const step = S.state?.step;
+  putAway();
+  if (!unread()) return S.state?.step === step;
+  clearView();
+  S.ui.trade = null;
+  render();
+  nudge();
+  return false;
+};
 /** On the compact table a prompt of yours brings up the part it is about: the map to travel, your sheet for your turn. */
 function followPrompt(prev, next) {
   if (!isCompact() || !next.game) return;
@@ -240,17 +253,16 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ------------------------------------------------------------------ the turn timer counts down once a second without a loop of its own
-let timerEnd = 0;
 const tickTimer = frameLoop(
   () => {
     const el = document.getElementById("timer");
     if (!el) return;
-    const left = Math.max(0, (timerEnd - performance.now()) / 1000);
+    const left = Math.max(0, (clock() - performance.now()) / 1000);
     const text = `⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
     if (el.textContent !== text) el.textContent = text;
     el.classList.toggle("low", left < 15);
   },
-  () => timerEnd > performance.now() && !document.hidden,
+  () => clock() > performance.now() && !document.hidden,
 );
 
 // ------------------------------------------------------------------ rendering
@@ -306,7 +318,7 @@ document.addEventListener("click", (e) => {
   if (name === "act") {
     sfx.click();
     const action = JSON.parse(arg);
-    if (action.t === "end" && !game().reading.you) {
+    if (action.t === "end" && !unread()) {
       const w = waitingFree(game());
       if (w) {
         S.ui.ask = w;

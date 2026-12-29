@@ -3,11 +3,15 @@
 All mutations are synchronous and run on the event loop thread. Every change is pushed to each listener as a full
 per-viewer snapshot (`Room.state_for`) tagged with the events that caused it, so the client can animate them. What
 stays hidden: the good fortune hands of the others, the decks and the face-down monsters, and the cards a hero is
-choosing between (quests, development cards, a look at the top of a deck)."""
+choosing between (quests, development cards, a look at the top of a deck).
+
+Nobody waits for another player's OK: every page goes through what happened at its player's own pace (`pace.js`). The
+room keeps the steps a player has not read yet, as that player saw them (`_unread`), for a page that comes back."""
 
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import random
 import time
@@ -15,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from boardgames.table import MAX_NAME, Member, RoomError, Table, clean_text
+from boardgames.table import MAX_NAME, Listener, Member, RoomError, Table, clean_text
 from witcher.bots import REGISTRY, Bot, make_bot
 from witcher.game import data as D
 from witcher.game.engine import Game, IllegalMove
@@ -27,10 +31,10 @@ BOT_SPEEDS = {"slow": 1.8, "normal": 1.0, "fast": 0.4}
 TURN_TIMERS = (0, 60, 120, 180, 300)
 STALE = "That is no longer possible"  # what a player reads when the engine refuses; the details are in the server log
 PRIVATE_EVENTS = ("gfdraw", "peek")  # the card is only for the hero it concerns (so is any event marked `priv`)
-# what happens by itself and is read first: the game waits until it was acknowledged (also a revealed `invdraw` and the
-# hero's own private cards)
-NEWS_EVENTS = ("invcard", "ffcard", "bresult", "roll", "main_done")
-BOARD_EVENTS = ("war", "mon_in")  # the same, on the board: they name no hero, so they concern whoever acted
+# what every player gets to read (also a revealed `invdraw`, and the hero's own private cards): a step with one of these
+# is kept for each of them until their page says that it was read
+NEWS_EVENTS = ("invcard", "ffcard", "bresult", "roll", "main_done", "war", "mon_in")
+MOST_UNREAD = 120  # steps kept for one player, about half a game (5 KB each); of the older ones only the number
 
 Plan = tuple[float, Callable[[], None]]
 
@@ -94,7 +98,11 @@ class Room(Table):
         self._step = 0  # counts game steps so bot delays restart after each one
         self._timed_out: set[tuple[Any, ...]] = set()  # clock keys: the autopilot plays that seat this turn
         self._paused: tuple[tuple[Any, ...], float] | None = None  # the active hero's clock while another seat decides
-        self._reading: set[str] = set()  # members who still have to press OK on what just happened
+        self._unread: dict[str, dict[int, str]] = {}  # member -> {seq: the state they were sent, as JSON}
+        self._missed: dict[str, int] = {}  # member -> how many steps of theirs were too old to keep
+        # reading is not thinking time: for how long the clock still stands still for this seat this turn
+        self._grace: tuple[tuple[Any, ...], float] | None = None  # running: (clock key, when it is over)
+        self._grace_left: dict[tuple[Any, ...], float] = {}
 
     # ------------------------------------------------------------------ members
     def _new_seat(self, member: Member) -> Seat:
@@ -163,7 +171,7 @@ class Room(Table):
             case "action":
                 self._human_action(member, msg.get("action"))
             case "read":
-                self._read(member, msg.get("step"))
+                self._read(member, msg.get("seq"))
             case "autoplay":
                 self._set_autoplay(msg.get("seat"), bool(msg.get("on")))
             case _:
@@ -269,7 +277,7 @@ class Room(Table):
         self._step = 0
         self._timed_out = set()
         self._paused = None
-        self._reading = set()
+        self._forget_news()
         log.info("table %s: game %d started: %s", self.id, self.game_no, self._lineup())
         self._say(f"🐺 Game {self.game_no}: {self._lineup()}")
         events = self.game.start()
@@ -281,7 +289,7 @@ class Room(Table):
             return
         self.status = "lobby"
         self.game = None
-        self._reading = set()
+        self._forget_news()
         for seat in self.seats:
             seat.agent = None
             seat.autoplay = False
@@ -332,12 +340,6 @@ class Room(Table):
             raise RoomError("It's not your turn")
         if self._is_auto(seat):
             raise RoomError("Your time ran out: the autopilot finishes this turn")
-        waiting = self._waiting()
-        if member.id in waiting:
-            raise RoomError("First press OK on what happened")
-        if waiting:
-            names = " and ".join(self.members[m].name for m in waiting)
-            raise RoomError(f"Wait until {names} {'have' if len(waiting) > 1 else 'has'} read what happened")
         self._apply(seat, action)
 
     def _auto_move(self, seat: int) -> None:
@@ -349,6 +351,8 @@ class Room(Table):
 
     def _apply(self, seat: int, action: dict[str, Any]) -> None:
         game = self._game()
+        pd, fight, by_hand = game.pending or {}, game.battle_public(), not self._is_auto(seat)
+        offered = list(pd["cards"]) if pd.get("kind") == "cards" else []
         try:
             events = game.step(seat, action)
         except (IllegalMove, KeyError, TypeError, ValueError) as e:
@@ -359,63 +363,67 @@ class Room(Table):
         if game.over:
             self.status = "game_over"
             log.info("table %s: game %d won by %s", self.id, self.game_no, self.seats[game.winner or 0].name)
-        self._reading = set() if game.over else self._readers(seat, events)
         # the log lines of this step tell in words what happened: they go with what is to be read
-        self._emit({"kind": "move", "seat": seat, "events": events, "lines": [text for text, _ in game.lines]})
+        event = {"kind": "move", "seat": seat, "events": events, "lines": [text for text, _ in game.lines]}
+        if fight:
+            event["bt"] = fight  # the battle these events go on with: a page may have missed its beginning
+        if by_hand and pd.get("kind") == "battle" and action.get("t") == "bgo":
+            event["resolved"] = True  # this player pressed Resolve: they need no OK to go on
+        if offered and action.get("t") == "card":
+            event["picked"] = offered[action["i"]]  # only for this player (`_filter_event`): they have just read it
+        self._emit(event)
 
-    # ------------------------------------------------------------------ reading what happened
-    def _readers(self, actor: int, events: list[dict[str, Any]]) -> set[str]:
-        """The members who have to press OK before the game goes on: those whose heroes it happened to, and everybody at
-        the table when it happened to a bot."""
-        humans = {
-            i: s.member_id
-            for i, s in enumerate(self.seats)
-            if s.member_id is not None
-            and not s.autoplay
-            and not self._timed(i)
-            and self.members[s.member_id].connections
-        }
-        concerned: set[int] = set()
-        own: set[str] = set()  # cards only their hero sees
-        for e in events:
-            kind = e["e"]
-            if kind in NEWS_EVENTS or (kind == "invdraw" and e.get("reveal") and e.get("cards")):
-                concerned.add(e["s"])
-            elif kind in BOARD_EVENTS:
-                concerned.add(actor)
-            elif kind in PRIVATE_EVENTS and e["s"] in humans:
-                own.add(humans[e["s"]])
-        readers = own | {humans[s] for s in concerned if s in humans}
-        if any(s not in humans for s in concerned):
-            everybody = set(humans.values())
-            host = self.members.get(self.host_id or "")
-            if not everybody and host is not None and host.connections:
-                everybody = {host.id}  # a table of bots that somebody watches
-            readers |= everybody
-        return readers
+    # ------------------------------------------------------------------ what each player has not read yet
+    @staticmethod
+    def _tells(event: dict[str, Any], seat: int | None) -> bool:
+        """Is there something for this viewer to read in it?"""
+        return any(
+            e["e"] in NEWS_EVENTS
+            or (e["e"] == "invdraw" and bool(e.get("reveal")) and bool(e.get("cards")))
+            or (e["e"] in PRIVATE_EVENTS and seat is not None and e["s"] == seat)
+            for e in event.get("events", ())
+        )
 
-    def _waiting(self) -> list[str]:
-        """The members the game waits for now: nobody who left or handed their hero to the autopilot."""
-        if self.status != "playing":
-            return []
-        out = []
-        for member_id in sorted(self._reading):
-            member = self.members.get(member_id)
-            seat = self.seat_of(member_id)
-            if member is not None and member.connections and (seat is None or not self.seats[seat].autoplay):
-                out.append(member_id)
-        return out
+    def _emit(self, event: dict[str, Any]) -> None:
+        readers = [s.member_id for i, s in enumerate(self.seats) if s.member_id and self._tells(event, i)]
+        for m in readers:
+            self._unread.setdefault(m, {})[self.seq + 1] = ""  # known before the clock is looked at
+        super()._emit(event)
+        for m in readers:
+            kept = self._unread[m]
+            kept[self.seq] = json.dumps(self.state_for(m, event), separators=(",", ":"))
+            if len(kept) > MOST_UNREAD:
+                del kept[next(iter(kept))]
+                self._missed[m] = self._missed.get(m, 0) + 1
 
-    def _read(self, member: Member, step: object) -> None:
-        if step != self._step_name() or member.id not in self._reading:
-            return  # late, or a second window of the same player: nothing to say
-        self._reading.discard(member.id)
-        self._emit({"kind": "presence"})
+    def _catch_up(self, listener: Listener) -> None:
+        """A page came (back): first what its player has not read, in order, then (`connect`) the table as it is."""
+        missed = self._missed.get(listener.member_id, 0)
+        for text in self._unread.get(listener.member_id, {}).values():
+            state = json.loads(text)
+            if missed:
+                state["event"]["missed"], missed = missed, 0
+            listener.send(state)
 
-    def _stop_reading(self) -> None:
-        """With a turn timer nobody holds up the table longer than a turn."""
-        self._reading = set()
-        self._emit({"kind": "presence"})
+    def _read(self, member: Member, seq: object) -> None:
+        """This player has read everything up to that step."""
+        kept = self._unread.get(member.id)
+        if not kept or type(seq) is not int:
+            return
+        for one in [k for k in kept if k <= seq]:
+            del kept[one]
+            self._missed.pop(member.id, None)
+        if not kept and self._grace is not None:
+            self._emit({"kind": "presence"})  # their clock goes on
+
+    def _forget_news(self) -> None:
+        self._unread, self._missed = {}, {}
+        self._grace, self._grace_left = None, {}
+
+    def _behind(self, seat: int) -> bool:
+        """Has the player of this seat, who is here, something left to read?"""
+        member = self.members.get(self.seats[seat].member_id or "")
+        return member is not None and member.connections > 0 and bool(self._unread.get(member.id))
 
     def _step_name(self) -> str:
         return f"{self.game_no}.{self._step}"
@@ -424,8 +432,8 @@ class Room(Table):
         game = self.game
         if game is None:
             return
-        for text, seat in game.lines:
-            self._say(text, seat)
+        for text, seat in game.lines:  # `step`: a page that is still reading holds back what comes later
+            self._append_log({"kind": "game", "text": text, "seat": seat, "step": self._step_name()})
 
     # ------------------------------------------------------------------ automation
     def _bot_delay(self, base: float) -> float:
@@ -435,16 +443,14 @@ class Room(Table):
         if self.status != "playing" or self.game is None:
             return None
         game = self.game
-        if self._waiting():
-            if not self.settings.turn_timer:
-                return None
-            return self._wait(("read", self.game_no, self._step), self.settings.turn_timer), self._stop_reading
         seat = self._actor(game)
         if self._is_auto(seat):
             kind = game.pending["kind"] if game.pending else "turn"
             base = 0.9 if kind == "turn" else 0.6 if kind in ("battle", "btstart") else 0.35
             delay = self._wait(("move", self.game_no, self._step), self._bot_delay(base))
             return delay, lambda s=seat: self._auto_move(s)
+        if self._grace is not None:
+            return max(0.0, self._grace[1] - time.monotonic()), self._grace_over
         if self._deadline is not None:
             return max(0.0, self._deadline[1] - time.monotonic()), self._timeout
         return None
@@ -459,28 +465,27 @@ class Room(Table):
                 if self.status != "playing" or game is None or not self._is_auto(self._actor(game)):
                     return
                 self._due = None
-                self._reading = set()
                 self._auto_move(self._actor(game))
         finally:
             self.delay_scale = scale
-            self._reading = set()  # nobody reads in a hurried game
 
     def _refresh_deadline(self) -> None:
         """Every seat has the full timer for its own turn. When somebody else decides in between (a trade offer, a card
-        that hits another hero) the active hero's clock is stopped, not set back to the full time."""
+        that hits another hero) the active hero's clock is stopped, not set back to the full time. It also stands still
+        while the player whose clock it is has something left to read, for as long as one turn's time in all (`_grace`);
+        what anybody else reads does not count."""
         timer = self.settings.turn_timer
         key: tuple[Any, ...] | None = None
         game = self.game
-        busy = self._waiting()  # reading is not thinking time
-        if (
-            timer
-            and self.status == "playing"
-            and game is not None
-            and not busy
-            and not self._is_auto(self._actor(game))
-        ):
+        if timer and self.status == "playing" and game is not None and not self._is_auto(self._actor(game)):
             key = self._clock_key(self._actor(game))
         now = time.monotonic()
+        if self._grace is not None:
+            self._grace_left[self._grace[0]] = max(0.0, self._grace[1] - now)
+            self._grace = None
+        if key is not None and self._behind(key[-1]) and (left := self._grace_left.get(key, timer)) > 0:
+            self._grace = (key, now + left)
+            key = None
         old = self._deadline
         if old is not None and old[0] != key and old[0][-1] == old[0][-2]:  # it was the active hero's own clock
             self._paused = (old[0], max(0.0, old[1] - now))
@@ -489,6 +494,12 @@ class Room(Table):
         elif old is None or old[0] != key:
             left = self._paused[1] if self._paused is not None and self._paused[0] == key else timer
             self._deadline = (key, now + left)
+
+    def _grace_over(self) -> None:
+        """A turn's time went by with reading: from here on the clock runs."""
+        self._grace = None
+        self._grace_left[self._clock_key(self._actor(self._game()))] = 0.0
+        self._emit({"kind": "presence"})
 
     def _timeout(self) -> None:
         """Time is up: from here on `plan()` plays this seat like a bot until the turn is over."""
@@ -506,7 +517,10 @@ class Room(Table):
             if (e["e"] in PRIVATE_EVENTS or e.get("priv")) and e.get("s") != you:
                 e = {k: v for k, v in e.items() if k not in ("card", "cards")}
             out.append(e)
-        return {**event, "events": out}
+        event = {**event, "events": out, "news": self._tells(event, you)}
+        if event.get("seat") != you:
+            event.pop("picked", None)
+        return event
 
     def state_for(self, member_id: str, event: dict[str, Any] | None = None) -> dict[str, Any]:
         you = self.seat_of(member_id)
@@ -538,8 +552,6 @@ class Room(Table):
             game["legal"] = self.game.legal_actions(you) if you is not None and mine else []
             if you is not None and not mine:
                 game["pending"] = self.game.pending_public(None)
-            waiting = self._waiting()
-            game["reading"] = {"you": member_id in waiting, "names": [self.members[m].name for m in waiting]}
             if self._deadline is not None:
                 game["time_left"] = round(max(0.0, self._deadline[1] - time.monotonic()), 2)
                 game["time_total"] = self.settings.turn_timer

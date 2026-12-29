@@ -7,6 +7,7 @@ party leader), so tables don't hand it over themselves.
 Hooks a game provides:
   _new_seat(member)       the seat a member gets when they arrive in the lobby (games with seats)
   _welcome_extra()        extra fields for the welcome message, e.g. {"bots": bots_public()}
+  _catch_up(listener)     what a page that comes (back) gets between the welcome and the current state
   _refresh_deadline()     recompute the turn timer before each snapshot (games with turn timers)
   plan()                  the next automatic step for `drive()`: (seconds to wait, step) or None
   state_for(member_id, event), _to_lobby()
@@ -180,6 +181,9 @@ class Table:
     def _welcome_extra(self) -> dict[str, Any]:
         return {}
 
+    def _catch_up(self, listener: Listener) -> None:
+        pass
+
     def _refresh_deadline(self) -> None:
         pass
 
@@ -225,6 +229,7 @@ class Table:
             self.seats[seat].autoplay = False
             self._say(f"{member.name} is back and takes over from the autopilot")
         listener.send({"type": "welcome", "you": member.id, "log": list(self.log), **self._welcome_extra()})
+        self._catch_up(listener)
         self._emit({"kind": "presence"})
 
     def disconnect(self, listener: Listener) -> None:

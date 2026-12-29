@@ -193,9 +193,31 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .reveal:not(.story) .rlines{max-height:104px} /* the card above it stays whole */
 .rlines li{padding:2px 0 2px 13px;text-indent:-13px}
 .rlines li::before{content:"• ";color:#c79a52}
-.okbtn{flex:none;justify-content:center;min-width:180px;min-height:42px;margin:2px auto 12px;cursor:pointer}
-.bres .okbtn{margin:auto auto 0}
-.reveal .okbtn{margin-top:auto}
+/* the OK stands in the middle; on its left what is still unread, on its right that the others wait for this player */
+.okrow{flex:none;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;width:100%;margin:auto 0 0;font:600 12.5px/1.25 Inter;color:#9fb0c8}
+.okrow small{font-size:inherit;text-align:left}
+.okrow .calls{text-align:right;color:#ffe08a}
+.reveal .okrow{padding-bottom:12px}
+.okbtn{justify-content:center;min-width:180px;min-height:42px;cursor:pointer}
+:is(.reveal,.bres).nudge{outline:3px solid #f0d58a;outline-offset:3px}
+/* told in passing, in the free part of the header (fx.js notes): cut when there is no room, its hint has all the words */
+.top .spacer{min-width:0;display:flex;justify-content:center;gap:8px}
+.note{flex:0 1 auto;min-width:0;cursor:help;border-color:#6a5b34}
+.note[data-a]{cursor:pointer}
+.note>svg{flex:none}
+.note span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note b{color:#f3e3b4}
+.note i{font-style:normal}
+#vp.cmp .note i{display:none}
+#vp.cmp .note{margin-block:-4px}
+#tbl:has(.dock.pill) .note{visibility:hidden}
+/* the card and the dice it asked for (or its fight) in one window: the card on the left, what came of it beside it */
+#pnl>.bres.faced{display:grid;grid-template:"head head" auto "face side" minmax(0,1fr) "face ok" auto/auto minmax(0,1fr);column-gap:20px}
+.faced>.brh{grid-area:head}
+.bface{grid-area:face;align-self:center;zoom:.76;text-align:left}
+.bside{grid-area:side}
+.bside>.rlines{margin:8px 0 0;max-width:none;overflow:visible}
+.faced>.okrow{grid-area:ok;margin-top:8px}
 .bwrap{display:flex;align-items:flex-start;justify-content:center;gap:16px;margin-top:10px}
 .bfoe{flex:none;zoom:.6;text-align:left}
 .bmain{flex:1 1 0;min-width:360px;align-self:center} /* the enemy beside it stays put, however much there is to tell */
@@ -226,6 +248,8 @@ g.st{transition:transform .9s cubic-bezier(.4,0,.2,1)}
 .v-battle .cmp,.v-battle #opts>*{transition:opacity .3s}
 #modal.landing .v-battle :is(.cmp,#opts>*){opacity:0;transition:none}
 #modal.landing .v-battle :is(.ln,.fl){opacity:1!important;background:none!important}
+/* a phone that shows the log or the chat: news waits until its player comes back to the table */
+#vp.cmp #tbl[data-tab=log] :is(#revealw,.bres){visibility:hidden}
 /* while news is unread its OK is all there is to press: nothing of the dock lies over it, the line that says who we wait for neither */
 #pnl:not(.own) #modal.wait>*,#dockw.wait :is(.dock,.ask),#dockw.landing .dock:not(.wait){visibility:hidden}
 /* the result of a battle no dialog showed, or of a roll of the hero dice (fx.js result): over the board, under every question and dialog */
@@ -699,7 +723,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp #tbl .dock.pill{left:auto;right:166px;top:2px;bottom:auto;width:auto;max-width:none;box-shadow:none;transform:none;border-radius:99px;overflow:visible}
 #vp.cmp .dock.pill .btn{min-height:40px;padding:6px 18px;box-sizing:border-box}
 #vp.up #tbl .dock.pill{right:8px;top:38px}
-#vp.cmp:not(.up) #tbl:has(.dock.pill) .flags{display:none}
+#vp.cmp:not(.up) #tbl:has(.dock.pill,.note) .flags{display:none}
 #vp.cmp .dock .lookb{min-height:40px;box-sizing:border-box;margin:0 0 4px 10px}
 /* a narrow strip or bar beside the map, which is whole already: only the eye */
 #vp:is(.cmp.sd,.up) .dock:is(.slim,#vp.sd .dock) .lookb{padding:0;width:40px;justify-content:center;margin:0 0 2px 8px}
@@ -773,7 +797,16 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp .reveal{left:calc(50% + 32px);top:50px;max-width:calc(100% - 76px);max-height:calc(100% - 56px);padding:8px 10px 0;gap:6px}
 #vp.cmp #pnl>.bres{max-height:calc(100dvh - 56px);scroll-padding-bottom:56px}
 #vp.cmp .rlines{font-size:14px;line-height:1.35}
-#vp.cmp .okbtn{font-size:16px;min-height:44px;margin-bottom:6px}
+#vp.cmp .okbtn{font-size:16px;min-height:44px}
+#vp.cmp .okrow{font-size:12px;gap:8px}
+#vp.cmp .reveal .okrow{padding-bottom:6px}
+#vp.cmp .bface{zoom:.7}
+#vp.cmp .bface .k3{height:372px}
+#vp.cmp .bface .k3art{height:86px}
+#vp.cmp .bface .k3rib{height:136px}
+#vp.cmp .bface .k3rib span{font-size:10.5px;letter-spacing:.08em}
+@media (max-height:364px){#vp.cmp .bface{zoom:.66}}
+@media (max-height:330px){#vp.cmp .bface{zoom:.54}}
 #vp.cmp .bwrap{gap:10px;margin-top:4px}
 #vp.cmp .bfoe{zoom:.42}
 #vp.cmp .bmain{min-width:0}
@@ -782,12 +815,16 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.cmp:not(.up) .reveal:not(.many,.story)>.rcap{grid-column:1/-1;justify-self:center}
 #vp.cmp:not(.up) .reveal:not(.many,.story)>.rcards{grid-column:1;grid-row:2/4;height:0;min-height:100%}
 #vp.cmp:not(.up) .reveal:not(.many,.story)>.rlines{grid-column:2;grid-row:2;align-self:stretch;max-height:none}
-#vp.cmp:not(.up) .reveal:not(.many,.story)>.okbtn{grid-column:2;grid-row:3;align-self:end;min-width:0;width:100%;margin-bottom:0}
-#vp.cmp:not(.up) #pnl>.bres.fought{display:grid;grid-template-columns:minmax(0,1fr) 210px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:14px}
-#vp.cmp:not(.up) .bres.fought>.brh{grid-column:1/-1}
-#vp.cmp:not(.up) .bres.fought>.bwrap{grid-column:1;grid-row:2/4}
-#vp.cmp:not(.up) .bres.fought>.rlines{grid-column:2;grid-row:2;margin:6px 0 0}
-#vp.cmp:not(.up) .bres.fought>.okbtn{grid-column:2;grid-row:3;align-self:end;min-width:0;width:100%;margin:8px 0 0}
+#vp.cmp:not(.up) .reveal:not(.many,.story)>.okrow{grid-column:2;grid-row:3;align-self:end;padding-bottom:0}
+#vp.cmp:not(.up) #pnl>.bres.fought:not(.faced){display:grid;grid-template-columns:minmax(0,1fr) 210px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:14px}
+#vp.cmp:not(.up) .bres.fought:not(.faced)>.brh{grid-column:1/-1}
+#vp.cmp:not(.up) .bres.fought:not(.faced)>.bwrap{grid-column:1;grid-row:2/4}
+#vp.cmp:not(.up) .bres.fought:not(.faced)>.rlines{grid-column:2;grid-row:2;margin:6px 0 0}
+#vp.cmp:not(.up) .bres.fought:not(.faced)>.okrow{grid-column:2;grid-row:3;align-self:end;margin:8px 0 0}
+/* in the narrow column beside it the button takes the whole width, and the words two lines above it */
+#vp.cmp:not(.up) :is(.reveal:not(.many,.story),.fought,.faced) .okrow{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+#vp.cmp:not(.up) :is(.reveal:not(.many,.story),.fought,.faced) .okrow small{min-height:30px;display:grid;align-items:end}
+#vp.cmp:not(.up) :is(.reveal:not(.many,.story),.fought,.faced) .okbtn{grid-column:1/-1;grid-row:2;min-width:0}
 /* a single card is drawn with a lower picture, so that its words are larger */
 #vp.cmp .reveal:not(.many) .k3{height:372px}
 #vp.cmp .reveal:not(.many) .k3art{height:86px}
@@ -807,7 +844,7 @@ g.reach:focus-visible rect:last-child{stroke:#fff;stroke-width:9}
 #vp.up .rt{max-height:none;flex-direction:row;gap:8px;font-size:13px}
 #vp.up #tbl .top{grid-column:1;flex-wrap:wrap;gap:4px 10px;align-content:center;padding:4px 10px}
 #vp.up #tbl .top .who{order:1;flex:1 1 0}
-#vp.up #tbl .top .spacer{display:none}
+#vp.up #tbl .top .spacer{order:7;flex:1 1 0;justify-content:flex-start}
 #vp.up #tbl .top .mzoom{order:2}
 #vp.up #tbl .top #b4{order:2}
 #vp.up #tbl .top #b1{order:3}
@@ -847,6 +884,11 @@ body:has(#vp.up) #toasts{bottom:120px} /* above "End turn" */
 #vp.up .bwrap{flex-direction:column;align-items:center}
 #vp.up #pnl>.bres.fought{height:calc(100dvh - 148px)}
 #vp.up #pnl>.bres.rolls{height:520px}
+#vp.up #pnl>.bres.faced{height:calc(100dvh - 148px);grid-template:"head" auto "face" auto "side" minmax(0,1fr) "ok" auto/minmax(0,1fr)}
+#vp.up .bface{justify-self:center;zoom:.72}
+#vp.up .okbtn{min-width:140px}
+#vp.up .faced .ttl{display:none} /* the card below says it */
+@media (max-height:760px){#vp.up .bface .k3{height:300px}#vp.up .bface .k3art{height:30px}#vp.up .bface .k3rib{display:none}}
 #vp.up .bfoe{zoom:.5}
 #vp.up .reveal .rface{zoom:1}
 #vp.up .reveal.many{height:auto;bottom:64px}

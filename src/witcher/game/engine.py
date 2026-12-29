@@ -750,7 +750,8 @@ class Game(Effects, Fight, Abil):
         }
 
     def snapshot(self, viewer: int | None) -> dict[str, Any]:
-        """The state as `viewer` (a seat, or None for a spectator) may see it. Hidden things never leave here."""
+        """The state as `viewer` (a seat, or None for a spectator) may see it. Hidden things never leave here, and
+        what the game changes in place is copied: a snapshot may be kept."""
         players = []
         for i, p in enumerate(self.P):
             me = i == viewer
@@ -763,7 +764,7 @@ class Game(Effects, Fight, Abil):
                     "proof": dict(p["proof"]),
                     "loc": p["loc"],
                     "delayed": p["delayed"],
-                    "rows": p["rows"],
+                    "rows": {k: dict(row) for k, row in p["rows"].items()},
                     "armor": list(p["armor"]),
                     "dev": [dict(d) for d in p["dev"]],
                     "decks": len(p["deck"]),
@@ -771,7 +772,7 @@ class Game(Effects, Fight, Abil):
                     "gfn": len(p["gf"]),
                     "gfup": [dict(g) for g in p["gf"] if g["ch"] is not None],  # in play with markers: open to all
                     "held": [self.held_public(h) for h in p["held"]],
-                    "quest": p["quest"],
+                    "quest": {**p["quest"], "sq": list(p["quest"]["sq"])} if p["quest"] else None,
                     "done": list(p["done"]),
                     "comp": list(p["comp"]),
                 }

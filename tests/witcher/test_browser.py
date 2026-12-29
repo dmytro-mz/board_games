@@ -453,7 +453,7 @@ def test_results_cards_and_banners_never_lie_on_each_other(size):
             {"e": "ffcard", "s": o, "card": third},
         )
         for _ in range(12):  # one at a time: each waits for its OK
-            if await page.evaluate("window.__seen.length >= 5 && !document.querySelector('.bres, .reveal')"):
+            if await page.evaluate("window.__seen.length >= 4 && !document.querySelector('.bres, .reveal')"):
                 break
             ok = page.locator(".bres:not(.out) .okbtn, .reveal:not(.out) .okbtn")
             await ok.first.wait_for()
@@ -465,7 +465,7 @@ def test_results_cards_and_banners_never_lie_on_each_other(size):
         titles = {c: (C.INV.get(c) or C.FATE.get(c))["title"] for c in (first, second, third)}
         for title in titles.values():
             assert any(title in x for x in seen), (title, seen)
-        order = [next(i for i, x in enumerate(seen) if t in x and "rolls" not in x) for t in titles.values()]
+        order = [next(i for i, x in enumerate(seen) if t in x) for t in titles.values()]
         assert order == sorted(order), seen  # in the order it happened
 
     play(scene, size=size, motion="no-preference")
@@ -531,6 +531,9 @@ def test_a_monster_does_not_fly_over_an_open_dialog():
         await page.wait_for_selector(".v-hero")
         tell(room, come)
         await page.wait_for_timeout(500)
+        assert await page.evaluate("window.__flew") == 1  # it waits until the first one was read
+        await page.evaluate("document.querySelector('.okbtn').click()")
+        await page.wait_for_timeout(600)
         assert await page.evaluate("window.__flew") == 1
 
     play(scene, motion="no-preference")
@@ -705,13 +708,6 @@ def bot_chooses(room: Room) -> None:
     g.pending, g.cont = {"kind": "choose", "who": other, "opts": [], "why": "deck", "src": None}, ("none",)
 
 
-def rival_reads(room: Room) -> None:
-    clean(room)
-    rival = room.join("e" * 32, "Anna of Aedirn")
-    rival.connections = 1
-    room._reading = {rival.id}
-
-
 # the middle, the corners and the edges of the last OK button, scrolled to as a finger would: nothing lies over it
 FREE = """() => {
   const ok = [...document.querySelectorAll(".okbtn")].at(-1);
@@ -730,9 +726,8 @@ def test_nothing_covers_the_ok_of_long_news(size):
     """The line that says who the table waits for ("… is choosing…") once lay on the button."""
 
     async def scene(page: Page, room: Room) -> None:
-        for wait, words in ((bot_chooses, "is choosing"), (away, "is away"), (rival_reads, "is reading")):
+        for wait, words in ((bot_chooses, "is choosing"), (away, "is away")):
             clean(room)
-            room._reading = set()
             show(room)
             wait(room)
             lines = [
@@ -751,17 +746,8 @@ def test_nothing_covers_the_ok_of_long_news(size):
     play(scene, size=size)
 
 
-async def put_away_but_last(page: Page) -> None:
-    """Press OK until the news with the words of the step is on show."""
-    for _ in range(6):
-        if await page.locator(".rlines").count():
-            return
-        await page.locator(".okbtn").first.click()
-        await page.wait_for_timeout(500)
-
-
 def happens(room: Room, seat: int, ops: list[Any]) -> None:
-    """A step of the table in which `ops` happen to `seat`: who it concerns has to read it."""
+    """A step of the table in which `ops` happen to `seat`."""
     g = room.game
     assert g is not None
     real = g.step
@@ -787,9 +773,16 @@ async def until(page: Page, done: Callable[[], Any]) -> None:
     raise AssertionError("it did not come to pass")
 
 
+def unread(room: Room, member: str | None = None) -> int:
+    """How many steps the server still keeps for this player (the host) to read."""
+    return len(room._unread.get(member or room.host_id or "", {}))
+
+
 async def reload(page: Page) -> None:
     await page.reload()
-    await page.click(".modal2 .btn.pri")  # a browser that stored no name is asked for one
+    await page.wait_for_selector(".modal2 .btn.pri, #tbl .tray", state="attached")
+    if await page.locator(".modal2 .btn.pri").count():
+        await page.click(".modal2 .btn.pri")  # a browser that stored no name is asked for one
     await page.wait_for_selector("#tbl .tray", state="attached")
     await page.wait_for_timeout(300)
     if await page.locator(".rot-box .btn").count():
@@ -807,7 +800,7 @@ def on_top(room: Room, *cards: str) -> None:
 
 
 @pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT])
-def test_a_reloaded_page_has_the_ok_in_front_of_the_battle_it_waits_for(size):
+def test_a_reloaded_page_has_the_unread_card_in_front_of_the_battle(size):
     async def scene(page: Page, room: Room) -> None:
         s = seat_with(room, dev=[{"id": "XPTC_4", "ch": 2}])
         g = room.game
@@ -817,7 +810,7 @@ def test_a_reloaded_page_has_the_ok_in_front_of_the_battle_it_waits_for(size):
         g.turn.update(n=2, acts=["rest", "travel"])
         faces(g, "sword", "shield", "sword", "ritual")
         room._apply(s, {"t": "end"})
-        assert g.bt and room._waiting()
+        assert g.bt and unread(room)
         await page.wait_for_selector(".okbtn")
         await reload(page)
         battle = page.locator(".v-battle")
@@ -827,7 +820,7 @@ def test_a_reloaded_page_has_the_ok_in_front_of_the_battle_it_waits_for(size):
         assert await page.evaluate(FREE) == []
         await page.click(".okbtn")
         await expect(battle).to_be_visible()
-        await until(page, lambda: not room._waiting())
+        await until(page, lambda: not unread(room))
         step = room._step
         await page.click(".v-battle .bgo .btn.pri")
         await until(page, lambda: room._step > step)
@@ -837,7 +830,7 @@ def test_a_reloaded_page_has_the_ok_in_front_of_the_battle_it_waits_for(size):
 
 @pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT])
 @pytest.mark.parametrize("card", ["TMD_21", "TCD_11"])  # Desperate Search, Through Twisting Streets
-def test_cards_revealed_to_choose_from_need_no_ok_and_after_a_reload_one_that_shows(card, size):
+def test_cards_revealed_to_choose_from_need_no_ok_also_after_a_reload(card, size):
     async def scene(page: Page, room: Room) -> None:
         s = seat_with(room)
         on_top(room, card)
@@ -846,86 +839,101 @@ def test_cards_revealed_to_choose_from_need_no_ok_and_after_a_reload_one_that_sh
         opts = room.game.pending["opts"]
         room._apply(s, {"t": "pick", "i": next(i for i, o in enumerate(opts) if deck in o["label"])})
         choice = page.locator(".v-pick .pickc")
-        for again in (False, True):
-            while room.game.pending["kind"] == "choose":  # the card is read, then it asks for a deck
-                step = room._step
-                if room._waiting():
-                    await page.click(".okbtn")
-                await page.locator(".dock .opt.go").first.click()
-                await until(page, lambda was=step: room._step > was)
-            assert room.game.pending["kind"] == "cards"
-            if again:
+        while room.game.pending["kind"] == "choose":  # the card is read, then it asks for a deck
+            step = room._step
+            if unread(room):
                 await page.click(".okbtn")
-            await expect(choice.first).to_be_visible()
-            if not again:
-                await expect(page.locator(".okbtn")).to_have_count(0)  # the cards are in front of the player
-                await until(page, lambda: not room._waiting())
-                room._reading = {room.host_id}  # as if the page had gone before it could say so
+            await page.locator(".dock .opt.go").first.click()
+            await until(page, lambda was=step: room._step > was)
+        assert room.game.pending["kind"] == "cards"
+        for again in (False, True):
+            if again:
                 await reload(page)
-                await expect(choice.first).to_be_hidden()
-                await page.wait_for_selector(".okbtn")
-                assert await page.evaluate(FREE) == []
+            await expect(choice.first).to_be_visible()
+            await expect(page.locator(".okbtn")).to_have_count(0)  # the cards are in front of the player
+            await until(page, lambda: not unread(room))
+        # the one that is picked is known: it does not turn over once more
+        await page.evaluate(WATCH)
         step = room._step
+        title = await choice.first.locator(".k3ti").inner_text()
         await choice.first.click(position={"x": 60, "y": 150})
         await until(page, lambda: room._step > step)
+        await page.wait_for_timeout(500)
+        assert not [x for x in await page.evaluate("window.__seen") if "You resolve" in x], title
 
     play(scene, size=size)
 
 
+OPENED = {
+    "sheet|0": ".v-hero",
+    "zoom|XPTC_4|1": ".v-zoom",
+    "view|ffd": ".v-pick",
+    "mons|red": ".v-pick .mdown",
+    "chat": ".drawer",
+    "menu": ".menu",
+    "rules": ".backdrop",
+}
+
+
 @pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT])
-def test_news_the_table_waits_for_is_in_front_whatever_the_player_had_open(size):
+def test_news_that_holds_up_the_table_is_in_front_and_the_rest_closes_nothing(size):
+    """What came of the player's own move, or keeps them from a decision the others wait for, comes to the front. What
+    others do does not close a card the player is reading: it waits below."""
+
     async def scene(page: Page, room: Room) -> None:
         async def press(action: str) -> None:
             await page.evaluate("(a) => document.querySelector(`[data-a='${a}']`).click()", action)
 
-        opened = {
-            "sheet|0": ".v-hero",
-            "zoom|XPTC_4|1": ".v-zoom",
-            "view|ffd": ".v-pick",
-            "mons|red": ".v-pick .mdown",
-            "chat": ".drawer",
-            "menu": ".menu",
-            "rules": ".backdrop",
-        }
-        for panel, sel in opened.items():
-            g, s = clean(room)
-            own(g, "ESC_1")
-            g.turn, g.pending = g._new_turn(1 - s), {"kind": "turn", "who": 1 - s}
-            g.P[s]["dev"] = [{"id": "XPTC_4", "ch": 1}]
-            g.Z["red"]["mon"] = [{"id": "ESC_1", "up": 0}]
-            g.ffdisc = g.ffdisc or [g.ffdeck.pop()]
-            on_top(room, "BFC_7")
-            room._step += 1
-            show(room)
-            if size != OWNER:
-                await page.click("[data-a='tab|map']")
-            await press(panel)
-            await page.wait_for_selector(sel)
-            happens(room, 1 - s, [("ffcard", 1)])  # to a bot: everybody at the table reads it
-            assert room._waiting()
-            await page.wait_for_selector(".okbtn")
-            await page.wait_for_timeout(200)
-            assert await page.evaluate(FREE) == [], f"{panel} hides the OK"
-            await put_away(page)
-            await until(page, lambda: not room._waiting())
-            if size == OWNER and panel == "chat":
-                await press("chat")
+        for i, (panel, sel) in enumerate(OPENED.items()):
+            for mine in (True, False):
+                g, s = clean(room)
+                own(g, "ESC_1")
+                g.P[s]["dev"] = [{"id": "XPTC_4", "ch": 1}]
+                g.Z["red"]["mon"] = [{"id": "ESC_1", "up": 0}]
+                g.ffdisc = g.ffdisc or [g.ffdeck.pop()]
+                on_top(room, "BFC_7")
+                o = 1 - s
+                if not mine or i % 2:  # every second time it is a bot's card, and then the player's turn
+                    g.turn, g.pending = g._new_turn(o), {"kind": "turn", "who": o}
+                room._step += 1
+                show(room)
+                if size != OWNER:
+                    await page.click("[data-a='tab|map']")
+                await press(panel)
+                await page.wait_for_selector(sel)
+                if mine and i % 2:
+                    g.turn, g.pending = g._new_turn(s), {"kind": "turn", "who": s}
+                    room._emit({"kind": "move", "seat": o, "events": [{"e": "ffcard", "s": o, "card": "BFC_7"}]})
+                else:
+                    happens(room, s if mine else o, [("ffcard", 1)])
+                await page.wait_for_selector(".okbtn", state="attached")
+                await page.wait_for_timeout(250)
+                if mine:
+                    assert await page.evaluate(FREE) == [], f"{panel} hides the OK"
+                else:
+                    await expect(page.locator(sel).first).to_be_visible()
+                await put_away(page)
+                await until(page, lambda: not unread(room))
+                await page.keyboard.press("Escape")
+                if await page.locator(".drawer").count() and size == OWNER:
+                    await press("chat")
 
     play(scene, size=size)
 
 
 def test_a_card_opened_over_the_news_gives_way_when_its_player_tries_to_go_on():
     async def scene(page: Page, room: Room) -> None:
-        s = seat_with(room)
-        on_top(room, "BFC_7")
-        happens(room, s, [("ffcard", 1)])
-        seat_with(room, gf=[{"id": "GFC_5", "ch": None}], gold=0)
+        s = seat_with(room, gf=[{"id": "GFC_5", "ch": None}], gold=0)
+        tell(room, {"e": "ffcard", "s": s, "card": "BFC_7"})
         await page.wait_for_selector(".okbtn")
         await page.click("#tray .gf6")
+        step = room._step
         await page.click(USE)
-        await expect(page.locator(".toast")).to_have_text("First press OK on what happened")
+        await expect(page.locator(".reveal.nudge")).to_have_count(1)
         await expect(page.locator(CARD)).to_have_count(0)
-        assert await page.evaluate(FREE) == []
+        assert await page.evaluate(FREE) == [] and room._step == step
+        await page.keyboard.press("Enter")  # the OK has the focus
+        await expect(page.locator(".reveal")).to_have_count(0)
 
     play(scene, size=OWNER)
 
@@ -957,7 +965,7 @@ def test_an_ok_pressed_while_the_connection_drops_is_not_asked_again():
             await page.wait_for_function(
                 "(n) => window.__ws.length > n && window.__ws.at(-1).readyState === 1", arg=before
             )
-            await until(page, lambda: not room._reading)
+            await until(page, lambda: not unread(room))
             await page.wait_for_timeout(500)
             await expect(page.locator(".okbtn")).to_have_count(0)
             assert await page.evaluate("window.__shown") == 0
@@ -965,28 +973,281 @@ def test_an_ok_pressed_while_the_connection_drops_is_not_asked_again():
     play(scene, size=OWNER)
 
 
-def test_the_table_waits_for_the_ok_of_the_player_it_happened_to():
+def test_a_reloaded_page_begins_with_the_first_thing_that_was_not_read():
     async def scene(page: Page, room: Room) -> None:
         _g, s = clean(room)
         show(room)
-        happens(room, s, [("ffcard", 1)])
-        await page.wait_for_selector(".okbtn")
-        await put_away_but_last(page)
-        await expect(page.locator(".rlines li").first).to_be_visible()
-        assert room._waiting()
-        await page.reload()  # a reloaded page has nothing to show, and still says that the table waits
-        await page.click(".modal2 .btn.pri")  # a browser that stored no name is asked for one
-        await page.wait_for_selector(".reveal.story .okbtn")
-        assert room._waiting()
-        await page.click(".reveal.story .okbtn")
+        drawn = ("BFC_7", "BFC_9", "BFC_28")
+        for card in drawn:
+            room._step += 1
+            room.game.P[1 - s]["gold"] += 1
+            line = f'Geralt draws the foul fate card "{C.FATE[card]["title"]}"'
+            room.game.lines = [(line, 1 - s)]
+            room._narrate()
+            room._emit(
+                {"kind": "move", "seat": 1 - s, "events": [{"e": "ffcard", "s": 1 - s, "card": card}], "lines": [line]}
+            )
+        gold = room.game.P[1 - s]["gold"]
+        rival = page.locator(f".hero[data-seat='{1 - s}'] .gold b")
+        news = page.locator(".reveal:not(.out)")
+        for i, card in enumerate(drawn):
+            for _ in range(2):  # before and after a reload
+                await expect(news).to_contain_text(C.FATE[card]["title"])
+                await expect(news.locator(".rlines")).to_contain_text(C.FATE[card]["title"])
+                await expect(rival).to_have_text(str(gold - 2 + i))  # the table as it was then
+                await expect(news.locator(".todo")).to_have_text(f"{2 - i} more to read" if i < 2 else "")
+                if not _:
+                    await until(page, lambda n=3 - i: unread(room) == n)
+                    await reload(page)
+            await news.locator(".okbtn").click()
         await expect(page.locator(".reveal")).to_have_count(0)
-        for _ in range(50):
-            if not room._waiting():
-                break
-            await page.wait_for_timeout(100)
-        assert not room._waiting()
+        await until(page, lambda: not unread(room))
+        await reload(page)
+        await expect(page.locator(".reveal")).to_have_count(0)
 
     play(scene)
+
+
+# ------------------------------------------------------------------ everybody at their own pace
+@contextlib.asynccontextmanager
+async def two_players(sizes: tuple[tuple[int, int], tuple[int, int]] = (OWNER, OWNER)) -> AsyncIterator:
+    """Two people at a table of two heroes, each with a page: (page, page), room."""
+    room = prepare("play", 3, 3, ("triss", "geralt"))
+    guest = room.join("e" * 32, "Anna")
+    room.seats[1].member_id, room.seats[1].bot, room.seats[1].agent, room.seats[1].name = guest.id, None, None, "Anna"
+    async with serving(game_app("witcher", delay_scale=0.0), room, free_port()) as url, async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=CHROME)
+        pages, errors = [], []
+        for token, (w, h) in zip((TOKEN, "e" * 32), sizes, strict=True):
+            context = await browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
+            page = await context.new_page()
+            page.set_default_timeout(PATIENCE)
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            await page.goto(url.split("?")[0] + f"?me={token}")
+            await page.wait_for_selector("#tbl .tray", state="attached")
+            if await page.locator(".rot-box .btn").count():
+                await page.click(".rot-box .btn")
+            pages.append(page)
+        expect.set_options(timeout=PATIENCE)
+        yield pages, room
+        assert not errors
+        await browser.close()
+
+
+@pytest.mark.parametrize("sizes", [(OWNER, OWNER), (PHONE, OWNER), (UPRIGHT, OWNER)], ids=str)
+def test_a_slow_reader_holds_up_nobody_and_reads_it_all_in_order(sizes):
+    """Anna draws a card at the end of the first player's turn, plays her whole turn and ends it, while the first player
+    has not pressed a single OK. Then they read all of it, one after the other, each with the table as it was."""
+
+    async def go() -> None:
+        async with two_players(sizes) as ((slow, fast), room):
+            g = room.game
+            g.stack.clear()
+            for p in g.P:
+                p.update(dev=[], gf=[], held=[], delayed=False, gold=5)
+                for row in p["rows"].values():
+                    row.update(ff=0, wd=0, tok=0)
+            for z in g.Z.values():
+                z.update(ff=0, mon=[])
+            anna = room.seats[1].member_id
+            on_top(room, "BFC_7")
+            g.turn = g._new_turn(0)
+            g.turn.update(n=2, acts=["travel", "rest"])
+            g.Z[g.region(0)]["ff"] = 1
+            g.pending, g.cont = {"kind": "turn", "who": 0}, ("menu",)
+            room._step += 1
+            show(room)
+            if sizes[0] != OWNER:
+                await slow.click("[data-a='tab|me']" if sizes[0] == PHONE else "[data-a='tab|map']")
+            await slow.click(
+                ".big.pri[data-a]"
+            )  # the first player ends the turn: a foul fate card, then it is Anna's turn
+            await until(slow, lambda: g.active == 1)
+            for page in (slow, fast):
+                await expect(page.locator(".reveal .rcards")).to_contain_text(C.FATE["BFC_7"]["title"])
+            assert await slow.locator(".calls").inner_text() == ""  # nobody waits for them
+            assert await fast.locator(".calls").inner_text() == "Your turn: the others wait"
+            await fast.click(".okbtn")
+            await until(fast, lambda: not unread(room, anna))
+            assert unread(room) == 1
+            # Anna plays: gold for her song, a rest, and a monster comes at the end of her turn
+            g.war = next(i for i in range(5) if D.WAR_TRACK[(i + 1) % 5] == "bronze")
+            for zone in g.Z.values():
+                zone.update(ff=0, mon=[])
+            for row in ("rest", "special"):
+                before = g.turn["n"]
+                await fast.click(f'#tray .arow5.go[data-key="ar-{row}"]')
+                await until(fast, lambda was=before: g.turn["n"] > was or g.pending["kind"] != "turn")
+                while g.pending["kind"] != "turn":
+                    room._apply(1, g.legal_actions(1)[0])
+            await fast.click(".big.pri[data-a]")
+            await until(fast, lambda: g.active == 0)  # the turn went round while the first player was still reading
+            monsters = ".zone4.look"
+            await expect(fast.locator(monsters)).to_have_count(1)
+            card = slow.locator(".reveal:not(.out)")
+            await expect(card).to_contain_text(C.FATE["BFC_7"]["title"])  # nothing was replaced or put away
+            await expect(slow.locator("#hdr .who .t")).to_have_text("Geralt's turn")  # the table as of what was read
+            assert await slow.locator(monsters).count() == 0
+            assert await slow.locator(".log, #stream").count() == 0
+            await expect(card.locator(".calls")).to_have_text("Your turn: the others wait")
+            n = unread(room)
+            assert n >= 2 and await card.locator(".todo").inner_text() == f"{n - 1} more to read"
+            assert await slow.evaluate(FREE) == [] and await unfit(slow) == []
+            order = []
+            for _ in range(n):
+                order.append(await card.inner_text())
+                await card.locator(".okbtn").click()
+                await slow.wait_for_timeout(500)
+            assert C.FATE["BFC_7"]["title"] in order[0] and "bronze monster" in order[-1]
+            await expect(slow.locator(".reveal, .bres")).to_have_count(0)
+            await until(slow, lambda: not unread(room))
+            await expect(slow.locator("#hdr .who .t")).to_have_text("Your turn")
+            await expect(slow.locator(monsters)).to_have_count(1)
+            assert await slow.locator(".arow5.go").count()
+
+    asyncio.run(go())
+
+
+def test_the_log_the_chat_and_who_is_here_while_a_player_is_behind():
+    async def go() -> None:
+        async with two_players() as ((slow, fast), room):
+            _g, s = clean(room)
+            show(room)
+            tell(room, {"e": "ffcard", "s": 1, "card": "BFC_7"})
+            await slow.click("#b3")
+            room._step += 1
+            room.game.lines = [("Geralt does what comes later", 1)]
+            room._narrate()
+            tell(room, {"e": "invcard", "s": 1, "card": "TMD_5"})
+            room.handle(room.seats[1].member_id, {"type": "chat", "text": "Take your time"})
+            await expect(slow.locator(".msg")).to_have_text("AnnaTake your time")
+            await expect(slow.locator("#stream")).not_to_contain_text("comes later")
+            await fast.close()
+            await expect(slow.locator(f".hero[data-seat='{1 - s}'] .away")).to_have_count(1)
+            await expect(slow.locator(".reveal:not(.out)")).to_contain_text(C.FATE["BFC_7"]["title"])
+            await slow.click(".okbtn")
+            await expect(slow.locator("#stream")).to_contain_text("comes later")
+            await expect(slow.locator(".reveal:not(.out)")).to_contain_text(C.INV["TMD_5"]["title"])
+            await expect(slow.locator(f".hero[data-seat='{1 - s}'] .away")).to_have_count(1)
+
+    asyncio.run(go())
+
+
+def test_the_outcome_goes_by_itself_for_who_pressed_resolve_and_waits_for_the_others():
+    async def go() -> None:
+        async with two_players() as ((mine, theirs), room):
+            for quick in (False, True):
+                g, _s = clean(room)
+                g.P[0]["dev"] = [{"id": "XPTC_4", "ch": 3}]
+                faces(g, "sword", "shield", "sword", "ritual")
+                resolve(room, C.INV["TMD_37"]["ops"], 0, card="TMD_37")
+                if g.pending["kind"] == "btstart":
+                    room._apply(0, {"t": "bgo"})
+                await mine.click(".v-battle .bgo .btn.pri:not([data-a*=bundo])")
+                await mine.wait_for_selector(".bres.fought")
+                assert await mine.locator(".okbtn").count() == 0
+                if quick:
+                    await mine.click(".bres.fought")  # a tap puts it away at once
+                    await expect(mine.locator(".bres")).to_have_count(0, timeout=1000)
+                else:
+                    await mine.wait_for_timeout(2000)
+                    await expect(mine.locator(".bres:not(.out)")).to_have_count(1)
+                    if g.pending["kind"] != "turn":
+                        await expect(
+                            mine.locator(".dock:not(.wait)").first
+                        ).to_be_hidden()  # what it asks comes after it
+                    await expect(mine.locator(".bres")).to_have_count(0, timeout=2500)
+                await until(mine, lambda: not unread(room))
+                await expect(theirs.locator(".bres.fought .okbtn")).to_have_count(1)
+                assert unread(room, room.seats[1].member_id) == 1
+                await put_away(theirs)
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT, (360, 640)])
+def test_a_card_and_the_dice_it_asks_for_share_one_window(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        lines = [f"Triss receives {i} purple leads and something else that takes a second line" for i in range(6)]
+        for card, what in (("TMD_38", rolled(s, "TMD_38")), ("TCD_2", None)):
+            events = [{"e": "invcard", "s": s, "card": card}]
+            if what:
+                events.append(what)
+            else:
+                enemy = {"att": 3, "def": 3, "sp": 0}
+                dice = [{"s": "b", "f": "sword"}] * 3
+                res = {"sw": 3, "sh": 0, "sp": 0, "sign": 0, "dg": 0}
+                events += [
+                    {"e": "battle", "s": s, "enemy": enemy, "title": "Monster On the Loose", "card": card, "by": None},
+                    {"e": "broll", "s": s, "dice": dice},
+                    {"e": "bresult", "s": s, "res": res, "won": 1},
+                ]
+            room._emit({"kind": "move", "seat": s, "events": events, "lines": lines})
+            await expect(page.locator(".bres.faced .bface .k3ti")).to_have_text(C.INV[card]["title"])
+            assert await page.locator(".bres .dcell").count() and await page.locator(".reveal").count() == 0
+            assert await unfit(page) == [] and await page.evaluate(FREE) == []
+            await page.click(".okbtn")
+            await expect(page.locator(".reveal, .bres")).to_have_count(0)
+
+    play(scene, size=size)
+
+
+HEAD = """[...document.querySelectorAll("#hdr > :is(.who, .pips, .btn)")].map((e) => e.getBoundingClientRect())
+  .filter((r) => r.width).map((r) => [r.x, r.y, r.width])"""
+
+
+@pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT, (667, 375), (360, 640)])
+def test_the_war_track_and_your_good_fortune_card_are_notes_until_you_act(size):
+    async def scene(page: Page, room: Room) -> None:
+        s = seat_with(room)
+        await page.evaluate("document.fonts.ready.then(() => 0)")
+        head = await page.evaluate(HEAD)
+        war = ["The war track advances to a foul fate token", "A foul fate token appears in the red region"]
+        event = {"kind": "move", "seat": 1 - s, "events": [{"e": "war", "pos": 1}], "lines": war}
+        room._emit(event)
+        room._emit({"kind": "move", "seat": s, "events": [{"e": "gfdraw", "s": s, "card": "GFC_5"}], "lines": []})
+        notes = page.locator(".note")
+        await expect(notes).to_have_count(2)
+        assert await page.evaluate(HEAD) == head  # they take only what is free there
+        assert await notes.first.text_content() == "War track: foul fate token in the red region"
+        assert C.GOOD["GFC_5"]["title"] in (await notes.last.text_content() or "")
+        assert await page.locator(".okbtn").count() == 0 and await unfit(page) == []
+        await until(page, lambda: not unread(room))
+        room._emit(event)
+        await page.wait_for_timeout(3500)
+        await expect(notes).to_have_count(2)  # where the war track stands now is said once
+        await notes.last.click()
+        await expect(page.locator(".v-zoom .k3ti")).to_have_text(C.GOOD["GFC_5"]["title"])
+        await page.keyboard.press("Escape")
+        if size in (PHONE, (667, 375)):
+            await page.click("[data-a='tab|me']")
+        await page.click('#tray .arow5.go[data-key="ar-rest"]')
+        await expect(notes).to_have_count(0)
+        # a monster that comes is news
+        tell(room, {"e": "war", "pos": 2}, {"e": "mon_in", "reg": "red", "tier": "bronze", "up": 0, "card": None})
+        await expect(page.locator(".reveal.story .okbtn")).to_have_count(1)
+        await expect(notes).to_have_count(0)
+
+    play(scene, size=size)
+
+
+@pytest.mark.parametrize("size", [PHONE, UPRIGHT])
+def test_news_waits_while_the_log_covers_a_phone_and_the_map_tab_says_so(size):
+    async def scene(page: Page, room: Room) -> None:
+        g, s = clean(room)
+        g.turn, g.pending = g._new_turn(1 - s), {"kind": "turn", "who": 1 - s}
+        show(room)
+        await page.click("[data-a='tab|log']")
+        await page.fill("#chatin", "One mo")
+        room._emit({"kind": "move", "seat": 1 - s, "events": [{"e": "ffcard", "s": 1 - s, "card": "BFC_7"}]})
+        await expect(page.locator("[data-a='tab|map'].need")).to_have_count(1)
+        await expect(page.locator(".reveal")).to_be_hidden()
+        assert await page.input_value("#chatin") == "One mo"
+        await page.click("[data-a='tab|map']")
+        await expect(page.locator(".reveal")).to_be_visible()
+
+    play(scene, size=size)
 
 
 def full_moon(room: Room) -> None:
