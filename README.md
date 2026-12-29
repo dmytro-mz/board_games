@@ -1,6 +1,6 @@
 # Game night
 
-Twenty-two board games in one place, played in the browser with friends and bots. One person runs a small Python server;
+Twenty-three board games and a stack of nonograms in one place, played in the browser with friends and bots. One person runs a small Python server;
 everyone else opens one link, votes for a game, and plays.
 
 | Game | Players | Bots | Kind |
@@ -28,6 +28,7 @@ everyone else opens one link, votes for a game, and plays.
 | 7 Wonders Duel | 2 | yes | competitive |
 | Sky Team | 2 | no | co-op |
 | The Crew: Mission Deep Sea | 3–5 | yes | co-op |
+| Nonograms | 1+ | no | solo, side by side |
 
 ## Quick start
 

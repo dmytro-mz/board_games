@@ -18,7 +18,7 @@ from pathlib import Path
 import uvicorn
 from playwright.async_api import Browser, Page, async_playwright
 
-from boardgames.games import GAME_KEYS
+from boardgames.games import GAME_KEYS, load_games
 from boardgames.server import create_app
 
 
@@ -89,7 +89,8 @@ async def check(base: str, games: list[str], size: tuple[int, int], shots: Path)
         # the tiles are sorted by BGG rating, best first, by default
         tiles = await ann.page.locator(".tiles .tile .fact:has-text('/ 10')").all_inner_texts()
         ratings = [float(t.split()[1]) for t in tiles]
-        assert len(ratings) == len(GAME_KEYS) and ratings == sorted(ratings, reverse=True), ratings
+        rated = sum(1 for g in load_games().values() if g.rating)  # a game BGG doesn't list has no rating chip
+        assert len(ratings) == rated and ratings == sorted(ratings, reverse=True), ratings
 
         for i, key in enumerate(games):
             # level 2: Bob votes for the game, Ann votes for another one first (a tie), then for the same one

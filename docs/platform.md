@@ -19,7 +19,7 @@ src/boardgames/          the platform (one package)
   static/                the room page (index.html, app.js, style.css, thumbs/<game>.avif)
   static/shared/         modules games import: platform.js (identity, URLs, leaveRoom, frameLoop),
                          dom.js (h/s/morph/toast/dialog)
-src/<game>/              one top-level package per game: avenue azul blokus carcassonne cascadia codenames crew flip7 harmonies karak lostcities lotrduel
+src/<game>/              one top-level package per game: avenue azul blokus carcassonne cascadia codenames crew flip7 harmonies karak lostcities lotrduel nonograms
                          pandemic phase10 catan skyjo skyteam splendor sumo toybattle ttr wizard wondersduel. Inside: game/ (pure rules engine), bots/, web/room.py, web/spec.py,
                          web/static/ (vanilla JS client), cli.py (bot tools), plus game-specific bits (rl/, nn/…).
                          Each has its own CLAUDE.md with the game's invariants.
@@ -84,4 +84,4 @@ Inside a game: `game/` ← `bots/` ← `web/`; never import upwards.
   runs in a thread under `drive()`). Search bots with a time budget use `think_apart` (a worker process, so they
   neither hold the GIL against the event loop nor share a core); call `prewarm_bots()` when one sits down.
 - Training (torch, tensorboard…) stays in the optional `train` dependency group; playing needs only numpy.
-- Scratch output (`shots/`, `runs/`, `logs/`, `tmp/`, `progress.json`) is gitignored.
+- Scratch output (`shots/`, `runs/`, `logs/`, `tmp/`, `progress.json`, `nonograms_progress/`) is gitignored.

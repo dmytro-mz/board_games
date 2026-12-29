@@ -74,7 +74,7 @@ function playersLabel(g) {
   return `${g.min_players}–${g.max_players} players`;
 }
 
-const KIND = { coop: "Co-op", teams: "Teams", versus: "Competitive" };
+const KIND = { coop: "Co-op", teams: "Teams", versus: "Competitive", solo: "Solo, side by side" };
 
 function fits(g, people, noBots) {
   if (people > g.max_players) return false;

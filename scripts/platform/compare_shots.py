@@ -34,6 +34,7 @@ STAGES = {
     "codenames": ["lobby", "clue", "guess", "over"],
     "harmonies": ["lobby", "take", "place", "over"],
     "karak": ["lobby", "play"],
+    "nonograms": ["lobby", "play", "over"],
     "lostcities": ["lobby", "play", "draw", "round", "over"],
     "pandemic": ["lobby", "play", "draw", "over"],
     "phase10": ["lobby", "play"],

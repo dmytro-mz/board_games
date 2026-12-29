@@ -39,6 +39,7 @@ module-name = [
     "karak",
     "lostcities",
     "lotrduel",
+    "nonograms",
     "pandemic",
     "phase10",
     "skyjo",
