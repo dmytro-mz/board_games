@@ -135,6 +135,11 @@ const ICONS = {
   engine: `<circle r="12" fill="none" stroke="currentColor" stroke-width="2.6"/><circle r="3" fill="currentColor"/><path d="M0,-3 L4,-11 M3,0 L11,3 M0,3 L-4,11 M-3,0 L-11,-3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
   coffee: `<path d="M-9,-6 H7 V6 Q7,12 1,12 H-3 Q-9,12 -9,6Z M7,-3 H10 Q13,-3 13,1 Q13,5 9,5 H7" fill="none" stroke="currentColor" stroke-width="2.4"/>`,
 };
+const corners = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+/** The header's full screen button: corners pointing out to enter, pointing in to leave. */
+export const fullscreenIcon = (on) =>
+  corners(on ? "M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5" : "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5");
+
 export const icon = (name, x, y, s = 1, color = "#fff", op = 1) =>
   `<g transform="translate(${x} ${y}) scale(${s})" style="color:${color}" opacity="${op}">${ICONS[name] || ""}</g>`;
 
