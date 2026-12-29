@@ -57,15 +57,14 @@ h1{margin:0;line-height:0}
 .back:hover{color:var(--ink);text-decoration:underline}
 #title{font-size:18px;font-weight:600;line-height:22px;height:44px;display:flex;align-items:flex-end;overflow:hidden}
 .meta{color:var(--soft);font-size:13px;margin-top:4px;white-space:nowrap}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 .mode{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;color:var(--soft)}
 .mode i{display:block;width:100%;aspect-ratio:1;border:1.5px solid var(--line);background:var(--sheet);position:relative}
 .mode:hover i{border-color:var(--soft)}
 .mode[aria-pressed=true]{color:var(--ink);font-weight:700}
 .mode[aria-pressed=true] i{border:3px solid var(--ink)}
 .mode svg{position:absolute;inset:0;width:100%;height:100%}
-#modename{font-size:13px;color:var(--soft);height:36px;margin-top:8px}
-#modename b{color:var(--ink)}
+#modename{font-size:14px;font-weight:600;height:20px;margin-top:8px}
 .tools{display:flex;flex-direction:column}
 .tool{display:flex;gap:10px;align-items:center;min-height:30px;text-align:left}
 .tool kbd{font:600 12px/20px inherit;font-family:inherit;width:22px;height:22px;border:1.5px solid var(--soft);text-align:center;flex:none}
@@ -73,6 +72,7 @@ h1{margin:0;line-height:0}
 .tool:hover kbd{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
 .tool:disabled{opacity:.4;cursor:default;text-decoration:none}
 #msg{margin-top:auto;height:76px;font-size:14px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+.filters .cta{width:auto;padding:0 16px;min-height:37px}
 .cta{display:block;background:var(--ink);color:var(--sheet);padding:9px 14px;font-weight:600;width:100%;text-align:center}
 
 /* mockup strip, not part of the game */
@@ -88,7 +88,7 @@ h1{margin:0;line-height:0}
   .filters{margin-left:0}
   #tiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
   #game{flex-direction:column}
-  #side{width:auto;padding:12px 16px 0;display:grid;grid-template-columns:minmax(130px,1fr) 156px minmax(0,270px);gap:4px 20px;align-items:start}
+  #side{width:auto;padding:12px 16px 0;display:grid;grid-template-columns:minmax(130px,1fr) 190px minmax(0,270px);gap:4px 20px;align-items:start}
   .back{grid-column:1;grid-row:1;justify-self:start}
   #info{grid-column:1;grid-row:2}
   #title{height:auto;font-size:17px;white-space:nowrap}
@@ -98,7 +98,7 @@ h1{margin:0;line-height:0}
   .cta{width:auto;padding:4px 12px}
 }
 @media (max-width:560px){
-  #side{grid-template-columns:1fr 150px}
+  #side{grid-template-columns:1fr 180px}
   .tools{grid-column:1/3;grid-row:3;grid-template-columns:1fr 1fr 1fr;font-size:13px}
   .tool{gap:6px}
   #msg{grid-column:1/3}
@@ -114,6 +114,7 @@ h1{margin:0;line-height:0}
       <div class="filters">
         <div class="seg" id="seg"></div>
         <label class="check"><input type="checkbox" id="hide"> Hide done</label>
+        <button class="cta" id="random">Random puzzle</button>
       </div>
     </div>
     <div id="tiles"></div>
@@ -283,14 +284,14 @@ let G = null, tick = 0;
 function open(p, g) {
   leaveGame();
   const s = save[p.t] || {sec: 0};
-  G = {p, g: Uint8Array.from(g || s.g || new Array(p.w * p.h).fill(0)), sec: s.sec, tool: FILL, dot: false, past: [], next: [], drag: null, hover: null, hint: null, wrong: null, zoom: 1, sx: 0, sy: 0, solved: false, fade: 0};
+  G = {p, g: Uint8Array.from(g || s.g || new Array(p.w * p.h).fill(0)), sec: s.sec, tool: FILL, before: FILL, num: {...(!g && s.num)}, nd: null, past: [], next: [], drag: null, hover: null, hint: null, wrong: null, zoom: 1, sx: 0, sy: 0, solved: false, fade: 0};
   if (s.done && !g) { G.solved = true; G.fade = 1; }
   $("lobby").hidden = true; $("game").hidden = false;
   $("title").textContent = p.t; $("meta").textContent = `${p.w}×${p.h} · ${p.level}`; $("by").textContent = `by ${p.by}`;
   derive(); layout(); side(); say(G.solved ? "" : "");
   if (G.solved) finishedMsg(); else tick = setInterval(() => { if (!document.hidden) { G.sec++; progress(); } }, 1000);
 }
-function leaveGame() { clearInterval(tick); if (G && !G.solved && G.g.some(v => v)) { save[G.p.t] = {sec: G.sec, g: Array.from(G.g)}; store(); } G = null; }
+function leaveGame() { clearInterval(tick); if (G && !G.solved && G.g.some(v => v)) { save[G.p.t] = {sec: G.sec, g: Array.from(G.g), num: G.num}; store(); } G = null; }
 
 /* Finished lines, the crosses they bring, and which numbers are crossed off: all derived from the cells. */
 function derive() {
@@ -305,13 +306,15 @@ function derive() {
     const cells = idx.map(i => shown[i]);
     walk(cells, clue, k => o[k] = true); walk(cells.reverse(), [...clue].reverse(), k => o[clue.length - 1 - k] = true); return o;
   };
-  G.rowOff = p.R.map((c, y) => off(c, line(true, y), G.rowDone[y])); G.colOff = p.C.map((c, x) => off(c, line(false, x), G.colDone[x]));
+  /* a number crossed or un-crossed by hand wins over the automatic one, until its line is finished */
+  const hand = (row, l, o, done) => o.map((v, i) => done || (G.num[(row ? "r" : "c") + l + "." + i] ?? v));
+  G.rowOff = p.R.map((c, y) => hand(true, y, off(c, line(true, y), G.rowDone[y]), G.rowDone[y])); G.colOff = p.C.map((c, x) => hand(false, x, off(c, line(false, x), G.colDone[x]), G.colDone[x]));
 }
 function commit(ch) {
   if (!ch.length) return;
   G.past.push(ch); G.next = []; put(ch, 2);
 }
-function put(ch, k) { for (const c of ch) G.g[c[0]] = c[k]; G.hint = G.wrong = null; derive(); say(""); progress(); side(); if (G.rowDone.every(Boolean) && G.colDone.every(Boolean)) finish(); draw(); }
+function put(ch, k) { for (const c of ch) typeof c[0] === "string" ? G.num[c[0]] = c[k] : G.g[c[0]] = c[k]; G.hint = G.wrong = null; derive(); say(""); progress(); side(); if (G.rowDone.every(Boolean) && G.colDone.every(Boolean)) finish(); draw(); }
 function undo() { const c = G.past.pop(); if (c) { G.next.push(c); put(c, 1); } }
 function redo() { const c = G.next.pop(); if (c) { G.past.push(c); put(c, 2); } }
 const swapDots = v => { const ch = []; G.g.forEach((c, i) => { if (c === DOT) ch.push([i, DOT, v]); }); commit(ch); };
@@ -344,13 +347,12 @@ function zoom(d) { if (!G) return; G.zoom = Math.min(3, Math.max(1, G.zoom + d *
 
 /* ---------- side panel ---------- */
 const GL = {[FILL]: '<rect x="13" y="13" width="24" height="24" fill="currentColor"/>', [CROSS]: '<path d="M15 15l20 20M35 15L15 35" stroke="currentColor" stroke-width="3"/>', [EMPTY]: '<rect x="14" y="14" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"/>', [DOT]: '<circle cx="25" cy="25" r="5.5" fill="currentColor"/>'};
-const MODES = [[FILL, "Filled", 1], [CROSS, "Cancel", 2], [EMPTY, "White", 3]];
-function pick(t) { if (G.tool === t) G.dot = !G.dot; else { G.tool = t; G.dot = false; } side(); draw(); }
+const MODES = [[FILL, "Filled", 1], [CROSS, "Cancel", 2], [EMPTY, "White", 3], [DOT, "Dot", 4]];
+function pick(t) { if (G.tool !== t) { G.before = t === DOT ? G.tool : FILL; G.tool = t; } else if (t === DOT) G.tool = G.before; else { G.before = t; G.tool = DOT; } side(); draw(); }
 const TOOLS = [["Q", "Clear all dots", () => swapDots(EMPTY), null, () => G.g.includes(DOT)], ["W", "Dots to filled", () => swapDots(FILL), "ink", () => G.g.includes(DOT)], ["Z", "Undo", undo, "undo", () => G.past.length], ["Y", "Redo", redo, "undo", () => G.next.length], ["H", "Hint", hint, "hint"], ["C", "Check", check, "check"], ["+", "Zoom in", () => zoom(1), "zoom", () => G.zoom < 3], ["−", "Zoom out", () => zoom(-1), "zoom", () => G.zoom > 1]];
 function side() {
-  $("modes").replaceChildren(...MODES.map(([t, name, key]) => { const on = G.tool === t, b = document.createElement("button"); b.className = "mode"; b.ariaPressed = on; b.ariaLabel = on && G.dot ? "Dot" : name; b.innerHTML = `<i><svg viewBox="0 0 50 50">${GL[on && G.dot ? DOT : t]}</svg></i>${key}`; b.onclick = () => pick(t); return b; }));
-  const m = MODES.find(m => m[0] === G.tool);
-  $("modename").innerHTML = G.dot ? `<b>Dot</b>, a mark for yourself.<br>${m[2]} again: back to ${m[1].toLowerCase()}` : `<b>${m[1]}</b><br>${m[2]} again: dot`;
+  $("modes").replaceChildren(...MODES.map(([t, name, key]) => { const on = G.tool === t, b = document.createElement("button"); b.className = "mode"; b.ariaPressed = on; b.ariaLabel = name; b.innerHTML = `<i><svg viewBox="0 0 50 50">${GL[t]}</svg></i>${key}`; b.onclick = () => pick(t); return b; }));
+  $("modename").textContent = MODES.find(m => m[0] === G.tool)[1];
   $("tools").replaceChildren(...TOOLS.filter(t => !t[3] || opt[t[3]]).map(([k, name, fn, , live]) => { const b = document.createElement("button"); b.className = "tool"; b.innerHTML = `<kbd>${k}</kbd>${name}`; b.disabled = G.solved && !"+−".includes(k) || !!(live && !live()); b.onclick = () => { fn(); if (G) side(); }; return b; }));
   progress();
 }
@@ -407,7 +409,7 @@ function draw() {
       x.globalAlpha = now[i] === FILL ? 1 : f; if (now[i] === FILL && G.solved) x.fillRect(px + f, py + f, c + 1 - f, c + 1 - f); else cell(now[i], px, py, c);
     }
     x.globalAlpha = 1;
-    if (!G.drag && G.hover && !G.solved && !now[G.hover.y * p.w + G.hover.x]) { x.globalAlpha = .3; cell(G.dot ? DOT : G.tool, OX + G.hover.x * c, OY + G.hover.y * c, c); x.globalAlpha = 1; }
+    if (!G.drag && G.hover && !G.solved && !now[G.hover.y * p.w + G.hover.x]) { x.globalAlpha = .3; cell(G.tool, OX + G.hover.x * c, OY + G.hover.y * c, c); x.globalAlpha = 1; }
   });
   /* lines */
   x.globalAlpha = f;
@@ -423,13 +425,21 @@ function draw() {
   for (let i = 5; i <= p.w; i += 5) { const a = OX + i * c; if (a > X && a <= X + vw + 1) x.fillText(i, a, Y + vh + 13); }
   x.textAlign = "left"; for (let i = 5; i <= p.h; i += 5) { const b = OY + i * c; if (b > Y && b <= Y + vh + 1) x.fillText(i, X + vw + 7, b); }
   /* numbers */
+  const live = (row, l, i, off) => G.nd && G.nd.btn !== 2 && G.nd.row === row && G.nd.l === l && picked().includes(i) ? G.nd.val || (row ? G.rowDone : G.colDone)[l] : off;
   const num = (n, off, a, b) => { x.globalAlpha = f * (off ? .5 : 1); x.fillText(n, a, b); if (off) { const s = c * .36; x.globalAlpha = f * .5; x.beginPath(); x.moveTo(a - s, b + s * .45); x.lineTo(a + s, b - s * .45); x.stroke(); } };
   x.fillStyle = x.strokeStyle = INK; x.lineWidth = 1; x.textAlign = "center"; x.font = font(Math.max(6, c * .68), 600);
-  zone(X - cw, Y, cw, vh, () => p.R.forEach((r, y) => { const b = OY + (y + .5) * c + 1; if (!r.length) num(0, true, X - L.rs * .6, b); r.forEach((n, i) => num(n, G.rowOff[y][i], X - (r.length - i - .5) * L.rs - .1 * c, b)); }));
-  zone(X, Y - ch, vw, ch, () => p.C.forEach((r, q) => { const a = OX + (q + .5) * c + .5; if (!r.length) num(0, true, a, Y - L.cs * .5); r.forEach((n, i) => num(n, G.colOff[q][i], a, Y - (r.length - i - .5) * L.cs - .05 * c)); }));
+  zone(X - cw, Y, cw, vh, () => p.R.forEach((r, y) => { const b = OY + (y + .5) * c + 1; if (!r.length) num(0, true, X - L.rs * .6, b); r.forEach((n, i) => num(n, live(true, y, i, G.rowOff[y][i]), X - (r.length - i - .5) * L.rs - .1 * c, b)); }));
+  zone(X, Y - ch, vw, ch, () => p.C.forEach((r, q) => { const a = OX + (q + .5) * c + .5; if (!r.length) num(0, true, a, Y - L.cs * .5); r.forEach((n, i) => num(n, live(false, q, i, G.colOff[q][i]), a, Y - (r.length - i - .5) * L.cs - .05 * c)); }));
   x.globalAlpha = 1;
   /* corner picture */
   if (opt.mini && !G.solved && G.shown.includes(FILL)) { const m = Math.floor(Math.min(4, (cw - 12) / p.w, (ch - 12) / p.h) * 2) / 2; if (m >= 1) { const a = Math.round(X - cw + (cw - m * p.w) / 2), b = Math.round(Y - ch + (ch - m * p.h) / 2); x.fillStyle = SHEET; x.fillRect(a - 3, b - 3, m * p.w + 6, m * p.h + 6); x.fillStyle = INK; G.shown.forEach((v, i) => { if (v === FILL) x.fillRect(a + i % p.w * m, b + Math.floor(i / p.w) * m, m, m); }); } }
+  const badge = (n, bx, by, bw, bh) => { x.fillStyle = PAPER; x.fillRect(bx - 2, by - 2, bw + 4, bh + 4); x.fillStyle = INK; x.fillRect(bx, by, bw, bh); x.fillStyle = SHEET; x.font = font(17, 700); x.textAlign = "center"; x.fillText(n, bx + bw / 2, by + bh / 2 + 1.5); };
+  /* picked numbers; held with the right button: the space they need (sum + count - 1) */
+  if (G.nd) {
+    const n = G.nd, clue = (n.row ? p.R : p.C)[n.l], s = picked(), a = clue.length - s.at(-1) - 1, b = clue.length - s[0], bw = 36, bh = 26; x.strokeStyle = INK; x.lineWidth = 2;
+    const [rx, ry, rw, rh] = n.row ? [X - b * L.rs - .1 * c, OY + n.l * c, (b - a) * L.rs, c + 1] : [OX + n.l * c, Y - b * L.cs - .05 * c, c + 1, (b - a) * L.cs]; x.strokeRect(rx, ry, rw, rh);
+    if (n.btn === 2) { const need = s.reduce((v, i) => v + clue[i], 0) + s.length - 1; n.row ? badge(need, rx + rw / 2 - bw / 2, ry - bh - 8 < 2 ? ry + rh + 8 : ry - bh - 8, bw, bh) : badge(need, rx + rw + 8, ry + rh / 2 - bh / 2, bw, bh); }
+  }
   /* mistakes, then the live line and its length */
   if (G.wrong) { x.strokeStyle = INK; x.lineWidth = 2; for (const i of G.wrong) { x.beginPath(); x.arc(OX + (i % p.w + .5) * c, OY + (Math.floor(i / p.w) + .5) * c, c * .85, 0, 7); x.strokeStyle = SHEET; x.lineWidth = 5; x.stroke(); x.strokeStyle = INK; x.lineWidth = 2; x.stroke(); } }
   if (G.drag) {
@@ -438,12 +448,27 @@ function draw() {
     if (s.length > 1) {
       const across = y0 === y1, end = {x: b % p.w, y: Math.floor(b / p.w)}, bw = 36, bh = 26; let bx, by;
       if (across) { bx = OX + (end.x + .5) * c - bw / 2; by = OY + y0 * c - bh - 10; if (by < 2) by = OY + (y0 + 1) * c + 10; } else { bx = OX + (x0 + 1) * c + 10; by = OY + (end.y + .5) * c - bh / 2; if (bx + bw > W - 2) bx = OX + x0 * c - bw - 10; }
-      x.fillStyle = PAPER; x.fillRect(bx - 2, by - 2, bw + 4, bh + 4); x.fillStyle = INK; x.fillRect(bx, by, bw, bh); x.fillStyle = SHEET; x.font = font(17, 700); x.textAlign = "center"; x.fillText(s.length, bx + bw / 2, by + bh / 2 + 1.5);
+      badge(s.length, bx, by, bw, bh);
     }
   }
 }
 
 /* ---------- input ---------- */
+/* The number under the pointer: {row, l: line, i: index in its clue}. With `on` (a drag), the nearest one in that line. */
+function numAt(e, on) {
+  const r = cv.getBoundingClientRect(), a = e.clientX - r.left, b = e.clientY - r.top;
+  const row = on ? on.row : a < L.X && a >= L.X - L.cw && b >= L.Y && b < L.Y + L.vh;
+  if (!on && !row && !(b < L.Y && b >= L.Y - L.ch && a >= L.X && a < L.X + L.vw)) return null;
+  const l = on ? on.l : Math.floor((row ? b - L.Y + G.sy : a - L.X + G.sx) / L.c), clue = (row ? G.p.R : G.p.C)[l]; if (!clue?.length) return null;
+  let i = clue.length - 1 - Math.floor(row ? (L.X - .1 * L.c - a) / L.rs : (L.Y - b) / L.cs);
+  if (!on && i < 0) return null;
+  return {row, l, i: Math.max(0, Math.min(clue.length - 1, i))};
+}
+const picked = () => { const n = G.nd; return Array.from({length: Math.abs(n.i - n.i0) + 1}, (_, k) => Math.min(n.i, n.i0) + k); };
+function endNumbers() {
+  const n = G.nd, off = (n.row ? G.rowOff : G.colOff)[n.l], done = (n.row ? G.rowDone : G.colDone)[n.l], ch = n.btn === 2 || done ? [] : picked().filter(i => off[i] !== n.val).map(i => { const k = (n.row ? "r" : "c") + n.l + "." + i; return [k, G.num[k], n.val]; });
+  G.nd = null; ch.length ? commit(ch) : draw();
+}
 function at(e, clamp) {
   const r = cv.getBoundingClientRect(), a = e.clientX - r.left, b = e.clientY - r.top; let i = Math.floor((a - L.X + G.sx) / L.c), j = Math.floor((b - L.Y + G.sy) / L.c);
   if (!clamp && (a < L.X || b < L.Y || a >= L.X + L.vw || b >= L.Y + L.vh)) return null;
@@ -451,18 +476,23 @@ function at(e, clamp) {
 }
 cv.addEventListener("pointerdown", e => {
   if (!G || G.solved) return;
-  if (G.drag) { G.drag = null; draw(); return; }
-  if (e.button === 1 || (e.button === 2 && !opt.right)) return;
+  if (G.drag || G.nd) { G.drag = G.nd = null; draw(); return; }
+  if (e.button === 1) return;
+  const n = numAt(e);
+  if (n) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {} G.nd = {...n, i0: n.i, btn: e.button, val: !(n.row ? G.rowOff : G.colOff)[n.l][n.i]}; draw(); return; }
+  if (e.button === 2 && !opt.right) return;
   const q = at(e); if (!q) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {}
-  G.drag = {x0: q.x, y0: q.y, ...q, v: e.button === 2 ? CROSS : G.dot ? DOT : G.tool, btn: e.button}; draw();
+  G.drag = {x0: q.x, y0: q.y, ...q, v: e.button === 2 ? CROSS : G.tool, btn: e.button}; draw();
 });
 cv.addEventListener("pointermove", e => {
   if (!G || G.solved) return;
   if (G.drag) { const q = at(e, true); if (q.x !== G.drag.x || q.y !== G.drag.y) { Object.assign(G.drag, q); draw(); } return; }
+  if (G.nd) { const n = numAt(e, G.nd); if (n.i !== G.nd.i) { G.nd.i = n.i; draw(); } return; }
+  cv.style.cursor = numAt(e) ? "pointer" : "";
   const q = at(e), o = G.hover; if (q?.x !== o?.x || q?.y !== o?.y) { G.hover = q; draw(); }
 });
-cv.addEventListener("pointerup", e => { if (!G?.drag || e.button !== G.drag.btn) return; const ch = stroke(); G.hover = e.pointerType === "touch" ? null : at(e); G.drag = null; ch.length ? commit(ch) : draw(); });
-cv.addEventListener("pointercancel", () => { if (G) { G.drag = null; draw(); } });
+cv.addEventListener("pointerup", e => { if (G?.nd) { if (e.button === G.nd.btn) endNumbers(); return; } if (!G?.drag || e.button !== G.drag.btn) return; const ch = stroke(); G.hover = e.pointerType === "touch" ? null : at(e); G.drag = null; ch.length ? commit(ch) : draw(); });
+cv.addEventListener("pointercancel", () => { if (G) { G.drag = G.nd = null; draw(); } });
 cv.addEventListener("pointerleave", () => { if (G && !G.drag) { G.hover = null; draw(); } });
 cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("wheel", e => { if (!G || G.zoom === 1) return; e.preventDefault(); e.shiftKey ? pan(e.deltaY || e.deltaX, 0) : pan(e.deltaX, e.deltaY); }, {passive: false});
@@ -470,15 +500,17 @@ addEventListener("keydown", e => {
   if (!G || e.altKey) return;
   const mod = e.metaKey || e.ctrlKey, c = e.code;
   if (mod && c !== "KeyZ") return;
-  if (c === "Escape") { if (G.drag) { G.drag = null; draw(); } return; }
-  if (G.solved || G.drag) return;
-  const go = {Digit1: () => pick(FILL), Digit2: () => pick(CROSS), Digit3: () => pick(EMPTY), Numpad1: () => pick(FILL), Numpad2: () => pick(CROSS), Numpad3: () => pick(EMPTY),
+  if (c === "Escape") { if (G.drag || G.nd) { G.drag = G.nd = null; draw(); } return; }
+  if (G.solved || G.drag || G.nd) return;
+  const go = {Digit1: () => pick(FILL), Digit2: () => pick(CROSS), Digit3: () => pick(EMPTY), Digit4: () => pick(DOT), Numpad4: () => pick(DOT), Numpad1: () => pick(FILL), Numpad2: () => pick(CROSS), Numpad3: () => pick(EMPTY),
     KeyQ: () => swapDots(EMPTY), KeyW: () => opt.ink && swapDots(FILL), KeyZ: () => opt.undo && (e.shiftKey ? redo() : undo()), KeyY: () => opt.undo && redo(), KeyH: () => opt.hint && hint(), KeyC: () => opt.check && check(), Equal: () => opt.zoom && zoom(1), Minus: () => opt.zoom && zoom(-1)}[c];
   if (go && !(e.repeat && /Digit|Numpad/.test(c))) { e.preventDefault(); go(); if (G) side(); }
 });
+/* A random puzzle of the chosen size: an untouched one, else an unfinished one, else any. */
+$("random").onclick = () => { const all = P.filter(p => size === "All" || p.size === size), pool = [all.filter(p => !save[p.t]), all.filter(p => !save[p.t]?.done), all].find(a => a.length); open(pool[Math.floor(Math.random() * pool.length)]); };
 $("back").onclick = lobby; $("hide").onchange = lobby;
 new ResizeObserver(() => layout()).observe($("stage"));
-addEventListener("pagehide", () => { if (G && !G.solved) { save[G.p.t] = {sec: G.sec, g: Array.from(G.g)}; store(); } });
+addEventListener("pagehide", () => { if (G && !G.solved) { save[G.p.t] = {sec: G.sec, g: Array.from(G.g), num: G.num}; store(); } });
 
 /* ---------- mockup strip ---------- */
 const DEMO = "Mr Cool";
