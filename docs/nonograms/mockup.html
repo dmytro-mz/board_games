@@ -381,6 +381,24 @@ function stroke() {
   const a = G.drag; if (!a) return []; const cells = sel(), from = G.shown[cells[0]], v = a.v;
   return cells.filter(i => { const o = G.shown[i]; return v === EMPTY || (v === DOT ? o === EMPTY || o === DOT : v === FILL ? o !== CROSS || from === CROSS : o !== FILL || from === FILL); }).filter(i => G.g[i] !== v).map(i => [i, G.g[i], v]);
 }
+/* The live line: its ends (grown over filled cells it touches) and the number shown. While filling, that number is the
+   whole filled run at the pointer, old cells included; for the other tools it is the cells selected. */
+function span() {
+  const s = sel(), {w, h} = G.p, now = Uint8Array.from(G.shown); for (const [i, , v] of stroke()) now[i] = v;
+  const pos = i => ({x: i % w, y: Math.floor(i / w)}), a = pos(s[0]), b = pos(s.at(-1)), fill = G.drag.v === FILL;
+  const along = row => {
+    const line = Array.from({length: row ? w : h}, (_, i) => now[row ? a.y * w + i : i * w + a.x] === FILL), from = row ? a.x : a.y, to = row ? b.x : b.y;
+    let lo = Math.min(from, to), hi = Math.max(from, to), n = hi - lo + 1;
+    if (fill) {
+      let e = to; while (e !== from && !line[e]) e += Math.sign(from - to);
+      if (line[e]) { let p = e, q = e; while (line[p - 1]) p--; while (line[q + 1]) q++; n = q - p + 1; }
+      while (line[lo] && line[lo - 1]) lo--; while (line[hi] && line[hi + 1]) hi++;
+    }
+    return {row, lo, hi, n, end: b, ...(row ? {x0: lo, x1: hi, y0: a.y, y1: a.y} : {x0: a.x, x1: a.x, y0: lo, y1: hi})};
+  };
+  if (s.length > 1) return along(a.y === b.y);
+  const r = along(true), c = along(false); return c.n > r.n ? c : r;
+}
 function cell(v, px, py, c) {
   if (v === FILL) { x.fillRect(px + 1, py + 1, c - 1, c - 1); }
   else if (v === CROSS) { const k = c * .3; const al = x.globalAlpha; x.globalAlpha = al * .5; x.lineWidth = Math.max(1, c * .07); x.beginPath(); x.moveTo(px + k, py + k); x.lineTo(px + c - k + .5, py + c - k + .5); x.moveTo(px + c - k + .5, py + k); x.lineTo(px + k, py + c - k + .5); x.stroke(); x.globalAlpha = al; }
@@ -443,12 +461,12 @@ function draw() {
   /* mistakes, then the live line and its length */
   if (G.wrong) { x.strokeStyle = INK; x.lineWidth = 2; for (const i of G.wrong) { x.beginPath(); x.arc(OX + (i % p.w + .5) * c, OY + (Math.floor(i / p.w) + .5) * c, c * .85, 0, 7); x.strokeStyle = SHEET; x.lineWidth = 5; x.stroke(); x.strokeStyle = INK; x.lineWidth = 2; x.stroke(); } }
   if (G.drag) {
-    const s = sel(), a = s[0], b = s.at(-1), x0 = Math.min(a % p.w, b % p.w), y0 = Math.floor(Math.min(a, b) / p.w), x1 = Math.max(a % p.w, b % p.w), y1 = Math.floor(Math.max(a, b) / p.w);
+    const {x0, x1, y0, y1, n, row: across, end} = span();
     x.strokeStyle = INK; x.lineWidth = 2.5; x.strokeRect(OX + x0 * c - 1, OY + y0 * c - 1, (x1 - x0 + 1) * c + 3, (y1 - y0 + 1) * c + 3);
-    if (s.length > 1) {
-      const across = y0 === y1, end = {x: b % p.w, y: Math.floor(b / p.w)}, bw = 36, bh = 26; let bx, by;
+    if (n > 1) {
+      const bw = 36, bh = 26; let bx, by;
       if (across) { bx = OX + (end.x + .5) * c - bw / 2; by = OY + y0 * c - bh - 10; if (by < 2) by = OY + (y0 + 1) * c + 10; } else { bx = OX + (x0 + 1) * c + 10; by = OY + (end.y + .5) * c - bh / 2; if (bx + bw > W - 2) bx = OX + x0 * c - bw - 10; }
-      badge(s.length, bx, by, bw, bh);
+      badge(n, bx, by, bw, bh);
     }
   }
 }
