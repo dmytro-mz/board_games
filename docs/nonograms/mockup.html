@@ -343,13 +343,20 @@ function hint() {
   }
   if (best) { G.hint = best; say(`Look at ${best.row ? "row" : "column"} ${best.k + 1}: ${best.n} ${best.n > 1 ? "cells are" : "cell is"} certain.`); draw(); }
 }
-function zoom(d) { if (!G) return; G.zoom = Math.min(3, Math.max(1, G.zoom + d * .5)); layout(); }
+/* Zoom by a factor and keep the cell under (px, py) where it is; without a point, the middle of the view. */
+function zoomBy(k, px = L.X + L.vw / 2, py = L.Y + L.vh / 2) {
+  const c = L.c, o = G.anchor; /* a still pointer keeps its first cell, even if the board's edge pushed it aside for a step */
+  const {u, v} = o && o.px === px && o.py === py && o.sx === G.sx && o.sy === G.sy ? o : {u: (Math.max(px, L.X) - L.X + G.sx) / c, v: (Math.max(py, L.Y) - L.Y + G.sy) / c};
+  G.zoom = Math.min(G.zmax, Math.max(1, G.zoom * k)); if (Math.floor(L.fit * G.zoom + 1e-6) === c) return;
+  layout(n => [px - u * n.c, py - v * n.c]); G.sx = u * L.c - (Math.max(px, L.X) - L.X); G.sy = v * L.c - (Math.max(py, L.Y) - L.Y); pan(0, 0); G.anchor = {px, py, u, v, sx: G.sx, sy: G.sy}; side();
+}
+function zoom(d) { zoomBy(d > 0 ? 1.3 : 1 / 1.3); }
 
 /* ---------- side panel ---------- */
 const GL = {[FILL]: '<rect x="13" y="13" width="24" height="24" fill="currentColor"/>', [CROSS]: '<path d="M15 15l20 20M35 15L15 35" stroke="currentColor" stroke-width="3"/>', [EMPTY]: '<rect x="14" y="14" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"/>', [DOT]: '<circle cx="25" cy="25" r="5.5" fill="currentColor"/>'};
 const MODES = [[FILL, "Filled", 1], [CROSS, "Cancel", 2], [EMPTY, "White", 3], [DOT, "Dot", 4]];
 function pick(t) { if (G.tool !== t) { G.before = t === DOT ? G.tool : FILL; G.tool = t; } else if (t === DOT) G.tool = G.before; else { G.before = t; G.tool = DOT; } side(); draw(); }
-const TOOLS = [["Q", "Clear all dots", () => swapDots(EMPTY), null, () => G.g.includes(DOT)], ["W", "Dots to filled", () => swapDots(FILL), "ink", () => G.g.includes(DOT)], ["Z", "Undo", undo, "undo", () => G.past.length], ["Y", "Redo", redo, "undo", () => G.next.length], ["H", "Hint", hint, "hint"], ["C", "Check", check, "check"], ["+", "Zoom in", () => zoom(1), "zoom", () => G.zoom < 3], ["−", "Zoom out", () => zoom(-1), "zoom", () => G.zoom > 1]];
+const TOOLS = [["Q", "Clear all dots", () => swapDots(EMPTY), null, () => G.g.includes(DOT)], ["W", "Dots to filled", () => swapDots(FILL), "ink", () => G.g.includes(DOT)], ["Z", "Undo", undo, "undo", () => G.past.length], ["Y", "Redo", redo, "undo", () => G.next.length], ["H", "Hint", hint, "hint"], ["C", "Check", check, "check"], ["+", "Zoom in", () => zoom(1), "zoom", () => G.zoom < G.zmax], ["−", "Zoom out", () => zoom(-1), "zoom", () => G.zoom > 1]];
 function side() {
   $("modes").replaceChildren(...MODES.map(([t, name, key]) => { const on = G.tool === t, b = document.createElement("button"); b.className = "mode"; b.ariaPressed = on; b.ariaLabel = name; b.innerHTML = `<i><svg viewBox="0 0 50 50">${GL[t]}</svg></i>${key}`; b.onclick = () => pick(t); return b; }));
   $("modename").textContent = MODES.find(m => m[0] === G.tool)[1];
@@ -361,14 +368,19 @@ function progress() { const n = [...G.rowDone, ...G.colDone].filter(Boolean).len
 /* ---------- board ---------- */
 const cv = $("cv"), x = cv.getContext("2d");
 let L = null;
-function layout() {
+/* The board sits in the middle; while zooming, `keep(L)` says where its corner has to be for the pointed cell to stay put. */
+function layout(keep) {
   if (!G) return;
   const W = $("stage").clientWidth, H = $("stage").clientHeight, d = devicePixelRatio || 1; if (!W || !H) return;
   cv.width = Math.round(W * d); cv.height = Math.round(H * d); x.setTransform(d, 0, 0, d, 0, 0);
   const {p} = G, rd = Math.max(...p.R.map(r => r.length)), cd = Math.max(...p.C.map(r => r.length)), pad = 14, ru = 24, rs = .95, cs = .92;
-  const fit = Math.min(30, (W - 2 * pad - ru) / (p.w + rd * rs + .3), (H - 2 * pad - ru) / (p.h + cd * cs + .3)), c = Math.max(6, Math.floor(fit * G.zoom));
+  const fit = Math.min(30, (W - 2 * pad - ru) / (p.w + rd * rs + .3), (H - 2 * pad - ru) / (p.h + cd * cs + .3)),
+    most = Math.min(38, .5 * H / (cd * cs + .3), .5 * W / (rd * rs + .3));
+  G.zmax = Math.max(1, most / fit); G.zoom = Math.min(G.zoom, G.zmax); /* big enough to read, and the numbers never take over half the view */
+  const c = Math.max(6, Math.floor(fit * G.zoom + 1e-6));
   const cw = Math.round((rd * rs + .3) * c), ch = Math.round((cd * cs + .3) * c), vw = Math.min(p.w * c, W - 2 * pad - ru - cw), vh = Math.min(p.h * c, H - 2 * pad - ru - ch);
-  L = {W, H, c, cw, ch, vw, vh, X: Math.round((W - cw - vw - ru) / 2) + cw, Y: Math.round((H - ch - vh - ru) / 2) + ch, rs: rs * c, cs: cs * c};
+  L = {W, H, fit, c, cw, ch, vw, vh, X: Math.round((W - cw - vw - ru) / 2) + cw, Y: Math.round((H - ch - vh - ru) / 2) + ch, rs: rs * c, cs: cs * c};
+  if (keep && G.zoom > 1) { const [a, b] = keep(L); L.X = Math.round(Math.max(pad + cw, Math.min(W - pad - ru - vw, a))); L.Y = Math.round(Math.max(pad + ch, Math.min(H - pad - ru - vh, b))); }
   pan(0, 0);
 }
 function pan(dx, dy) { G.sx = Math.max(0, Math.min(G.p.w * L.c - L.vw, G.sx + dx)); G.sy = Math.max(0, Math.min(G.p.h * L.c - L.vh, G.sy + dy)); draw(); }
@@ -497,7 +509,7 @@ function at(e, clamp) {
 cv.addEventListener("pointerdown", e => {
   if (!G || G.solved) return;
   if (G.drag || G.nd) { G.drag = G.nd = null; draw(); return; }
-  if (e.button === 1) return;
+  if (e.button === 1) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {} G.move = [e.clientX, e.clientY]; return; }
   const n = numAt(e);
   if (n) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {} G.nd = {...n, i0: n.i, btn: e.button, val: !(n.row ? G.rowOff : G.colOff)[n.l][n.i]}; draw(); return; }
   if (e.button === 2 && !opt.right) return;
@@ -508,15 +520,22 @@ cv.addEventListener("pointerdown", e => {
 cv.addEventListener("pointermove", e => {
   if (!G || G.solved) return;
   if (G.drag) { const q = at(e, true); if (q.x !== G.drag.x || q.y !== G.drag.y) { Object.assign(G.drag, q); draw(); } return; }
+  if (G.move) { const [a, b] = G.move; G.move = [e.clientX, e.clientY]; pan(a - e.clientX, b - e.clientY); return; }
   if (G.nd) { const n = numAt(e, G.nd); if (n.i !== G.nd.i) { G.nd.i = n.i; draw(); } return; }
   cv.style.cursor = numAt(e) ? "pointer" : "";
   const q = at(e), o = G.hover; if (q?.x !== o?.x || q?.y !== o?.y) { G.hover = q; draw(); }
 });
-cv.addEventListener("pointerup", e => { if (G?.nd) { if (e.button === G.nd.btn) endNumbers(); return; } if (!G?.drag || e.button !== G.drag.btn) return; const ch = stroke(); G.hover = e.pointerType === "touch" ? null : at(e); G.drag = null; ch.length ? commit(ch) : draw(); });
-cv.addEventListener("pointercancel", () => { if (G) { G.drag = G.nd = null; draw(); } });
+cv.addEventListener("pointerup", e => { if (G?.move) { if (e.button === 1) G.move = null; return; } if (G?.nd) { if (e.button === G.nd.btn) endNumbers(); return; } if (!G?.drag || e.button !== G.drag.btn) return; const ch = stroke(); G.hover = e.pointerType === "touch" ? null : at(e); G.drag = null; ch.length ? commit(ch) : draw(); });
+cv.addEventListener("pointercancel", () => { if (G) { G.drag = G.nd = G.move = null; draw(); } });
 cv.addEventListener("pointerleave", () => { if (G && !G.drag) { G.hover = null; draw(); } });
 cv.addEventListener("contextmenu", e => e.preventDefault());
-cv.addEventListener("wheel", e => { if (!G || G.zoom === 1) return; e.preventDefault(); e.shiftKey ? pan(e.deltaY || e.deltaX, 0) : pan(e.deltaX, e.deltaY); }, {passive: false});
+/* Wheel (or pinch) zooms at the pointer; Shift + wheel, a sideways swipe, a held middle button and the arrow keys move the view. */
+cv.addEventListener("wheel", e => {
+  if (!G) return; e.preventDefault(); if (!opt.zoom) return;
+  const m = e.deltaMode ? 30 : 1, dx = e.deltaX * m, dy = e.deltaY * m, r = cv.getBoundingClientRect();
+  if (e.shiftKey) pan(dx || dy, 0); else if (Math.abs(dx) > Math.abs(dy)) pan(dx, 0);
+  else zoomBy(Math.exp(-Math.max(-150, Math.min(150, dy)) * (e.ctrlKey ? .01 : .0016)), e.clientX - r.left, e.clientY - r.top);
+}, {passive: false});
 addEventListener("keydown", e => {
   if (!G || e.altKey) return;
   const mod = e.metaKey || e.ctrlKey, c = e.code;
@@ -524,6 +543,7 @@ addEventListener("keydown", e => {
   if (c === "Escape") { if (G.drag || G.nd) { G.drag = G.nd = null; draw(); } return; }
   if (G.solved || G.drag || G.nd) return;
   const go = {Digit1: () => pick(FILL), Digit2: () => pick(CROSS), Digit3: () => pick(EMPTY), Digit4: () => pick(DOT), Numpad4: () => pick(DOT), Numpad1: () => pick(FILL), Numpad2: () => pick(CROSS), Numpad3: () => pick(EMPTY),
+    ArrowLeft: () => pan(-3 * L.c, 0), ArrowRight: () => pan(3 * L.c, 0), ArrowUp: () => pan(0, -3 * L.c), ArrowDown: () => pan(0, 3 * L.c),
     KeyQ: () => swapDots(EMPTY), KeyW: () => opt.ink && swapDots(FILL), KeyZ: () => opt.undo && (e.shiftKey ? redo() : undo()), KeyY: () => opt.undo && redo(), KeyH: () => opt.hint && hint(), KeyC: () => opt.check && check(), Equal: () => opt.zoom && zoom(1), Minus: () => opt.zoom && zoom(-1)}[c];
   if (go && !(e.repeat && /Digit|Numpad/.test(c))) { e.preventDefault(); go(); if (G) side(); }
 });
