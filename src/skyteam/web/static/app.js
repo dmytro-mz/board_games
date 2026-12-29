@@ -3,7 +3,7 @@ import { boardSVG, legal } from "./board.js";
 import { lobbyView } from "./lobby.js";
 import { infoFor } from "./info.js";
 import { isMuted, setMuted, sfx, unlockAudio } from "./sound.js";
-import { COLORS, dieHidden, dieSVG, PLANE_PATH, coffeeIcon, rerollIcon } from "./art.js";
+import { COLORS, dieHidden, dieSVG, PLANE_PATH, coffeeIcon, fullscreenIcon, rerollIcon } from "./art.js";
 
 const BASE = gameBase(import.meta.url); // /g/<key>/: this game's server routes
 
@@ -23,7 +23,7 @@ const token = store.get(TOKEN_KEY) || (() => {
 
 const S = {
   config: null, ws: null, code: null, snap: null, error: null,
-  ui: { sel: null, delta: 0, rr: null, rulesOpen: false, ruleOpen: null, leaveOpen: false, prev: null, fresh: null },
+  ui: { sel: null, delta: 0, rr: null, rulesOpen: false, ruleOpen: null, leaveOpen: false, prev: null, fresh: null, open: { log: true } },
   clock: 0,
 };
 
@@ -205,12 +205,18 @@ function toolbar(m, g) {
   return (b || `<span class="muted">${g.coffee ? "Select a die to use coffee on it." : ""}</span>`) + `<span class="hint">Click anything on the board to see what it means.</span>`;
 }
 
+/** A section of the info column; its title folds and unfolds it. Only the flight log starts open. */
+function section(key, title, body) {
+  const open = !!S.ui.open[key];
+  return `<section class="fold ${open ? "open" : ""}"><button class="fold-head" data-act="fold" data-key="${key}" aria-expanded="${open}">${title}</button><div class="fold-body">${body}</div></section>`;
+}
+
 function infoPanel(m, g) {
   const sc = g.scenario;
   const abil = g.abilities.map((a) => `<div class="ab-card"><b>★ ${esc(a.name)}</b><span>${esc(a.text)}</span></div>`).join("");
   const mods = sc.modules.map((x) => `<div class="mod-card"><b>${esc(x.name)}</b><span>${esc(x.text)}</span></div>`).join("");
   const log = g.log.slice(-14).map((l) => `<li class="${l.kind} ${l.seat || ""}">${esc(l.text)}</li>`).join("");
-  return `<div class="info">${abil ? `<h4>Special abilities</h4>${abil}` : ""}${mods ? `<h4>Modules</h4>${mods}` : ""}<h4>Flight log</h4><ul class="log">${log}</ul></div>`;
+  return `<div class="info">${abil ? section("abilities", "Special abilities", abil) : ""}${mods ? section("modules", "Modules", mods) : ""}${section("log", "Flight log", `<ul class="log">${log}</ul>`)}</div>`;
 }
 
 function timerHTML(g) {
@@ -219,10 +225,20 @@ function timerHTML(g) {
   return `<span class="timer ${left <= 10 ? "low" : ""}" id="timer">⏱ ${left}s</span>`;
 }
 
+/** A button that fills the screen with the game; not offered where the browser cannot (iPhone). */
+function fullscreenButton() {
+  if (!document.fullscreenEnabled) return "";
+  const on = !!document.fullscreenElement;
+  return `<button class="btn small ghost" data-act="fullscreen" title="${on ? "Leave full screen" : "Full screen"}">${fullscreenIcon(on)}</button>`;
+}
+
 function gameView(m) {
   const g = m.game;
   const sc = g.scenario;
   const comm = g.communication;
+  // your tools sit on your own side, the abilities, modules and flight log on your partner's
+  const onRight = m.mySeats.length === 1 && m.mySeats[0] === "copilot";
+  const tools = `<div class="tools">${toolbar(m, g)}</div>`, info = infoPanel(m, g);
   return `<div class="game">
     <header class="top">
       <b class="brand">SKY TEAM</b>
@@ -231,14 +247,15 @@ function gameView(m) {
       <span class="commbox ${comm ? "on" : "off"}" title="${comm ? "You may talk about strategy, never about dice values" : "Silence: no talking while dice are placed"}">${comm ? COMM_ON : COMM_OFF}<span>${comm ? "You may talk" : "No talking"}</span></span>
       ${timerHTML(g)}
       <button class="btn small ghost" data-act="mute" title="${isMuted() ? "Sound off. Click to turn on" : "Your-turn chime on. Click to mute"}">${isMuted() ? "🔇" : "🔊"}</button>
+      ${fullscreenButton()}
       <button class="btn small" data-act="rules">Rules</button>
       <button class="btn small ghost" data-act="leave-menu">Leave</button>
     </header>
     <div class="status ${g.result ? (g.result.won ? "win" : "lose") : ""}">${esc(statusLine(m, g))}</div>
-    <div class="stage">
-      <aside class="side left">${trayView("pilot", m, g)}<div class="tools">${toolbar(m, g)}</div></aside>
+    <div class="stage ${onRight ? "mine-right" : ""}">
+      <aside class="side left">${trayView("pilot", m, g)}${onRight ? info : tools}</aside>
       <div class="boardwrap" id="boardwrap">${boardSVG(g, S.ui)}</div>
-      <aside class="side right">${trayView("copilot", m, g)}${infoPanel(m, g)}</aside>
+      <aside class="side right">${trayView("copilot", m, g)}${onRight ? tools : info}</aside>
     </div>
   </div>`;
 }
@@ -404,6 +421,15 @@ document.addEventListener("click", async (e) => {
     case "leave-close": if (e.target === t || t.classList.contains("btn")) { S.ui.leaveOpen = false; render(); } break;
     case "rule": S.ui.ruleOpen = S.ui.ruleOpen === t.dataset.key ? null : t.dataset.key; render(); break;
     case "mute": unlockAudio(); setMuted(!isMuted()); if (!isMuted()) sfx.turn(); render(); break;
+    case "fold": { // in place: a full render would scroll the column back to the top
+      const k = t.dataset.key, open = (S.ui.open[k] = !S.ui.open[k]), box = t.parentElement;
+      box.classList.toggle("open", open);
+      t.setAttribute("aria-expanded", open);
+      const log = box.querySelector(".log");
+      if (open && log) log.scrollTop = log.scrollHeight;
+      break;
+    }
+    case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast("Full screen is not available.")); break;
     case "rules": S.ui.rulesOpen = true; render(); break;
     case "rules-close": if (e.target === t || t.classList.contains("btn")) { S.ui.rulesOpen = false; render(); } break;
     case "close-result": S.ui.hideResult = true; render(); break;
@@ -426,6 +452,8 @@ document.addEventListener("click", async (e) => {
     }
   }
 });
+
+document.addEventListener("fullscreenchange", () => render()); // Esc leaves it too: keep the button's icon right
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { hideInfo(); S.ui.sel = null; S.ui.rulesOpen = false; S.ui.leaveOpen = false; render(); }

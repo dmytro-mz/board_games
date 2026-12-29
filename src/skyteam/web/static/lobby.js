@@ -3,7 +3,7 @@
 // (`data-act`: scenario, ability, claim, leave, bot, start, mute, rules, rule).
 // Every class is prefixed `lb-`: the game view reuses names such as `.log`, `.side` and `.seat`.
 
-import { PLANE_PATH, THEMES, moduleChip } from "./art.js";
+import { PLANE_PATH, THEMES, fullscreenIcon, moduleChip } from "./art.js";
 
 const LEVELS = ["green", "yellow", "red", "black"];
 const LEVEL_NAME = { green: "Routine Landing", yellow: "Exceptional Conditions", red: "Elite Pilots Only", black: "Heroic Landing" };
@@ -50,6 +50,7 @@ function header(m, ctx) {
     <span class="grow"></span>
     <div class="lb-log"><span class="lb-txt">Flight log</span><div class="lb-bars">${bars}</div><span><b>${done}</b> / ${ctx.scenarios.length}</span></div>
     <button class="lb-iconbtn" data-act="mute" title="${ctx.muted ? "Sound off" : "Sound on"}">${ctx.muted ? SOUND_OFF : SOUND_ON}</button>
+    ${document.fullscreenEnabled ? `<button class="lb-iconbtn" data-act="fullscreen" title="${document.fullscreenElement ? "Leave full screen" : "Full screen"}">${fullscreenIcon(!!document.fullscreenElement)}</button>` : ""}
     <button class="lb-iconbtn" data-act="rules">${BOOK}Rules</button>
   </header>`;
 }

@@ -144,6 +144,20 @@ function toggle(x, y, on, was, color = "#3fe07a") {
   return g;
 }
 
+/** Flaps and brakes switch in order: the first step of the row that is still off. */
+const nextStep = (st, prefix, n) => { for (let i = 0; i < n; i++) if (!st.slots[`${prefix}_${i}`].on) return i; return n; };
+
+/** A small arrow between two steps of an in-order row, coloured once the step before it is done. */
+const stepArrow = (x, y, deg, lit, color) =>
+  `<path transform="translate(${x} ${y}) rotate(${deg})" d="M-3.5,-9 L3.5,0 L-3.5,9" fill="none" stroke="${lit ? color : "#8d9ba8"}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+/** A step that cannot be used yet: the space goes dark and shows a padlock on its corner. */
+function locked(cx, cy, size) {
+  const h = size / 2;
+  return `<g class="locked" pointer-events="none"><rect x="${cx - h}" y="${cy - h}" width="${size}" height="${size}" rx="${size * 0.2}" fill="#1b2530" opacity=".55"/>
+    <g transform="translate(${cx + h - 6} ${cy - h + 6})"><circle r="14" fill="#26323f" stroke="#c9d3dd" stroke-width="2"/><path d="M-4,-1 V-4 a4,4 0 0 1 8,0 V-1" fill="none" stroke="#f1f5f9" stroke-width="2.2"/><rect x="-6.5" y="-1.5" width="13" height="9" rx="2" fill="#f1f5f9"/></g></g>`;
+}
+
 // ------------------------------------------------------------------ strips
 const LEVEL = COLORS.lvl;
 
@@ -220,6 +234,25 @@ function approach(st, ui) {
   }
   const row = n - 1 - st.position, prevRow = P ? n - 1 - P.position : null;
   return strip(x, w, hh, n, row, prevRow, g);
+}
+
+/**
+ * The die value that reaches each space by Radio (1 = the current one), written inside a headset. They are fixed
+ * beside the screen window, so the Approach strip slides underneath them.
+ */
+function radioNumbers(st) {
+  const x = STRIP.appX + STRIP.w - 38, n = Math.min(6, st.scenario.length - st.position);
+  const c = "#86aee8";
+  let g = "";
+  for (let v = 1; v <= n; v++) {
+    const y = WIN_Y + CELL / 2 - (v - 1) * CELL - 2;
+    g += `<g data-info="radio-range" transform="translate(${x} ${y})"><rect x="-22" y="-20" width="44" height="46" fill="transparent"/>
+      <path d="M-15.5,5 V-1.5 a15.5,16 0 0 1 31,0 V5" fill="none" stroke="${c}" stroke-width="3.2"/>
+      <path d="M-15.5,14 q0,7.5 8,7.5 h3" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="-20" y="1" width="8" height="15" rx="3.6" fill="${c}"/><rect x="12" y="1" width="8" height="15" rx="3.6" fill="${c}"/>
+      ${txt(0, 11, v, 24, "#fff", "middle", `font-weight="800" letter-spacing="0"`)}</g>`;
+  }
+  return g;
 }
 
 /** The Altitude Track strip: the final approach at the top, 6000 ft (round 1) at the bottom. */
@@ -365,18 +398,24 @@ function panel(st, ui) {
   // right column: radios and flaps
   g += slot(st, ui, "radio_copilot_1", 1000, 668) + slot(st, ui, "radio_copilot_2", 1000, 772) + lbl(1000, 842, "RADIO");
   g += lbl(1000, 900, "FLAPS");
+  const nextFlap = nextStep(st, "flaps", 4);
   for (let i = 0; i < 4; i++) {
-    const y = 960 + i * 128;
+    const y = 960 + i * 137;
     g += slot(st, ui, `flaps_${i}`, 1000, y, { size: 80 }) + toggle(1000, y + 58, st.slots[`flaps_${i}`].on, was(`flaps_${i}`));
+    if (i > nextFlap) g += locked(1000, y, 80);
+    if (i) g += stepArrow(1000, y - 56.5, 90, i <= nextFlap, "#2f9e5c");
   }
   // brakes
   g += lbl(CX, 1236, ice ? "ICE BRAKES" : "BRAKES");
   if (ice) g += iceBoard(st, ui);
   else {
     g += brakeScale(st, ui);
+    const nextBrake = nextStep(st, "brake", 3);
     for (let i = 0; i < 3; i++) {
       const x = CX + (i - 1) * 132;
       g += slot(st, ui, `brake_${i}`, x, 1346, { size: 78 }) + toggle(x, 1406, st.slots[`brake_${i}`].on, was(`brake_${i}`), "#ff4a3d");
+      if (i > nextBrake) g += locked(x, 1346, 78);
+      if (i) g += stepArrow(x - 66, 1346, 0, i <= nextBrake, "#d93a30");
     }
   }
   // coffee and concentration
@@ -404,6 +443,8 @@ function iceBoard(st, ui) {
   g += `<g ${tw(pmx == null ? null : `translate(${pmx}px,0px)`, `translate(${mx}px,0px)`)}><path d="M-10,1246 h20 v10 l-10,12 l-10,-12Z" fill="#e0342b" stroke="#6b0f0a" stroke-width="2"/></g></g>`;
   xs.forEach((x, i) => {
     g += slot(st, ui, `ice_pilot_${i}`, x, 1330, { size: 58 }) + slot(st, ui, `ice_copilot_${i}`, x, 1400, { size: 58 });
+    if (i > st.icePairs) g += locked(x, 1330, 58) + locked(x, 1400, 58);
+    if (i) g += stepArrow(x - 52, 1365, 0, i <= st.icePairs, "#d93a30");
   });
   return g;
 }
@@ -455,17 +496,17 @@ function windRing(st, ui) {
 }
 
 function internBoard(st, ui) {
-  const y = 1612, left = st.internLeft || 0, rem = st.interns.length, P = ui.prev;
+  const top = 1568, y = top + 54, left = st.internLeft || 0, rem = st.interns.length, P = ui.prev;
   const pLeft = P ? P.internLeft || 0 : left, pRem = P ? P.interns.length : rem;
-  let g = modulePanel(180, 1568, 880, 86) + lbl(620, 1592, "INTERN", "middle", 12);
+  let g = modulePanel(180, top, 880, 98) + lbl(CX, top + 20, "INTERN", "middle", 14);
   g += slot(st, ui, "intern_pilot", 244, y, { size: 60 }) + slot(st, ui, "intern_copilot", 996, y, { size: 60 });
   for (let i = 0; i < 6; i++) {
-    const x = 354 + i * 102, v = st.interns[i - left];
+    const x = CX + (i - 2.5) * 102, v = st.interns[i - left];
     const has = i >= left && i < left + rem, had = i >= pLeft && i < pLeft + pRem;
-    g += `<g data-info="intern-tokens" transform="translate(${x} ${y + 4})"><rect x="-27" y="-25" width="54" height="54" rx="10" fill="url(#well)"/><rect x="-24" y="-22" width="48" height="48" rx="8" fill="#1d6b37" filter="url(#inner)"/>
+    g += `<g data-info="intern-tokens" transform="translate(${x} ${y - 2})"><rect x="-27" y="-25" width="54" height="54" rx="10" fill="url(#well)"/><rect x="-24" y="-22" width="48" height="48" rx="8" fill="#1d6b37" filter="url(#inner)"/>
       <path d="M-11,2 l7,8 l15,-17" fill="none" stroke="#bdf5cf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/></g>`;
-    if (has) g += `<g data-info="intern-tokens" transform="translate(${x} ${y + 4})" filter="url(#soft)"><rect x="-24" y="-22" width="48" height="48" rx="9" fill="url(#cream)" stroke="#2f9a48" stroke-width="3"/>${txt(0, 15, v, 34, "#1b3d73", "middle", `font-weight="800"`)}</g>`;
-    else if (had) g += `<g class="vanish"><g transform="translate(${x} ${y + 4})"><rect x="-24" y="-22" width="48" height="48" rx="9" fill="url(#cream)" stroke="#2f9a48" stroke-width="3"/></g></g>`;
+    if (has) g += `<g data-info="intern-tokens" transform="translate(${x} ${y - 2})" filter="url(#soft)"><rect x="-24" y="-22" width="48" height="48" rx="9" fill="url(#cream)" stroke="#2f9a48" stroke-width="3"/>${txt(0, 15, v, 34, "#1b3d73", "middle", `font-weight="800"`)}</g>`;
+    else if (had) g += `<g class="vanish"><g transform="translate(${x} ${y - 2})"><rect x="-24" y="-22" width="48" height="48" rx="9" fill="url(#cream)" stroke="#2f9a48" stroke-width="3"/></g></g>`;
   }
   return g;
 }
@@ -475,11 +516,11 @@ export function boardSVG(st, ui) {
   const keys = st.scenario.modules.map((m) => m.key);
   const fuel = keys.includes("kerosene") || keys.includes("leak");
   const wind = keys.includes("wind"), intern = keys.includes("intern");
-  const x0 = fuel ? 0 : 168, x1 = wind ? 1256 : 1078, y1 = intern ? 1666 : 1564;
+  const x0 = fuel ? 0 : 168, x1 = wind ? 1256 : 1078, y1 = intern ? 1678 : 1564;
   const top = Math.min(WIN_Y - (st.scenario.length - 1) * CELL - STRIP.hh, WIN_Y - 6 * CELL - 46) - 16;
   const fate = st.result ? (st.result.won ? "won" : "lost") : "";
   return `<svg viewBox="${x0} ${top} ${x1 - x0} ${y1 - top}" class="board ${fate}" xmlns="http://www.w3.org/2000/svg">${defs()}
-    ${panel(st, ui)}${altitude(st, ui)}${approach(st, ui)}${windowBezel(STRIP.appX, STRIP.w, "#ffc93a")}${windowBezel(STRIP.altX, STRIP.w, "#ffc93a")}
+    ${panel(st, ui)}${altitude(st, ui)}${approach(st, ui)}${radioNumbers(st)}${windowBezel(STRIP.appX, STRIP.w, "#ffc93a")}${windowBezel(STRIP.altX, STRIP.w, "#ffc93a")}
     ${fuel ? kerosene(st, ui) : ""}${wind ? windRing(st, ui) : ""}${intern ? internBoard(st, ui) : ""}</svg>`;
 }
 

@@ -21,6 +21,7 @@ const PARTS = {
   space: () => ["Approach space", "One step of your approach. The Engines decide how many spaces you advance each round (0, 1 or 2). You may not leave a space while airplanes are still on it."],
   airport: (st) => ["Airport", `${st.scenario.airport}. You must be here by the start of the final round and must not advance past it: overshooting the airport is a loss. If you reach it early, you hold the pattern here.`],
   start: () => ["Start", "The clouds: where the flight begins at 6000 ft."],
+  "radio-range": () => ["Radio range", "The die value that reaches each space: a Radio die removes one airplane from the space with the same number. 1 is the space you are on."],
   planes: () => ["Airplanes in your way", "Other traffic on this space. Leaving a space that still has an airplane on it is a collision, and you lose. Clear them with the Radio spaces before you advance."],
   traffic: () => ["Traffic die icon", "At the start of each round while you are on this space, roll the black Traffic die once per cube. The die shows 2, 3, 3, 4, 4 or 5: a 2 puts a new airplane on the next space, a 3 two spaces ahead, and so on (counting your own space as 1, never beyond the airport)."],
   turn: () => ["Turn", "A turn in the approach. When the plane enters this space, the Axis must point at one of the triangles (the filled one is level). Entering with the Axis on a red cross means you leave the corridor and lose."],
