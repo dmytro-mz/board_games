@@ -66,6 +66,10 @@ def serve(
     crew_logbook: Annotated[
         Path | None, typer.Option(help="The Crew: file that remembers finished missions (default ./crew_logbook.json)")
     ] = None,
+    nonograms_progress: Annotated[
+        Path | None,
+        typer.Option(help="Nonograms: folder that remembers everyone's puzzles (default ./nonograms_progress)"),
+    ] = None,
     skyteam_progress: Annotated[
         Path | None, typer.Option(help="Sky Team: file that remembers finished scenarios (default ./progress.json)")
     ] = None,
@@ -92,6 +96,7 @@ def serve(
         "codenames": {"pictures": codenames_pictures, "test": codenames_test},
         "skyjo": skyjo,
         "skyteam": {"progress": skyteam_progress},
+        "nonograms": {"progress": nonograms_progress or Path("nonograms_progress")},
         "crew": {"logbook": crew_logbook or Path("crew_logbook.json")},
     }
     web = create_app(public_url=public_url, lan_url=lan_url, game_options=options)

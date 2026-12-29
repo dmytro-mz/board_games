@@ -34,3 +34,5 @@ logs/
 progress.json
 # The Crew: the crew's logbook
 crew_logbook.json
+# Nonograms: everyone's started and finished puzzles
+nonograms_progress/

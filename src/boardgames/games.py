@@ -37,6 +37,7 @@ GAME_KEYS = (
     "carcassonne",
     "wondersduel",
     "flip7",
+    "nonograms",
 )
 
 
@@ -80,7 +81,7 @@ class GameSpec:
     min_players: int
     max_players: int
     bots: bool  # bots can fill empty seats
-    kind: str  # "versus" | "teams" | "coop"
+    kind: str  # "versus" | "teams" | "coop" | "solo" (everyone plays their own game, side by side)
     minutes: str  # typical play time, e.g. "30–60"
     static: Path  # the game's web client
     backend: Callable[..., Backend]  # (delay_scale=..., **game options) -> Backend
