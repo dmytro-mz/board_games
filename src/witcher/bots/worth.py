@@ -666,7 +666,6 @@ HOLD = {
     "urgent_pursuit": 2.5,
     "hide_seek": 1.9,
     "bad_luck": -0.7,
-    "time_running": -1.5,
     "unexpected_enemy": -2.0,
     "restless": -1.2,
 }
@@ -679,6 +678,7 @@ CUSTOM = {
     "clear_charges": -1.2,
     "plague": -1.8,
     "full_moon": -1.2,
+    "time_running": -1.5,
     "dark_times": -2.0,
     "broker": 1.0,
     "carole_pick": 2.0,

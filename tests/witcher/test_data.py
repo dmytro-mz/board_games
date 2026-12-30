@@ -119,7 +119,7 @@ def test_card_words_are_complete_and_grammatical():
         assert " a i" not in text and "2 your" not in text and "{l}" not in text, (cid, text)
     road = words["TCD_39"]  # the enemy and the price of losing are on the card
     assert "3{sw}" in road and "Do not move" in road and "{ws} on your travel action" in road
-    assert "3 VP" in words["BFC_36"] and "2 VP" in words["BFC_36"]
+    assert "for no VP" in words["BFC_36"] and "lose 2 VP" in words["BFC_36"]
     assert "Triss" in words["TMD_32"] and "Triss" not in words["BFC_11"]
     assert "any deck" in words["XPTC_9"] and "if able" in words["TDD_28"]
     assert "rolls their hero dice" in words["BFC_34"] and "they suffer {w}" in words["BFC_34"]

@@ -1197,3 +1197,16 @@ def test_a_kept_trait_card_counts_for_the_next_one():
     resolve(g, "TMD_10")  # Fringilla Vigo: two, itself and the merchants
     assert g.P[0]["lead"]["b"] - before == 3
     assert [h["id"] for h in g.P[0]["held"] if h["id"] in C.INV] == ["TMD_9", "TMD_10"]
+
+
+# ------------------------------------------------------------------ Time Is Running Out, as printed
+def test_time_is_running_out_marks_a_side_quest_for_no_points():
+    g = ready(("geralt", "triss"))
+    g.P[0]["vp"] = 10
+    resolve(g, "BFC_36")
+    answer(g, "choose", t="pick", i=1)
+    assert g.P[0]["quest"]["sq"] == [0, 1] and g.P[0]["vp"] == 10
+    resolve(g, "BFC_36")  # one is left: nothing to choose
+    assert g.P[0]["quest"]["sq"] == [1, 1] and g.P[0]["vp"] == 10
+    resolve(g, "BFC_36")  # both are done
+    assert g.P[0]["vp"] == 8 and not g.P[0]["held"]

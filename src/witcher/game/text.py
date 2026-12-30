@@ -38,6 +38,7 @@ CUSTOM: dict[str, str] = {
     "apparition": "Reveal the top card of each investigation deck: setbacks stay on top, the others are discarded",
     "betrayal": "Discard a good fortune card; with none, suffer {ff}",
     "disturbing_news": "Look at the top silver monster and place it face down in any region",
+    "time_running": "Mark a side quest of yours as done, for no VP; with both done already, lose 2 VP",
     "dark_times": "Spend up to 3{ch} from one development card; suffer {ff} for each of the 3 you do not spend",
     "plague": "Each hero suffers {w}; then you flip one of your {w} to {ws}",
     "blackmail": "Place {ff} on the sheet of the hero with most VP",
@@ -175,6 +176,16 @@ def pay_text(cost: dict[str, int]) -> str:
     spent = {k: n for k, n in cost.items() if k not in taken}
     parts = [f"{verb} {cost_text(c)}" for verb, c in (("spend", spent), ("suffer", taken)) if c]
     return " and ".join(parts)
+
+
+def side_text(side: tuple[Any, ...]) -> str:
+    """What a side quest of a quest card asks, in a few words."""
+    _vp, kind, arg = side
+    if kind == "go":
+        return f"Go to {arg}"
+    if kind == "defeat":
+        return "Defeat a {en}"
+    return "Spend " + cost_text(arg if kind == "lead" else {"g": arg})
 
 
 def one(op: tuple[Any, ...]) -> str:
@@ -356,8 +367,6 @@ HOLD_TEXT = {
     "urgent_pursuit": "When you travel, roll your hero dice: on a success place {ch} here; at 3{ch} receive {b}{b}{b} and discard this card",
     "hide_seek": "When you travel, roll your hero dice: on a success receive {p}{p} and discard this card",
     "bad_luck": "In your next battle, do not roll 1 of your hero dice",
-    "time_running": "When you complete your main quest: lose 3 VP if 1 of its side quests is done, 2 VP if both are; "
-    "with none done, just discard this card",
     "unexpected_enemy": "Your next good fortune card is not drawn: discard this card instead",
     "restless": "Your next rest action does nothing: discard this card instead",
 }

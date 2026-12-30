@@ -264,7 +264,7 @@ Others:
   comes before the foul fate card of a 2 + 2 journey is our reading.
 - Place of Power and Amulet of Power do the same in battle in the digital data (once per battle, a marker for a ritual). They
   differ in their markers: the Spell has 1 and is refilled (Prepare, Magic Tome, Lodge Ring), the object has 3 and those
-  three do nothing for it. The printed cards were not seen; nothing found says that their effect differs.
+  three do nothing for it. The printed Place of Power says so too (owner); the Amulet was not seen.
 - A delayed hero loses the next action, the second of this turn or the first of the next (`stand` in its place); becoming delayed
   again does nothing (Rules Reference p. 3).
 - **(owner)** The printed support chart is only a reminder and is not shown; a support quest costs what the owner's card says
@@ -279,6 +279,9 @@ Others:
   inferred from the Armorer (only their digital text is known).
 - **(owner, printed card)** Every blue card with a trait says "Keep this card for its trait": the hero keeps it after its
   other effects (the task cards too). The card list the game was built from leaves the line out.
+- **(owner, printed cards)** Time Is Running Out marks a side quest as done for no VP (2 VP lost when both are done). Triss's
+  amulet is the Uroboros Amulet. The card list the game was built from is the digital game's and differs from print in
+  places: where the owner shows a card, the card wins.
 - **(owner)** Divination looks at any deck, every hero's development deck included (confirmed by an FFG preview card).
 - **(owner)** Bushwhacked!: "spend 2 leads or fight a battle" is confirmed (Rules Reference p. 8); its enemy (3 swords; failed: spend
   2 leads and become delayed) is known from the digital data only: **unverified**.

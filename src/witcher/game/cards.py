@@ -802,7 +802,6 @@ HELD: dict[str, dict[str, Any]] = {
     "urgent_pursuit": {"title": "Urgent Pursuit", "max": 3},
     "hide_seek": {"title": "Hide and Seek"},
     "bad_luck": {"title": "Bad Luck!"},
-    "time_running": {"title": "Time Is Running Out"},
     "unexpected_enemy": {"title": "An Unexpected Enemy"},
     "restless": {"title": "Restless Nights"},
 }
@@ -845,7 +844,7 @@ _f("BFC_32", "Full Moon", [custom("full_moon")])
 _f("BFC_33", "Dangers Multiply", [custom("multiply")])
 _f("BFC_34", "Dangerous Times", [each_hero(roll(bad=[hurt(1)]))])
 _f("BFC_35", "Bushwhacked!", [choose([spend(any=2)], [battle(3, 0, swbad=[spend(any=2), delay()])])])
-_f("BFC_36", "Time Is Running Out", [hold("time_running")])
+_f("BFC_36", "Time Is Running Out", [custom("time_running")])
 _f("BFC_37", "An Unexpected Enemy", [hold("unexpected_enemy")])
 _f("BFC_38", "Despair", [losevp(2), custom("lose_most_vp", 2)])
 _f("BFC_39", "Restless Nights", [hold("restless")])
@@ -981,7 +980,7 @@ _d("XPTC_8", "Place of Power", "Spell", [ab(B, cost={"ch": 1}, give={"sp": 1}, o
 _d("XPTC_9", "Divination", "Spell", [ab("turn", [custom("divination")], cost={"ch": 1})], ch0=1)
 _d(
     "XPTC_10",
-    "Dimeritium Amulet",
+    "Uroboros Amulet",
     "Magical Object",
     [ab(B, cost={"sp": 1}, give=[{"sw": 1}, {"sh": 1}, {"sp": 2}], once=B)],
     chargeable=False,

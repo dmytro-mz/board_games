@@ -11,7 +11,7 @@ from typing import Any
 
 from witcher.game import cards as C
 from witcher.game import data as D
-from witcher.game.text import amounts, cost_text, describe
+from witcher.game.text import amounts, cost_text, describe, side_text
 
 Ctx = dict[str, Any]
 
@@ -1166,13 +1166,7 @@ class Effects:
         self.use_ability(ctx["who"], x, ctx)
 
     def op_fire(self, ctx: Ctx, name: str) -> None:
-        seat = ctx["who"]
         if name == "complete":
-            for h in self.held_of(seat, "time_running"):
-                k = sum(self.P[seat]["quest"]["sq"])
-                if k:
-                    self.add_vp(seat, -(2 if k == 2 else 3))
-                self.discard_held(seat, h)
             self.push([("hook", "complete")], ctx)
 
     def on_gf_discard(self, seat: int, cid: str) -> None:
@@ -2136,6 +2130,28 @@ class Effects:
 
     def cu_carmen(self, ctx: Ctx) -> None:
         """Offered where the discard happens (`op_carmen_offer`); nothing is left to do."""
+
+    def cu_time_running(self, ctx: Ctx) -> None:
+        """One side quest of the hero counts as done, without its VP; with both done already, 2 VP are lost."""
+        seat = ctx["who"]
+        q = self.P[seat]["quest"]
+        if not q:
+            return
+        left = [i for i, done in enumerate(q["sq"]) if not done]
+        if not left:
+            return self.add_vp(seat, -2)
+        if len(left) == 1:
+            return self.c_time_running({"i": 0}, seat, left)
+        sides = C.QUEST[q["id"]]["sides"]
+        opts = [{"ok": True, "label": f"Side quest {i + 1}: {side_text(sides[i])}"} for i in left]
+        self.ask("choose", seat, ("time_running", seat, left), opts=opts, why="side_mark", src=src_of(ctx))
+
+    def c_time_running(self, a: dict[str, Any], seat: int, left: list[int]) -> None:
+        q = self.P[seat]["quest"]
+        i = left[a["i"]]
+        q["sq"][i] = 1
+        title = C.QUEST[q["id"]]["title"]
+        self.say(f'{self.name(seat)} marks side quest {i + 1} of "{title}" as done, for no VP', seat)
 
     def cu_chronicles(self, ctx: Ctx) -> None:
         q = self.P[ctx["who"]]["quest"]

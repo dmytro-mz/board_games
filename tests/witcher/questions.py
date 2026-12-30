@@ -113,4 +113,11 @@ def collect(seeds: int = 6, games: int = 6) -> tuple[dict[Key, Game], dict[Key, 
     g.P[0]["loc"] = g.P[1]["loc"]
     g.step(g.active, {"t": "trade", "s": g.active ^ 1, "give": {"r": 1}, "get": {"g": 1}})
     note(g)
+    g = rich(0)  # a task that lets its hero discard as many cards as they like: rarely met by chance
+    i, h = next((i, h) for i, h in enumerate(g.P[0]["held"]) if h["id"] == "TDD_1")
+    h.update(kind="task", task=["discard_vi", "any", list(C.INV["TDD_1"]["ops"][-1][3])])
+    g.pending = g.cont = None
+    g.do_task(0, i)
+    g.run()
+    note(g)
     return found, asked_by

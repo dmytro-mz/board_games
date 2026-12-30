@@ -54,6 +54,7 @@ const WHY = {
   resolve: "Which card do you resolve?", setback: "Which setback do you resolve as well?", swap3: "Three leads of which colour do you want?", cut: "Which hero die do you not roll?", markers: "How many markers do you spend?", spend_ch: "Spend markers from which card?",
   support: "Whose support quest do you complete?", delay: "Who becomes delayed instead of you?", suffer: "Who suffers the foul fate?", most_vp: "They share the most VP: who is it?", charge: "Put a marker on which card?", drain: "Which card loses a marker?", companion: "Call on which companion?",
   kind: "Which monster do you place?", top: "Keep which card on top?", deck: "Which investigation deck?", qdeck: "Which quest deck do you draw from?", ability: "Use a card?",
+  side_mark: "Which side quest counts as done?",
   obstacle: "Which obstacle do you face?", rest: "Rest: which wound do you remove?", nenneke: "Which wound do you remove?", heart: "The healing waters", unfate: "Which foul fate token goes away?", flip: "Which wound becomes severe?", sing: "What does your song bring?", gold: "How much gold do you spend?",
   vi: "How many cards do you discard?", who: "Choose a hero", heal: "Which wound do you heal?", broker: "The broker's deal", peek: "Which deck do you look at?", anydeck: "Which deck do you look at?",
 }; // fmt: skip
