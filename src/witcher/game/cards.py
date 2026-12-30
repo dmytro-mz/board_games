@@ -664,28 +664,38 @@ _i(
 )
 _i("TCD_40", "Fierce Creatures", [times("enemy_region", lead("r")), place("any", "any")])
 # -- blue (magic)
-_i("TMD_1", "Secrets of the Lodge", [roll(ok=[times("lodge", lead("b"))])], trait=LODGE)
+_i("TMD_1", "Secrets of the Lodge", [roll(ok=[times("lodge", lead("b"))]), keep_trait()], trait=LODGE)
 _i("TMD_2", "Meeting with Philippa Eilhart", [task("go", "Wyzima", lead("b", "b"), gfcard())], trait=LODGE)
-_i("TMD_3", "The Lodge Library", [times("lodge", lead("b"))], trait=LODGE)
-_i("TMD_4", "The Lodge Convenes", [times("lodge", choose([lead("b")], [charge(1, 1)]))], trait=LODGE)
-_i("TMD_5", "A Chat with Keira", [times("lodge", lead("b")), ifn("lodge", 3, inv("b", 1))], trait=LODGE)
+_i("TMD_3", "The Lodge Library", [times("lodge", lead("b")), keep_trait()], trait=LODGE)
+_i("TMD_4", "The Lodge Convenes", [times("lodge", choose([lead("b")], [charge(1, 1)])), keep_trait()], trait=LODGE)
+_i("TMD_5", "A Chat with Keira", [times("lodge", lead("b")), ifn("lodge", 3, inv("b", 1)), keep_trait()], trait=LODGE)
 _i(
     "TMD_6",
     "A Message from Sabrina Glevissig",
     [task("act", ("develop", {}), roll(ok=[lead("b", "b", "b")]))],
     trait=LODGE,
 )
-_i("TMD_7", "Council from the South", [roll(ok=[times("nilf", lead("b"))])], trait=NILF)
+_i("TMD_7", "Council from the South", [roll(ok=[times("nilf", lead("b"))]), keep_trait()], trait=NILF)
 _i("TMD_8", "Nilfgaard Tales", [task("go", "Cintra", lead("b", "b"), gfcard())], trait=NILF)
-_i("TMD_9", "Southern Merchants", [times("nilf", lead("b"))], trait=NILF)
-_i("TMD_10", "A Conversation with Fringilla Vigo", [times("lodge+nilf", lead("b"))], trait=NILF)
-_i("TMD_11", "Shipment from Nilfgaard", [times("nilf", choose([lead("b")], [gold(1)]))], trait=NILF)
+_i("TMD_9", "Southern Merchants", [times("nilf", lead("b")), keep_trait()], trait=NILF)
+_i("TMD_10", "A Conversation with Fringilla Vigo", [times("lodge+nilf", lead("b")), keep_trait()], trait=NILF)
+_i("TMD_11", "Shipment from Nilfgaard", [times("nilf", choose([lead("b")], [gold(1)])), keep_trait()], trait=NILF)
 _i("TMD_12", "Nilfgaard Messenger", [task("act", ("investigate", {}), roll(ok=[lead("b", "b", "b")]))], trait=NILF)
-_i("TMD_13", "Elven Ruins", [roll(ok=[times("aen", lead("b"))])], trait=AEN)
+_i("TMD_13", "Elven Ruins", [roll(ok=[times("aen", lead("b"))]), keep_trait()], trait=AEN)
 _i("TMD_14", "The Legend of the Elder Blood", [task("go", "Shaerrawedd", lead("b", "b"), devcard())], trait=AEN)
-_i("TMD_15", "Ancient Markings", [times("aen", lead("b"))], trait=AEN)
-_i("TMD_16", "Echoes of Prophecy", [times("aen", choose([lead("b")], [custom("fate_to_region")]))], trait=AEN)
-_i("TMD_17", "Road of the Aen Seidhe", [times("aen", lead("b")), ifn("aen", 3, may(travel((1, 2))))], trait=AEN)
+_i("TMD_15", "Ancient Markings", [times("aen", lead("b")), keep_trait()], trait=AEN)
+_i(
+    "TMD_16",
+    "Echoes of Prophecy",
+    [times("aen", choose([lead("b")], [custom("fate_to_region")])), keep_trait()],
+    trait=AEN,
+)
+_i(
+    "TMD_17",
+    "Road of the Aen Seidhe",
+    [times("aen", lead("b")), ifn("aen", 3, may(travel((1, 2)))), keep_trait()],
+    trait=AEN,
+)
 _i("TMD_18", "Elven Ritual", [task("act", ("rest", {}), choose([lead("b", "b", "b")], [devcard()]))], trait=AEN)
 _i("TMD_19", "A Breakthrough", [hold("breakthrough")])
 _i("TMD_20", "Urgent Pursuit", [hold("urgent_pursuit")])

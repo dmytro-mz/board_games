@@ -277,6 +277,8 @@ Others:
   card. Keep it and place 3 markers on it"): it lies face up with three markers from then on, open to everybody, and the markers
   are spent in later battles; from the hand it is no help. Bodyguard and A Healer's Tools work the same way: **unverified**,
   inferred from the Armorer (only their digital text is known).
+- **(owner, printed card)** Every blue card with a trait says "Keep this card for its trait": the hero keeps it after its
+  other effects (the task cards too). The card list the game was built from leaves the line out.
 - **(owner)** Divination looks at any deck, every hero's development deck included (confirmed by an FFG preview card).
 - **(owner)** Bushwhacked!: "spend 2 leads or fight a battle" is confirmed (Rules Reference p. 8); its enemy (3 swords; failed: spend
   2 leads and become delayed) is known from the digital data only: **unverified**.

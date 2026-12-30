@@ -54,8 +54,8 @@ CHECKS = (
     Check(
         "tests",
         ("src", "tests", "scripts", "pyproject.toml"),
-        ("uv run pytest -n auto -q",),
-        again="uv run pytest --lf -n 0 -q",  # some tests of other games count seconds: a busy machine fails them
+        ("uv run pytest tests/witcher -n auto -q",),  # (owner) no other game is tested
+        again="uv run pytest tests/witcher --lf -n 0 -q",  # a busy machine can fail a browser test that waits
     ),
     Check("fuzz", (GAME, BOTS, "scripts/witcher/fuzz.py"), (script("scripts/witcher/fuzz.py", "-n", "40"),)),
     Check(

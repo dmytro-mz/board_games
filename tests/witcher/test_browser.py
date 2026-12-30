@@ -1498,24 +1498,24 @@ def test_a_card_that_was_resolved_can_be_read_again(size):
         s = seat_with(room)
         g = room.game
         for pile in (*g.idecks.values(), *g.idisc.values()):
-            pile[:] = [c for c in pile if c != "TMD_13"]
-        g.idecks["b"].append("TMD_13")
-        resolve(room, [("inv", "b", 1, 0)], s)
+            pile[:] = [c for c in pile if c != "TCD_24"]
+        g.idecks["r"].append("TCD_24")  # a card that is not kept
+        resolve(room, [("inv", "r", 1, 0)], s)
         room._narrate()
         await page.wait_for_selector(".okbtn")
         await put_away(page)
         await expect(page.locator(".reveal, .bres")).to_have_count(0)
         if size != DESKTOP:
             await page.click("[data-a='tab|map']")
-        await page.locator(".pile4.inv[data-a='view|b']").click()
-        await expect(page.locator(".v-pile .k3ti").first).to_have_text(C.INV["TMD_13"]["title"])
+        await page.locator(".pile4.inv[data-a='view|r']").click()
+        await expect(page.locator(".v-pile .k3ti").first).to_have_text(C.INV["TCD_24"]["title"])
         assert await unfit(page) == []
         await page.click(".piles [data-a='view|ffd']")
         await expect(page.locator(".piles .on")).to_contain_text("Foul fate")
         await page.keyboard.press("Escape")
         await page.click("#b3" if size == DESKTOP else "[data-a='tab|log']")
         await page.locator(".le[data-a]").last.click()
-        await expect(page.locator(".v-zoom .k3ti")).to_have_text(C.INV["TMD_13"]["title"])
+        await expect(page.locator(".v-zoom .k3ti")).to_have_text(C.INV["TCD_24"]["title"])
         await page.keyboard.press("Escape")
         # the log goes back to its first line
         assert await page.evaluate("""() => { const f = document.getElementById("stream"); f.scrollTop = 0;

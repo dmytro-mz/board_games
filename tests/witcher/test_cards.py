@@ -1182,3 +1182,18 @@ def test_a_hero_with_only_severe_wounds_suffers_a_minor_one(name):
 def test_carmen_says_which_card_she_takes():
     text = ability_text(C.DEV["XPDC_7"]["abil"][0])
     assert "take that card" in text and "discard pile" not in text
+
+
+# ------------------------------------------------------------------ blue cards with a trait
+@pytest.mark.parametrize("cid", [c for c, card in C.INV.items() if card["trait"] in (C.LODGE, C.NILF, C.AEN)])
+def test_a_blue_card_with_a_trait_stays_with_the_hero(cid):
+    assert C.INV[cid]["ops"][-1][0] in ("keep_trait", "task")  # the printed cards: "Keep this card for its trait"
+
+
+def test_a_kept_trait_card_counts_for_the_next_one():
+    g = ready(("geralt", "triss"))
+    before = g.P[0]["lead"]["b"]
+    resolve(g, "TMD_9")  # Southern Merchants: one lead, for itself
+    resolve(g, "TMD_10")  # Fringilla Vigo: two, itself and the merchants
+    assert g.P[0]["lead"]["b"] - before == 3
+    assert [h["id"] for h in g.P[0]["held"] if h["id"] in C.INV] == ["TMD_9", "TMD_10"]
