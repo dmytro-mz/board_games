@@ -7,8 +7,8 @@ flavour are never copied.
 
 **Pictures (owner):** the 30 monsters and 4 heroes are the owner's pictures, `web/static/art/<name>-<kind>.avif`: `card`
 672×504 and `token` 258×192 for a monster (`cards.js` `MONSTER_ART`), `portrait` 600×800 (lobby) and `avatar` 256×256
-(every other place) for a hero. Some are published Witcher art and the repository is public: the folder is **not committed**
-until the owner decides where it lives. Everything else is our own SVG drawn in the browser, also the enemies that quest,
+(every other place) for a hero. Some are published Witcher art; the owner committed them to the public repository
+(2026-12-30). Everything else is our own SVG drawn in the browser, also the enemies that quest,
 investigation and foul fate cards make you fight (they have no picture). **Where a picture is missing a drawing stands in**,
 never a broken image: the config says whether the folder is there (`pictures`; without it none is asked for), `art.js`
 `findPictures` tries one before the first view and notes any that fails later; `hasPicture` decides for each, `busts.js` has the heroes, `monsterArt` with `cards.js` `SHAPE` the monsters. A

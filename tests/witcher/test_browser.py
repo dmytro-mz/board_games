@@ -2147,7 +2147,7 @@ def test_the_rules_open_at_their_beginning(size):
 @pytest.mark.parametrize("size", [OWNER, PHONE, UPRIGHT])
 @pytest.mark.parametrize("gone", ["**/art/**", "**/art/{geralt-avatar,triss-*,bear-*}.avif"])
 def test_without_the_pictures_drawings_stand_in_and_nothing_looks_broken(gone, size):
-    """The painted pictures are not in the repository: a fresh copy of it has none, and one may always fail to come."""
+    """A copy may come without the painted pictures, and one may always fail to come."""
     broken = """() => {
       const asked = [...document.querySelectorAll("img, image")].map((e) => [e, e.src || e.href.baseVal]);
       const lost = asked.filter(([e, src]) => LOST.test(src) || (e.complete === true && !e.naturalWidth));

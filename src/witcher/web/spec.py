@@ -28,7 +28,7 @@ class Backend:
     def config(self) -> dict[str, Any]:
         if self._config is None:
             self._config = catalogue()
-        # the painted pictures are not in the repository: the page asks for none where there are none
+        # a copy may come without the painted pictures: the page asks for none where there are none
         return {**self._config, "pictures": (STATIC / "art").is_dir()}
 
 

@@ -67,7 +67,7 @@ export const ds = (k, s = 18) => once(`ds${k}${s}`, () => `<svg data-h="${k}" wi
 export const sh = (c, s = 17) => once(`sh${c}${s}`, () => `<svg data-h="${c}p" width="${s}" height="${s}" viewBox="0 0 32 32">${A.I.proof(c)}</svg>`);
 const wTok = (severe, s = 22) => once(`wt${+!!severe}${s}`, () => hinted(severe ? "ws" : "w", A.woundTok(severe, s)));
 const fTok = (s = 22) => once(`ft${s}`, () => hinted("ff", A.fateTok(s)));
-export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}${A.pictureState()}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60">${A.pawn2(id, r, active)}</svg>`);
+export const avatar = (id, px, r, active = false) => once(`av${id}${px}${r}${active}${A.pictureState()}`, () => `<svg width="${px}" height="${px}" viewBox="-30 -30 60 60" style="overflow:visible">${A.pawn2(id, r, active)}</svg>`);
 const ROWNAME = { travel: "Travel", investigate: "Investigate", develop: "Develop", rest: "Rest" };
 const ROWICON = { travel: "boot", investigate: "ritual", develop: "book", rest: "heart" };
 export const SPECIAL = { brew: ["Brew", "flask"], prepare: ["Prepare", "flame"], sing: ["Sing", "lute"], command: ["Command", "axe"] };

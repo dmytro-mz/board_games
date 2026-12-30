@@ -152,7 +152,12 @@ def test_every_monster_has_a_picture_of_its_own_and_every_picture_a_drawing_that
     assert asked == 4 and SCRIPTS["art.js"].count("hasPicture(") >= asked and ".avif`" not in SCRIPTS["lobby.js"]
 
 
-@pytest.mark.skipif(not (STATIC / "art").is_dir(), reason="the pictures are not in the repository")
+def test_a_hero_medallion_draws_its_whole_frame() -> None:
+    # its ring of rivets is wider than the 60 units of its box: cut off, it had four flat sides
+    assert 'viewBox="-30 -30 60 60" style="overflow:visible">${A.pawn2(' in SCRIPTS["table.js"]
+
+
+@pytest.mark.skipif(not (STATIC / "art").is_dir(), reason="this copy has no pictures")
 def test_every_monster_and_hero_has_its_pictures() -> None:
     art = monster_pictures()
     files = [f"{name}-{kind}" for name in art.values() for kind in ("card", "token")]
