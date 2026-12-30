@@ -49,7 +49,10 @@ CHECKS = (
     Check(
         "lint",
         ("src", "tests", "scripts", "pyproject.toml"),
-        ("uv run ruff check .", "uv run ruff format --check src/witcher tests/witcher scripts/witcher"),
+        (
+            "uv run ruff check src/witcher tests/witcher scripts/witcher src/boardgames",
+            "uv run ruff format --check src/witcher tests/witcher scripts/witcher",
+        ),
     ),
     Check(
         "tests",

@@ -10,8 +10,8 @@ flavour are never copied.
 (every other place) for a hero. Some are published Witcher art and the repository is public: the folder is **not committed**
 until the owner decides where it lives. Everything else is our own SVG drawn in the browser, also the enemies that quest,
 investigation and foul fate cards make you fight (they have no picture). **Where a picture is missing a drawing stands in**,
-never a broken image: `art.js` `findPictures` tries one before the first view (it speaks for the folder) and notes any that fails
-later; `hasPicture` decides for each, `busts.js` has the heroes, `monsterArt` with `cards.js` `SHAPE` the monsters. A
+never a broken image: the config says whether the folder is there (`pictures`; without it none is asked for), `art.js`
+`findPictures` tries one before the first view and notes any that fails later; `hasPicture` decides for each, `busts.js` has the heroes, `monsterArt` with `cards.js` `SHAPE` the monsters. A
 drawing kept for later carries `pictureState()` in its key.
 
 **Full screen:** the header's button (`panels.js` `fullButton`, table and lobby) asks the room page (`window.parent`) to fill the

@@ -13,7 +13,8 @@ const failed = new Set();
 const hasPicture = (name) => !noPictures && !failed.has(name);
 /* part of the name of every drawing that is kept for later: it changes when a picture turns out to be missing */
 const pictureState = () => (noPictures ? 'drawn' : failed.size);
-function findPictures(redraw) {
+function findPictures(redraw, there) {
+  if (!there) return Promise.resolve(noPictures = true); // no request that must fail
   addEventListener('error', (e) => { /* on its way down: the error of a picture does not come back up */
     const el = e.target, name = /\/art\/([\w-]+)\.avif/.exec(el.src || el.href?.baseVal || '')?.[1];
     if (!name || !hasPicture(name)) return;

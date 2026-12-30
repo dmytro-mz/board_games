@@ -9,6 +9,8 @@ from boardgames.games import GameSpec
 from witcher.game.public import catalogue as game_catalogue
 from witcher.web.room import MAX_SEATS, Room, RoomError, bots_public
 
+STATIC = Path(__file__).parent / "static"
+
 
 def catalogue() -> dict[str, Any]:
     """Static game data the client needs to draw and explain things."""
@@ -26,7 +28,8 @@ class Backend:
     def config(self) -> dict[str, Any]:
         if self._config is None:
             self._config = catalogue()
-        return self._config
+        # the painted pictures are not in the repository: the page asks for none where there are none
+        return {**self._config, "pictures": (STATIC / "art").is_dir()}
 
 
 GAME = GameSpec(
@@ -40,7 +43,7 @@ GAME = GameSpec(
     minutes="90–120",
     weight=2.44,
     rating=6.35,
-    static=Path(__file__).parent / "static",
+    static=STATIC,
     backend=Backend,
     error=RoomError,
     accent="#b5532e",

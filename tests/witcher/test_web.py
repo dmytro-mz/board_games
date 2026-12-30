@@ -14,6 +14,7 @@ from boardgames.testing import GameClient
 from witcher.game import cards as C
 from witcher.game import data as D
 from witcher.web import room as room_module
+from witcher.web import spec
 from witcher.web.room import Room, RoomError
 from witcher.web.spec import catalogue
 
@@ -476,6 +477,7 @@ def test_the_config_endpoint_serves_the_catalogue():
     with GameClient("witcher") as client:
         cfg = client.get("/api/config").json()
         assert len(cfg["locs"]) == 17 and len(cfg["cards"]) >= 322 and cfg["max_seats"] == 4
+        assert cfg["pictures"] == (spec.STATIC / "art").is_dir()  # a page without them asks for none
         code = client.post("/api/rooms").json()["room"]
         assert client.get(f"/r/{code}").status_code == 200
     assert catalogue()["hero_order"] == list(D.HERO_ORDER)

@@ -130,7 +130,8 @@ async function boot() {
   if (!c) return leaveRoom();
   S.code = c;
   document.title = `The Witcher Adventure Game · ${c}`;
-  [S.cfg] = await Promise.all([fetch(`${BASE}api/config`).then((r) => r.json()), findPictures(render)]);
+  const cfg = fetch(`${BASE}api/config`).then((r) => r.json());
+  [S.cfg] = await Promise.all([cfg, cfg.then((c) => findPictures(render, c.pictures))]);
   if (!S.name && !S.urlToken) await askName(`Join table ${c}`);
   stage.replaceChildren(h("div", { class: "center-msg" }, h("p", {}, "Gathering the heroes…")));
   connect();
