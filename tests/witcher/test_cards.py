@@ -1199,6 +1199,29 @@ def test_a_kept_trait_card_counts_for_the_next_one():
     assert [h["id"] for h in g.P[0]["held"] if h["id"] in C.INV] == ["TMD_9", "TMD_10"]
 
 
+# ------------------------------------------------------------------ Valuable Information
+def test_the_cards_that_are_valuable_information():
+    """The printed task cards are not: "A Chance to Make Some Coin" has no trait."""
+    assert {c for c, card in C.INV.items() if card["trait"] == C.VI} == {f"TDD_{n}" for n in range(4, 11)}
+
+
+def test_one_valuable_information_pays_for_one_task_and_a_done_task_card_goes():
+    g = ready(("geralt", "triss"))
+    resolve(g, "TDD_1")  # A Chance to Make Some Coin
+    resolve(g, "TDD_40")  # An Ally among Enemies
+    held = g.P[0]["held"]
+    assert not g.task_ready(0, held[0]) and not g.task_ready(0, held[1])  # neither task card pays for a task
+    inv(g, 0, "TDD_4")
+    assert g.task_ready(0, held[0]) and g.task_ready(0, held[1])
+    gold = g.P[0]["gold"]
+    g.pending = g.cont = None
+    g.do_task(0, 0)
+    g.run()
+    answer(g, "count", t="n", n=1)
+    assert g.P[0]["gold"] == gold + 5
+    assert [h["id"] for h in g.P[0]["held"]] == ["TDD_40"] and not g.task_ready(0, g.P[0]["held"][0])
+
+
 # ------------------------------------------------------------------ Time Is Running Out, as printed
 def test_time_is_running_out_marks_a_side_quest_for_no_points():
     g = ready(("geralt", "triss"))

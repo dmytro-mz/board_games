@@ -1060,7 +1060,7 @@ class Effects:
         if kind == "go":
             return self.P[seat]["loc"] == arg
         if kind == "discard_vi":
-            return any(self.is_vi(o) and o is not h for o in self.P[seat]["held"])
+            return any(self.is_vi(o) for o in self.P[seat]["held"])
         return False
 
     def retire_task(self, seat: int, h: dict[str, Any]) -> None:
@@ -1078,7 +1078,7 @@ class Effects:
         kind, arg, reward = h["task"]
         self.say(f'{self.name(seat)} completes the task "{C.INV[h["id"]]["title"]}"', seat)
         ctx = self.ctx(seat, card=h["id"])
-        vis = [o for o in p["held"] if self.is_vi(o) and o is not h]
+        vis = [o for o in p["held"] if self.is_vi(o)]
         self.retire_task(seat, h)
         if kind == "discard_vi":
             if arg == "one":
@@ -1087,7 +1087,7 @@ class Effects:
             return self.ask(
                 "count",
                 seat,
-                ("task_vi", seat, tuple(reward), ctx, h["id"]),
+                ("task_vi", seat, tuple(reward), ctx),
                 min=1,
                 max=len(vis),
                 why="vi",
@@ -1095,8 +1095,8 @@ class Effects:
             )
         self.push(reward, ctx)
 
-    def c_task_vi(self, a: dict[str, Any], seat: int, reward: tuple[Any, ...], ctx: Ctx, own: str) -> None:
-        vis = [h for h in self.P[seat]["held"] if self.is_vi(h) and h["id"] != own]
+    def c_task_vi(self, a: dict[str, Any], seat: int, reward: tuple[Any, ...], ctx: Ctx) -> None:
+        vis = [h for h in self.P[seat]["held"] if self.is_vi(h)]
         self.push(reward, ctx)  # the reward follows the discards (it counts them)
         self.discard_vi_n(seat, ctx, max(1, a["n"]), vis)
 

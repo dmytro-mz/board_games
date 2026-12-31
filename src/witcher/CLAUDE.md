@@ -279,6 +279,9 @@ Others:
   inferred from the Armorer (only their digital text is known).
 - **(owner, printed card)** Every blue card with a trait says "Keep this card for its trait": the hero keeps it after its
   other effects (the task cards too). The card list the game was built from leaves the line out.
+- **(printed card)** "A Chance to Make Some Coin" is not Valuable Information, whatever the card list says, so it is
+  discarded once its task is done; "An Unexpected Twist" likewise (inferred: a 2015 player's count of 7 such cards).
+  One discarded card pays for one task (an FFG answer, relayed by a player on FFG's forum in 2015).
 - **(owner, printed cards)** Time Is Running Out marks a side quest as done for no VP (2 VP lost when both are done). Triss's
   amulet is the Uroboros Amulet. The card list the game was built from is the digital game's and differs from print in
   places: where the owner shows a card, the card wins.

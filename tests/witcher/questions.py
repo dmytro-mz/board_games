@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from wt_helpers import ready
+from wt_helpers import inv, ready
 
 import witcher.game.effects as effects
 from witcher.game import cards as C
@@ -45,7 +45,7 @@ def rich(seed: int) -> Game:
             p["dev"].append({"id": cid, "ch": rng.choice((1, 2)) if C.DEV[cid]["chargeable"] else 0})
         for _ in range(2):
             p["gf"].append({"id": g.gfdeck.pop(), "ch": None})
-        for cid in ("TDD_4", "TDD_1", "TMD_14")[: rng.choice((2, 3))] if i == 0 else ():
+        for cid in ("TDD_4", "TDD_5", "TMD_14")[: rng.choice((2, 3))] if i == 0 else ():
             next(d for d in g.idecks.values() if cid in d).remove(cid)
             p["held"].append({"id": cid, "kind": "trait", "hk": None, "ch": 0})
         for row, cell in p["rows"].items():
@@ -114,10 +114,10 @@ def collect(seeds: int = 6, games: int = 6) -> tuple[dict[Key, Game], dict[Key, 
     g.step(g.active, {"t": "trade", "s": g.active ^ 1, "give": {"r": 1}, "get": {"g": 1}})
     note(g)
     g = rich(0)  # a task that lets its hero discard as many cards as they like: rarely met by chance
-    i, h = next((i, h) for i, h in enumerate(g.P[0]["held"]) if h["id"] == "TDD_1")
-    h.update(kind="task", task=["discard_vi", "any", list(C.INV["TDD_1"]["ops"][-1][3])])
+    inv(g, 0, "TDD_1", "task")
+    g.P[0]["held"][-1]["task"] = ["discard_vi", "any", list(C.INV["TDD_1"]["ops"][-1][3])]
     g.pending = g.cont = None
-    g.do_task(0, i)
+    g.do_task(0, len(g.P[0]["held"]) - 1)
     g.run()
     note(g)
     return found, asked_by
