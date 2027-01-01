@@ -1,0 +1,826 @@
+/* The pictures of the game. Monsters and heroes are painted pictures (art/*.avif); the map overlay, tokens, dice and cards
+   are drawn in code.
+   The drawings were generated once from the design mock-up scripts; every function returns SVG/HTML strings. */
+import { bust } from "./busts.js";
+const MAP_URL = new URL("map.avif", import.meta.url).href;
+/* a monster: <name>-card (672x504), <name>-token (258x192); a hero: <id>-portrait (600x800), <id>-avatar (256x256) */
+const artUrl = (name) => new URL(`art/${name}.avif`, import.meta.url).href;
+/* The painted pictures may be missing (their folder is not in the repository): then our own drawings stand in, never the
+   browser's sign for a broken picture. One picture is tried before the first view is drawn and speaks for the folder; a
+   single one that fails later is noted when it does, and the page draws itself again. */
+let noPictures = false;
+const failed = new Set();
+const hasPicture = (name) => !noPictures && !failed.has(name);
+/* part of the name of every drawing that is kept for later: it changes when a picture turns out to be missing */
+const pictureState = () => (noPictures ? 'drawn' : failed.size);
+function findPictures(redraw, there) {
+  if (!there) return Promise.resolve(noPictures = true); // no request that must fail
+  addEventListener('error', (e) => { /* on its way down: the error of a picture does not come back up */
+    const el = e.target, name = /\/art\/([\w-]+)\.avif/.exec(el.src || el.href?.baseVal || '')?.[1];
+    if (!name || !hasPicture(name)) return;
+    failed.add(name);
+    redraw();
+  }, true);
+  return new Promise((done) => {
+    const first = new Image();
+    first.onload = () => done();
+    first.onerror = () => done(noPictures = true);
+    first.src = artUrl('geralt-avatar');
+  });
+}
+/* ---- lib.js ---- */
+/* Original vector art for the Witcher Adventure Game mockup. Nothing here is copied from any published artwork. */
+const rng = (seed) => { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const C = { red: '#c8404f', blue: '#3f93d8', purple: '#8a5bd0', gold: '#d6b25e', ink: '#0b0f15', bone: '#e9dfc7' };
+
+/* ---------- icons (32x32 box) ---------- */
+const I = {
+  sword: (c = 'currentColor') => `<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 5l-1 6-13 13-4-4L21 7z" fill="${c}" fill-opacity=".18"/><path d="M8 19l5 5M9 23l-4 4"/></g>`,
+  shield: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.2" stroke-linejoin="round" fill="none"><path d="M16 3l10 4v8c0 6-4.500 10-10 14C10.500 25 6 21 6 15V7z"/><path d="M16 3v26M6 13h20" stroke-width="1.400" opacity=".7"/><path d="M16 3l10 4v6H16z M6 13h10v2c0 6-4 10-0 0z" fill="${c}" fill-opacity=".30" stroke="none"/></g>`,
+  dodge: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M16 3l10 4v8c0 6-4.500 10-10 14C10.500 25 6 21 6 15V7z"/><path d="M10 16h11M17 11l5 5-5 5"/></g>`,
+  ritual: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2.500 16C7 9.500 11.500 7 16 7s9 2.500 13.500 9c-4.500 6.500-9 9-13.500 9S7 22.500 2.500 16z"/><circle cx="16" cy="16" r="4.200" fill="${c}" fill-opacity=".25"/><path d="M16 2v3M7 5l1.500 2.500M25 5l-1.500 2.500" opacity=".8"/></g>`,
+  /* the hand with the triangle, as on the dice (F5 below), drawn for the size of a letter: fewer and wider shapes */
+  sign: (c = 'currentColor') => `<g><path fill="${c}" d="M8 20V7.7a1.7 1.7 0 0 1 3.4 0V20zM12.8 20V4.2a1.8 1.8 0 0 1 3.6 0V20zM17.8 20V5.2a1.8 1.8 0 0 1 3.6 0V20zM22.8 20V8.8a1.6 1.6 0 0 1 3.2 0V20zM8 24 3.2 15.8a2.2 2.2 0 0 1 3.8-2.2L11.5 20zM8 16.5H26V21C26 25.5 24 27 23.5 30H11C10.500 27 8 26 8 21z"/><path d="M17 12.400 25 26.200H9z" fill="#120d0a" stroke="#120d0a" stroke-width="3.200" stroke-linejoin="round"/><path d="M17 13.800 23.600 25.200H10.400z" fill="none" stroke="${c}" stroke-width="2.200" stroke-linejoin="round"/></g>`,
+  skull: (c = 'currentColor') => `<g fill="${c}"><path d="M16 3C9.500 3 5 7.500 5 13.500c0 3.500 1.600 5.800 3.500 7.200V25c0 1 .8 2 2 2h11c1.200 0 2-1 2-2v-4.300c1.900-1.400 3.500-3.700 3.500-7.200C27 7.500 22.500 3 16 3z"/><g fill="#0b0f15"><circle cx="11.500" cy="14.500" r="3"/><circle cx="20.500" cy="14.500" r="3"/><path d="M16 17.500l-2 4h4z"/></g><g stroke="#0b0f15" stroke-width="1.200"><path d="M12.500 25v-3M16 25v-3M19.500 25v-3"/></g></g>`,
+  heart: (c = 'currentColor') => `<path fill="${c}" d="M16 28C5 20 3 14.500 3 10.500 3 6.500 6 4 9.500 4c2.700 0 5 1.500 6.500 4C17.500 5.500 19.800 4 22.500 4 26 4 29 6.500 29 10.500c0 4-2 9.500-13 17.500z"/>`,
+  coin: (c = '#d6b25e') => `<g><circle cx="16" cy="16" r="13" fill="${c}"/><circle cx="16" cy="16" r="13" fill="none" stroke="#7a5c1c" stroke-width="1.500"/><circle cx="16" cy="16" r="9.500" fill="none" stroke="#7a5c1c" stroke-width="1" opacity=".8"/><path d="M10.500 20l1-7 3 3 1.500-5 1.500 5 3-3 1 7z" fill="#7a5c1c"/></g>`,
+  lens: (c = 'currentColor') => `<g fill="none" stroke="${c}" stroke-width="2.600" stroke-linecap="round"><circle cx="14" cy="14" r="7.500"/><path d="M19.500 19.500L27 27"/><path d="M10 11.500a5 5 0 013-2" stroke-width="1.600" opacity=".8"/></g>`,
+  marker: (c = 'currentColor') => `<g fill="${c}"><path d="M16 2l3 11 11 3-11 3-3 11-3-11L2 16l11-3z"/><circle cx="16" cy="16" r="2.200" fill="#0b0f15" opacity=".5"/></g>`,
+  monster: (c = 'currentColor') => `<g fill="${c}"><path d="M3 5l8 4 5-2 5 2 8-4-2 11-4 3-3 2 1 5-5-3-5 3 1-5-3-2-4-3z"/><g fill="#0b0f15"><path d="M9.500 13l4 1.500-2.500 2z"/><path d="M22.500 13l-4 1.500 2.500 2z"/></g></g>`,
+  vp: (c = 'currentColor') => `<g fill="${c}"><path d="M16 3l3.600 8 8.400.8-6.400 5.700 1.900 8.500L16 21.700 8.500 26l1.900-8.500L4 11.800l8.400-.8z"/></g>`,
+  hour: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h14M9 28h14M10 4c0 7 12 7 12 12S10 21 10 28M22 4c0 7-12 7-12 12s12 5 12 12"/></g>`,
+  scroll: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h15a3 3 0 013 3v17H12a3 3 0 01-3-3z"/><path d="M9 5a3 3 0 00-3 3v2h3M12 25a3 3 0 01-6 0M14 11h9M14 15h9M14 19h6"/></g>`,
+  crown: (c = 'currentColor') => `<g fill="${c}"><path d="M4 24L2 9l7 6 7-10 7 10 7-6-2 15z"/><rect x="4" y="25" width="24" height="3" rx="1"/></g>`,
+  zoomin: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M14 10v8M10 14h8"/></g>`,
+  zoomout: (c = 'currentColor') => `<g stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="14" cy="14" r="9"/><path d="M21 21l7 7M10 14h8"/></g>`,
+  full: (c = 'currentColor') => `<path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  unfull: (c = 'currentColor') => `<path d="M12 5v7H5M27 12h-7V5M20 27v-7h7M5 20h7v7" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  book: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M5 6c4-1.500 8-1.500 11 1 3-2.500 7-2.500 11-1v19c-4-1.500-8-1.500-11 1-3-2.500-7-2.500-11-1z"/><path d="M16 7v19"/></g>`,
+  trade: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h20M20 6l5 5-5 5M27 21H7M12 16l-5 5 5 5"/></g>`,
+  moon: (c = 'currentColor') => `<path fill="${c}" d="M24 20A11 11 0 0112 5a11 11 0 1012 15z"/>`,
+  flag: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round"><path d="M7 28V4"/><path d="M7 5h17l-4 6 4 6H7" fill="${c}" fill-opacity=".25"/></g>`,
+  check: (c = 'currentColor') => `<path d="M6 17l6 6 14-14" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  boot: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l11 24H5z"/><circle cx="16" cy="20" r="1.800" fill="${c}"/></g>`,
+  flask: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8M13 4v8L6 25a2.500 2.500 0 002.200 3.500h15.600A2.500 2.500 0 0026 25l-7-13V4"/><path d="M9.500 20h13" fill="${c}"/></g>`,
+  flame: (c = 'currentColor') => `<path fill="${c}" d="M16 2c2 5 8 8 8 15a8 8 0 01-16 0c0-3 1.500-5 3-6.500.3 2 1.200 3 2.500 3.500C13 10.500 14 6 16 2z"/>`,
+  lute: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="13" cy="21" rx="7.500" ry="6.500"/><circle cx="13" cy="21" r="2" fill="${c}"/><path d="M18.500 16L28 5M26 4l3 3"/></g>`,
+  axe: (c = 'currentColor') => `<g stroke="${c}" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 29L22 6"/><path d="M15 9c-2-3-1-6 3-7 5 1 9 4 11 8-4 1-8 0-10-2l-2 3z" fill="${c}" fill-opacity=".3"/></g>`,
+  wolf: (c = 'currentColor') => `<g fill="${c}"><path d="M4 4l7 5h10l7-5-1 10-4 4 1 4-5 5h-6l-5-5 1-4-4-4z"/><g fill="#0b0f15"><path d="M10 14l4 2-1.500 2.500z"/><path d="M22 14l-4 2 1.500 2.500z"/><path d="M14.500 24h3l-1.500 2z"/></g></g>`,
+};
+const ico = (name, size = 20, color) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 32 32">${I[name](color)}</svg>`;
+
+/* lead disc: kinds r b p | rb rp bp | any | both:rp */
+const leadDisc = (kind, r = 14) => {
+  const col = { r: C.red, b: C.blue, p: C.purple };
+  const id = 'ld' + Math.random().toString(36).slice(2, 7);
+  const g = (cols) => {
+    if (cols.length === 1) return `<circle r="${r}" fill="${col[cols[0]]}"/>`;
+    if (cols.length === 2) return `<clipPath id="${id}"><circle r="${r}"/></clipPath><g clip-path="url(#${id})"><rect x="${-r}" y="${-r}" width="${r}" height="${2 * r}" fill="${col[cols[0]]}"/><rect x="0" y="${-r}" width="${r}" height="${2 * r}" fill="${col[cols[1]]}"/></g>`;
+    const w = (a0, a1, c) => { const x = (a) => (r * 1.5 * Math.cos(a * Math.PI / 180)).toFixed(2), y = (a) => (r * 1.5 * Math.sin(a * Math.PI / 180)).toFixed(2); return `<path d="M0 0L${x(a0)} ${y(a0)}L${x((a0 + a1) / 2)} ${y((a0 + a1) / 2)}L${x(a1)} ${y(a1)}z" fill="${c}"/>`; };
+    return `<clipPath id="${id}"><circle r="${r}"/></clipPath><g clip-path="url(#${id})">${w(-90, 30, col.r)}${w(30, 150, col.b)}${w(150, 270, col.p)}</g>`;
+  };
+  return `<g>${g(kind.split(''))}<circle r="${r}" fill="none" stroke="#0b0f15" stroke-opacity=".55" stroke-width="2"/><circle r="${r - 2}" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1"/><g transform="translate(${-r * 0.62} ${-r * 0.62}) scale(${r * 1.24 / 32})" color="#fff" opacity=".95">${I.lens('#fff')}</g></g>`;
+};
+
+/* ---------- map ---------- */
+const LOC = {
+  Novigrad: { x: 415, y: 520, reg: 'red', lead: 'any' },
+  Oxenfurt: { x: 675, y: 570, reg: 'red', lead: 'bp' },
+  Wyzima: { x: 960, y: 832, reg: 'red', lead: 'bp' },
+  Tretogor: { x: 890, y: 470, reg: 'gray', lead: 'any' },
+  'Kaer Morhen': { x: 1750, y: 282, reg: 'gray', lead: 'rb' },
+  'Ard Carraigh': { x: 1620, y: 562, reg: 'gray', lead: 'rp' },
+  Shaerrawedd: { x: 1230, y: 480, reg: 'purple', lead: 'b' },
+  Ellander: { x: 1235, y: 815, reg: 'purple', lead: '', heal: 1 },
+  'Dol Blathanna': { x: 1775, y: 820, reg: 'purple', lead: 'bp' },
+  Vengerberg: { x: 1520, y: 950, reg: 'green', lead: 'p' },
+  Rivia: { x: 1500, y: 1130, reg: 'green', lead: 'r' },
+  Mahakam: { x: 1205, y: 1135, reg: 'green', lead: 'r' },
+  'Duén Canell': { x: 470, y: 838, reg: 'blue', lead: 'rb', heal: 1 },
+  Brokilon: { x: 750, y: 938, reg: 'blue', lead: '' },
+  Cintra: { x: 460, y: 1130, reg: 'yellow', lead: 'r+p' },
+  Jaruga: { x: 710, y: 1195, reg: 'yellow', lead: '' },
+  Maribor: { x: 940, y: 1090, reg: 'yellow', lead: 'p' },
+};
+const REG = { red: '#c4574a', gray: '#8f99a6', purple: '#8a62c4', blue: '#4d8fd1', yellow: '#cfa845', green: '#5e9d5c' };
+/* The sign of each region, in a box of 18 around 0 0: six outlines that differ without their colour and at 10 pixels.
+   A diamond, a mountain, an hourglass, waves, the sun's ring, a hammer. */
+const REGSIGN = {
+  red: 'M0 -9L9 0L0 9L-9 0Z', gray: 'M0 -8.5L9 7.5H-9Z', purple: 'M-7.5 -8H7.5L1.6 0L7.5 8H-7.5L-1.6 0Z',
+  blue: 'M-9 -3.6Q-4.5 -9.6 0 -5.2T9 -6.4V-2.4Q4.500 3 0 -1.2T-9 .4ZM-9 4.8Q-4.5 -1.200 0 3.2T9 2V6Q4.500 11.400 0 7.2T-9 8.8Z',
+  yellow: 'M0 -8.6A8.6 8.6 0 1 1 0 8.6A8.6 8.6 0 1 1 0 -8.6ZM0 -4A4 4 0 1 0 0 4A4 4 0 1 0 0 -4Z',
+  green: 'M-9 -8.5H6.5L9.5 -5V-1.4H2.7V9H-2.7V-1.4H-9Z',
+};
+/* the sign on the colour of its region, where a dialog names one */
+const regSign = (reg, s = 20) => `<svg class="regs" width="${s}" height="${s}" viewBox="-14 -14 28 28" aria-hidden="true"><rect x="-13" y="-13" width="26" height="26" rx="6" fill="${REG[reg]}" stroke="#1a1208" stroke-opacity=".6" stroke-width="1.5"/><path d="${REGSIGN[reg]}" fill="#1a1208"/></svg>`;
+/* hero emblem tokens */
+const HERO = {
+  geralt: { name: 'Geralt', col: '#c8404f', ico: 'wolf', dark: '#3a1015', light: '#e8eef4' },
+  triss: { name: 'Triss', col: '#3f93d8', ico: 'flame', dark: '#0f2740', light: '#ffb88a' },
+  dandelion: { name: 'Dandelion', col: '#8a5bd0', ico: 'lute', dark: '#26143f', light: '#f0e0ff' },
+  yarpen: { name: 'Yarpen', col: '#d9a93a', ico: 'axe', dark: '#3a2a08', light: '#ffd48a' },
+};
+/* Painted-map crop used as illustration backdrop (lobby, cards, monsters). */
+const ART_SPOTS = [[1750, 190], [920, 715], [675, 480], [1205, 1030], [1230, 395], [470, 760], [1775, 735], [415, 440], [750, 880], [1520, 860], [1640, 1150], [1000, 260]];
+function mapArt(ux, uy, z = 0.6, extra = '') {
+  if (ux === undefined || uy === undefined || typeof ux === 'number' && uy < 0) { const s = ART_SPOTS[Math.abs(ux | 0) % ART_SPOTS.length]; ux = s[0]; uy = s[1]; }
+  return `<div style="position:absolute;inset:0;overflow:hidden;${extra}"><img src="${MAP_URL}" alt="" style="position:absolute;left:50%;top:50%;max-width:none;width:${3180 * z}px;height:${2070 * z}px;transform:translate(${-(ux + 120) * 1.5 * z}px,${-uy * 1.5 * z}px)"></div>`;
+}
+
+/* ---- map2.js ---- */
+/* Overlay layer for the map: rivers, trails, illustrated landmarks, bronze slot plates, ribbon banners, hero medallions. */
+const BR = { hi: '#f4d49a', lt: '#d8a468', md: '#a8703a', dk: '#5c3a1c', ink: '#2a190b' };
+const mdefs = () => `<defs>
+<linearGradient id="bronze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BR.hi}"/><stop offset=".35" stop-color="${BR.lt}"/><stop offset=".62" stop-color="${BR.md}"/><stop offset="1" stop-color="${BR.dk}"/></linearGradient>
+<linearGradient id="bronzeR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BR.hi}"/><stop offset=".5" stop-color="${BR.md}"/><stop offset="1" stop-color="${BR.dk}"/></linearGradient>
+<linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1410"/><stop offset="1" stop-color="#0a0806"/></linearGradient>
+<linearGradient id="bnShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>
+<radialGradient id="gloss" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity=".0"/></radialGradient>
+<filter id="blur5"><feGaussianBlur stdDeviation="5"/></filter><filter id="blur2"><feGaussianBlur stdDeviation="2.200"/></filter>
+<filter id="emb" x="-5%" y="-20%" width="110%" height="150%"><feOffset dy="1.400" in="SourceAlpha" result="o"/><feComponentTransfer in="o" result="w"><feFuncA type="linear" slope=".7"/></feComponentTransfer><feFlood flood-color="#fff" flood-opacity=".5"/><feComposite in2="o" operator="in" result="hl"/><feMerge><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>`;
+const shade = (hex, f) => { const c = hex.replace('#', ''); const n = [0, 2, 4].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * f)))); return `rgb(${n})`; };
+/* ---- slot plates ---- */
+function bezel(r, inner) { return `<g><circle r="${r + 6}" fill="#0b0705" opacity=".6" transform="translate(0 2.500)"/><circle r="${r + 5}" fill="url(#bronze)"/><circle r="${r + 5}" fill="none" stroke="${BR.ink}" stroke-opacity=".7" stroke-width="1.500"/><circle r="${r + 2.500}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1"/><circle r="${r}" fill="#0b0705"/>${inner}<circle r="${r}" fill="url(#gloss)" opacity=".5"/></g>`; }
+function slots(L, tokens = []) {
+  const gap = 58, r = 19, y = L.y - 6; let s = `<g><rect x="${L.x - gap * 2 + 4}" y="${y - r - 14}" width="${gap * 4 - 8}" height="${r * 2 + 28}" rx="${r + 14}" fill="#000" opacity=".5" transform="translate(0 5)" filter="url(#blur5)"/><rect x="${L.x - gap * 2 + 4}" y="${y - r - 14}" width="${gap * 4 - 8}" height="${r * 2 + 28}" rx="${r + 14}" fill="url(#bronze)"/><rect x="${L.x - gap * 2 + 9}" y="${y - r - 9}" width="${gap * 4 - 18}" height="${r * 2 + 18}" rx="${r + 9}" fill="url(#plate)"/><rect x="${L.x - gap * 2 + 9}" y="${y - r - 9}" width="${gap * 4 - 18}" height="${r * 2 + 18}" rx="${r + 9}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>`;
+  for (let i = 0; i < 4; i++) {
+    const cx = L.x + (i - 1.5) * gap; let inner;
+    if (!L.lead) inner = `<circle r="${r - 1}" fill="#1c1812"/><circle r="${r - 5}" fill="none" stroke="#9a917c" stroke-opacity=".45" stroke-width="2" stroke-dasharray="3 6"/>`;
+    else if (L.lead === 'any') inner = leadDisc('rbp', r - 1);
+    else if (L.lead === 'r+p') inner = `<g transform="translate(-8 0)">${leadDisc('p', r * 0.64)}</g><g transform="translate(8 0)">${leadDisc('r', r * 0.64)}</g>`;
+    else inner = leadDisc(L.lead, r - 1);
+    s += `<g transform="translate(${cx} ${y})">${bezel(r, inner)}</g>`;
+  }
+  return s + '</g>';
+}
+const ribbonW = (name) => Math.max(158, name.length * 16 + 70);
+function ribbon(name, L) {
+  const w = ribbonW(name), h = 38, x = L.x - w / 2, y = L.y + 30, col = REG[L.reg], dk = shade(col, 0.62), lt = shade(col, 1.22);
+  const sym = REGSIGN[L.reg];
+  return `<g class="lrib"><g transform="translate(0 3)" opacity=".5" filter="url(#blur2)"><rect x="${x - 14}" y="${y + 4}" width="${w + 28}" height="${h}" fill="#000"/></g>
+  <path d="M${x - 24} ${y + 6}h30v${h}h-30l10 -${h / 2}z" fill="${dk}"/><path d="M${x + w + 24} ${y + 6}h-30v${h}h30l-10 -${h / 2}z" fill="${dk}"/>
+  <path d="M${x + 6} ${y + h + 6}l-10 0 10 -6z" fill="#000" opacity=".5"/><path d="M${x + w - 6} ${y + h + 6}l10 0 -10 -6z" fill="#000" opacity=".5"/>
+  <rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="${col}"/><rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="url(#bnShade)"/>
+  <rect x="${x + 2}" y="${y + 3}" width="${w - 4}" height="${h - 6}" rx="2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.500"/><rect x="${x - 2}" y="${y}" width="${w + 4}" height="${h}" rx="3" fill="none" stroke="${BR.ink}" stroke-opacity=".55" stroke-width="1.500"/>
+  <g class="lsym" fill="${BR.ink}" opacity=".6"><path transform="translate(${x + 20} ${y + h / 2})" d="${sym}"/><path transform="translate(${x + w - 20} ${y + h / 2})" d="${sym}"/></g>
+  <text x="${L.x}" y="${y + 26}" text-anchor="middle" class="locname" fill="#150f0a" filter="url(#emb)">${name}</text>
+  ${L.heal ? `<g transform="translate(${L.x} ${y + h + 18})"><circle r="15" fill="#0b0705" opacity=".6"/><g transform="translate(-12 -12) scale(.75)">${I.heart('#f05866')}</g><circle r="15" fill="none" stroke="url(#bronze)" stroke-width="3"/></g>` : ''}</g>`;
+}
+
+/* route courses (map units = board image pixels): endpoints sit just inside a plate or ribbon edge */
+const RT = [
+  ['Novigrad', 'Oxenfurt', [[520, 514], [552, 520], [570, 538], [556, 556], [572, 576]]],
+  ['Oxenfurt', 'Wyzima', [[780, 590], [805, 604], [798, 628], [760, 644], [736, 674], [737, 722], [768, 768], [794, 800], [818, 826], [856, 822]]],
+  ['Oxenfurt', 'J1', [[782, 560], [816, 570], [852, 588], [905, 582], [985, 574], [1062, 584], [1115, 605]]],
+  ['Tretogor', 'J1', [[995, 470], [1022, 486], [1030, 530], [1074, 556], [1104, 578], [1115, 605]]],
+  ['Ellander', 'J1', [[1115, 605], [1135, 650], [1150, 700], [1150, 752], [1132, 790], [1130, 810]]],
+  ['Tretogor', 'Ard Carraigh', [[935, 440], [962, 420], [1012, 404], [1062, 378], [1112, 342], [1160, 306], [1225, 284], [1300, 280], [1370, 294], [1412, 318], [1442, 348], [1462, 405], [1492, 432], [1506, 492], [1532, 512], [1560, 530]]],
+  ['Ard Carraigh', 'Kaer Morhen', [[1726, 560], [1765, 548], [1768, 515], [1736, 490], [1725, 445], [1742, 400], [1772, 352]]],
+  ['Ard Carraigh', 'Shaerrawedd', [[1336, 474], [1372, 462], [1395, 478], [1406, 512], [1432, 556], [1470, 576], [1514, 566]]],
+  ['Shaerrawedd', 'X', [[1336, 498], [1356, 516], [1357, 556], [1380, 590], [1405, 610], [1416, 662], [1426, 706], [1430, 740]]],
+  ['Vengerberg', 'X', [[1430, 740], [1422, 800], [1410, 860], [1396, 904], [1394, 938], [1414, 950]]],
+  ['Ellander', 'X', [[1340, 806], [1364, 794], [1374, 768], [1398, 746], [1430, 740]]],
+  ['Dol Blathanna', 'X', [[1430, 740], [1470, 716], [1540, 702], [1600, 712], [1630, 758], [1670, 808]]],
+  ['Vengerberg', 'Rivia', [[1626, 950], [1680, 978], [1740, 1010], [1775, 1052], [1778, 1095], [1752, 1142], [1712, 1185], [1660, 1212], [1625, 1196], [1612, 1152], [1602, 1134]]],
+  ['Rivia', 'Mahakam', [[1310, 1135], [1340, 1150], [1370, 1140], [1396, 1130]]],
+  ['Mahakam', 'J2', [[1115, 935], [1104, 976], [1088, 1030], [1082, 1080], [1100, 1124]]],
+  ['Wyzima', 'J2', [[1066, 830], [1094, 856], [1108, 896], [1115, 935]]],
+  ['Maribor', 'J2', [[1115, 935], [1084, 946], [1050, 972], [1036, 1012], [1038, 1060], [1046, 1090]]],
+  ['Wyzima', 'Brokilon', [[858, 878], [828, 882], [818, 900], [836, 916]]],
+  ['Brokilon', 'Duén Canell', [[576, 840], [610, 852], [628, 874], [624, 905], [616, 922], [646, 935]]],
+  ['Cintra', 'Jaruga', [[566, 1130], [590, 1150], [602, 1172], [606, 1192]]],
+  ['Jaruga', 'Maribor', [[816, 1192], [848, 1182], [846, 1156], [812, 1140], [806, 1118], [836, 1090]]],
+  ['Novigrad', 'Duén Canell', [[310, 514], [265, 532], [225, 532], [195, 552], [172, 600], [165, 670], [195, 706], [232, 740], [278, 760], [296, 800], [312, 832], [366, 838]]],
+  ['Duén Canell', 'Cintra', [[370, 858], [330, 872], [292, 890], [280, 925], [284, 1000], [296, 1058], [318, 1100], [354, 1128]]],
+];
+const COINS = [[184, 574], [166, 630], [290, 1032]]; /* Novigrad-Duén Canell costs 2 gold, Duén Canell-Cintra 1 */
+function smoothPath(P) { let d = `M${P[0][0]} ${P[0][1]}`; for (let i = 0; i < P.length - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2; const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]; d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0]} ${p2[1]}`; } return d; }
+function mapOverlay() {
+  let s = `<svg class="ovl" viewBox="-120 0 2120 1380" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${mdefs()}`;
+  let under = '', road = '';
+  for (const [, , P] of RT) { const d = smoothPath(P); under += `<path d="${d}" stroke="#000" stroke-opacity=".5" stroke-width="16" fill="none" stroke-linejoin="round" stroke-dasharray="20 6" stroke-dashoffset="2" filter="url(#blur2)"/><path d="${d}" stroke="#170e03" stroke-width="12.5" fill="none" stroke-dasharray="19.5 6.5" stroke-dashoffset="1.75"/>`; road += `<path d="${d}" stroke="#f7c92e" stroke-width="8" fill="none" stroke-dasharray="16 10"/><path d="${d}" stroke="#fff6b8" stroke-opacity=".75" stroke-width="2" fill="none" stroke-dasharray="16 10" transform="translate(-.8 -1.6)"/>`; }
+  s += under + road;
+  for (const [x, y] of COINS) s += `<g data-h="sea" transform="translate(${x - 31} ${y - 31}) scale(.62)">${B4.coin()}</g>`;
+  const order = Object.entries(LOC).sort((a, b) => a[1].y - b[1].y);
+  for (const [n, L] of order) s += `<g class="loc" data-n="${n}" data-h="at.${n}">${slots(L)}${ribbon(n, L)}</g>`;
+  return s + '</svg>';
+}
+/* ---- portraits.js ---- */
+/* Hero medallions: the hero's round picture in a beaded bronze bezel with a ring in the hero's colour. */
+const portrait = (id) => (hasPicture(id + '-portrait') ? `<img src="${artUrl(id + '-portrait')}" alt="" decoding="async">` : `<svg class="bust" viewBox="-24 -31 48 62" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${bust(id, HERO[id])}</svg>`);
+let _pid = 0;
+function pawn2(id, r = 19, active) {
+  const h = HERO[id], k = 'p' + (++_pid), s = r / 26, small = r < 16;
+  const beads = small ? '' : Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return `<circle cx="${(Math.cos(a) * (r + 3.6)).toFixed(2)}" cy="${(Math.sin(a) * (r + 3.6)).toFixed(2)}" r="${(0.95 * s + 0.35).toFixed(2)}" fill="url(#${k}b)" stroke="#3a2008" stroke-width=".4"/>`; }).join('');
+  return `<g><defs>
+  <linearGradient id="${k}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe3b0"/><stop offset=".5" stop-color="#b07a3c"/><stop offset="1" stop-color="#4a2c12"/></linearGradient>
+  <clipPath id="${k}c"><circle r="${r}"/></clipPath></defs>
+  <circle r="${r + 6.5}" fill="#000" opacity=".55" transform="translate(0 ${2.5 * s + 1})"/>
+  <circle r="${r + 5.6}" fill="url(#${k}b)"/><circle r="${r + 5.6}" fill="none" stroke="#2a190b" stroke-width="${0.8 + s * 0.5}"/>${beads}
+  <circle r="${r + 1.6}" fill="#1a0f06"/><circle r="${r + 0.8}" fill="none" stroke="#f3d79c" stroke-opacity=".55" stroke-width=".7"/>
+  <circle r="${r}" fill="${h.dark}"/>
+  ${hasPicture(id + '-avatar') ? `<image href="${artUrl(id + '-avatar')}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" clip-path="url(#${k}c)"/>` : `<g clip-path="url(#${k}c)"><g transform="scale(${s})">${bust(id, h, small)}</g></g>`}
+  <circle r="${r - 0.6 - s * 0.6}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s * 1.2}"/>
+  <circle r="${r}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="${0.6 + s * 0.6}"/>
+  ${active ? `<circle r="${r + 8.2}" fill="none" stroke="${h.col}" stroke-width="${1.2 + s}" opacity=".95"/><circle r="${r + 8.2}" fill="none" stroke="${h.light}" stroke-width="${0.5 * s + 0.3}" opacity=".8"/>` : ''}
+  </g>`;
+}
+/* ---- chrome.js ---- */
+/* Ornate board chrome: bronze frame with the VP track, war-track plaque, decks, support ribbons, obstacle arches. */
+function medallion(r, inner, ring = 'url(#bronze)') { return `<g><circle r="${r + 3.200}" fill="#0b0705" opacity=".55" transform="translate(0 1.800)"/><circle r="${r + 2.600}" fill="${ring}"/><circle r="${r + 2.600}" fill="none" stroke="#2a190b" stroke-opacity=".7"/><circle r="${r}" fill="#120d09"/>${inner}</g>`; }
+function boardFrame(marks, W = 966, H = 644) {
+  const T = 8, S = 30; let s = `<svg class="frame" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${mdefs()}
+  <defs><linearGradient id="fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2614"/><stop offset=".5" stop-color="#26170c"/><stop offset="1" stop-color="#150d07"/></linearGradient><pattern id="leather" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".6" fill="#fff" opacity=".05"/><circle cx="4" cy="4" r=".6" fill="#000" opacity=".25"/></pattern></defs>
+  <path fill-rule="evenodd" fill="url(#fr)" d="M0 0H${W}V${H}H0z M${S} ${T}H${W - S}V${H - S}H${S}z"/><path fill-rule="evenodd" fill="url(#leather)" d="M0 0H${W}V${H}H0z M${S} ${T}H${W - S}V${H - S}H${S}z"/>
+  <rect x="${S - 1}" y="${T - 1}" width="${W - 2 * S + 2}" height="${H - S - T + 2}" fill="none" stroke="url(#bronze)" stroke-width="3"/><rect x="${S - 3}" y="${T - 3}" width="${W - 2 * S + 6}" height="${H - S - T + 6}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>
+  <rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" fill="none" stroke="url(#bronze)" stroke-width="2"/>`;
+  const pos = (n) => framePos(n, W, H);
+  for (let n = 0; n <= 80; n++) { const [x, y] = pos(n); const five = n % 5 === 0; s += `<g transform="translate(${x} ${y})">${medallion(8.600, `<text y="3.400" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${n > 9 ? 8.800 : 9.600}" fill="${five ? '#ffe9a8' : '#b9a88a'}">${n}</text>`, five ? 'url(#bronze)' : 'url(#bronzeR)')}</g>`; }
+  return s + frameMarks(marks, W, H) + '</svg>';
+}
+/* the space of score n on the frame (the track runs up the left side, along the bottom, down the right side) */
+function framePos(n, W, H) { const S = 30; if (n <= 20) return [15, 20 + n * (H - S - 20 - 8) / 20]; if (n <= 60) return [S + 4 + (n - 21) * ((W - 2 * S - 8) / 39), H - 15]; return [W - 15, (H - S - 8) - (n - 61) * ((H - S - 28) / 19)]; }
+/* a hero's score = a glossy disc in the hero's colour on that space, the number on it; shared scores stack with an offset, always away from the edges of the board */
+function frameMarks(marks, W = 966, H = 644) {
+  const seen = {}; let s = '';
+  for (const [id, vp] of marks) {
+    const lap = Math.max(0, Math.ceil(vp / 80) - 1), v = vp - lap * 80; // past 80 the marker starts another round
+    const [x, y] = framePos(v, W, H), k = seen[v] = (seen[v] || 0) + 1, off = (k - 1) * 5;
+    const dx = v > 60 ? -off : off, dy = y < H / 2 ? off : -off;
+    const flag = lap ? lapFlag(HERO[id], lap, v >= 79 ? 19.5 : -19.5) : '';
+    s += `<g transform="translate(${x + dx} ${y + dy})">${flag}${vpDisc(id, v, 12.8)}</g>`;
+  }
+  return s;
+}
+/* a second (third…) lap of the score track: a gold ring round the disc and a small "+80" plate beside it */
+function lapFlag(h, lap, dy) {
+  return `<circle r="16" fill="none" stroke="#ffe08a" stroke-width="2.4"/><g transform="translate(0 ${dy})"><rect x="-13" y="-7" width="26" height="14" rx="4" fill="${h.dark}" stroke="#ffe08a" stroke-width="1.2"/><text y="3.6" text-anchor="middle" font-family="Inter" font-weight="700" font-size="9.5" fill="#ffe9a8">+${lap * 80}</text></g>`;
+}
+/* only the score discs, as a layer over a frame drawn with no marks */
+function boardMarks(marks, W = 966, H = 644) { return `<svg class="frame" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${frameMarks(marks, W, H)}</svg>`; }
+function vpDisc(id, v, r = 11) {
+  const h = HERO[id], k = 'vd' + id;
+  return `<defs><radialGradient id="${k}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".18" stop-color="${h.col}"/><stop offset="1" stop-color="${h.dark}"/></radialGradient></defs>
+  <circle r="${r + .6}" fill="#000" opacity=".6" transform="translate(.9 1.8)"/><circle r="${r}" fill="url(#${k})" stroke="#0e0804" stroke-width="1.4"/><circle r="${r - 2.6}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".8"/>
+  ${v == null ? '' : `<text y="${r * .33}" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${v > 9 ? r * .86 : r * .96}" fill="#fff" stroke="#000" stroke-width=".5" paint-order="stroke">${v}</text>`}`;
+}
+
+/* ---- ui.js ---- */
+const sv = (name, s = 16, c) => ico(name, s, c);
+/* ---- ui2.js ---- */
+/* cards, dice, tokens for the extra screens */
+const glyph = (k, c = '#1b140c', s = 30) => {
+  const one = { sword: I.sword, shield: I.shield, dodge: I.dodge, ritual: I.ritual, sign: I.sign }[k];
+  if (one) return `<svg width="${s}" height="${s}" viewBox="0 0 32 32">${one(c)}</svg>`;
+  if (k === 'dsword') return `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><g transform="translate(-5 0) scale(.85)">${I.sword(c)}</g><g transform="translate(9 3) scale(.85)">${I.sword(c)}</g></svg>`;
+  if (k === 'dshield') return `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><g transform="translate(-1.6 5.4) scale(.68)">${I.shield(c)}</g><g transform="translate(11.8 3.2) scale(.68)">${I.shield(c)}</g></svg>`;
+  if (k === 'dodgeshield') return `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><g transform="translate(-2 -2) scale(.9)">${I.dodge(c)}</g><g transform="translate(15.5 14.5) scale(.55)"><path d="M6 4.5H26V14C26 21.5 21.5 26.5 16 29.5 10.5 26.5 6 21.5 6 14Z" fill="#00000099" stroke="#00000099" stroke-width="5"/>${I.shield(c)}</g></svg>`;
+  return '';
+};
+/* ---- icons3.js ---- */
+/* Icon set v3: original drawings in the visual language of the printed game (ink glyphs, glossy tokens). 32x32 viewBox. */
+(() => {
+  const SH = 'M6 4.5H26V14C26 21.5 21.5 26.5 16 29.5 10.5 26.5 6 21.5 6 14Z';
+  const HEART = 'M16 27.5C6.5 21 3.5 15.5 3.5 11 3.5 7.2 6.3 4.6 9.7 4.6c2.6 0 4.9 1.5 6.3 3.7 1.4-2.2 3.7-3.7 6.3-3.7 3.4 0 6.2 2.6 6.2 6.4 0 4.5-3 10-12.5 16.5Z';
+  Object.assign(I, {
+    sword: (c = '#1d150e') => `<g fill="${c}" transform="rotate(45 16 16)"><path d="M16 1.2 18.1 5V19.8H13.9V5Z"/><path d="M8.6 19.9c1.6 1.3 13.2 1.3 14.8 0 1-.6 1.8-.2 1.5 1-.4 1.6-3 2.3-8.9 2.3s-8.5-.7-8.9-2.3c-.3-1.2.5-1.6 1.5-1Z"/><rect x="14.9" y="23" width="2.2" height="4.8" rx=".6"/><circle cx="16" cy="29.4" r="1.9"/></g>`,
+    shield: (c = '#1d150e', f = 'none') => `<g><path d="${SH}" fill="${f}"/><path d="M6.4 5H16V16H6.4Z M16 16H25.6C24.7 22.2 20.8 26.6 16 29.2Z" fill="${c}"/><path d="${SH}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/></g>`,
+    wound: (c = '#1d150e') => `<g fill="none" stroke="${c}" stroke-linejoin="round"><path d="${HEART}" stroke-width="2.6"/><path d="M11 12.5l3 2.5-2 2.5 3 3" stroke-width="1.5" stroke-linecap="round"/></g>`,
+    severe: (c = '#1d150e', f = '#f3ead6') => `<g><path d="${HEART}" fill="${c}" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/><path d="M14.5 8.5l2.5 4-3 3 3.5 3.5-2 4" fill="none" stroke="${f}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+    skull: (c = '#1d150e') => `<path fill="${c}" fill-rule="evenodd" d="M16 2.8C9.4 2.8 4.8 7.4 4.8 13.6c0 3.4 1.5 5.8 3.6 7.3v3.6c0 1.2.9 2.1 2.1 2.1h.9v2.2h2.1v-2.2h1.4v2.2h2.2v-2.2h1.4v2.2h2.1v-2.2h.9c1.2 0 2.1-.9 2.1-2.1v-3.6c2.1-1.5 3.6-3.9 3.6-7.3C27.2 7.4 22.6 2.8 16 2.8ZM8.6 14.6c0 1.8 1.3 3 3.1 3 1.7 0 3.3-1.2 3.3-3.1 0-1.8-1.2-3.2-3-3.2s-3.4 1.3-3.4 3.3ZM17 14.5c0 1.9 1.6 3.1 3.3 3.1 1.8 0 3.1-1.2 3.1-3 0-2-1.6-3.3-3.4-3.3s-3 1.4-3 3.2ZM16 18.3l-1.6 3h3.2Z"/>`,
+    pouch: (c = '#1d150e', f = '#f3ead6') => `<g><path fill="${c}" d="M11.2 9.6 8.6 4.8l3.6 1.6L16 3.6l3.8 2.8 3.6-1.6-2.6 4.8Z"/><path fill="${c}" d="M11 11.4C6.8 14.6 4.6 19.6 5.8 23.8 7 28 11 29.2 16 29.2s9-1.2 10.2-5.4c1.2-4.2-1-9.2-5.2-12.4Z"/><path d="M10.6 10.6c3.4-1 7.4-1 10.8 0" stroke="${c}" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M10.6 10.6c3.4-1 7.4-1 10.8 0" stroke="${f}" stroke-width=".9" stroke-linecap="round" fill="none" stroke-dasharray="1.4 1.4"/><circle cx="16" cy="21" r="4.2" fill="none" stroke="${f}" stroke-width="1.5"/><path d="M14.6 19.4h2.8M14.6 22.6h2.8" stroke="${f}" stroke-width="1.2"/></g>`,
+    wolfhead: (c = '#1d150e') => `<path fill="${c}" d="M5 6l6.5 4.6c1.4-.6 3-.9 4.5-.9s3.1.3 4.5.9L27 6l-1.6 8.4c.9 1.4 1.4 3 1.4 4.6L22 24.6 16 29l-6-4.4-4.8-5.6c0-1.6.5-3.2 1.4-4.6Zm5.2 10.2 3.4 1.6-.4-2.6Zm11.6 0-3 -1-.4 2.6Z"/>`,
+    goto: () => `<g><circle cx="16" cy="16" r="14.5" fill="#1b130d"/><circle cx="16" cy="16" r="14.5" fill="url(#gotoG)"/><circle cx="16" cy="16" r="13.2" fill="none" stroke="#6b5a44" stroke-width="1.4"/><circle cx="16" cy="16" r="9.2" fill="none" stroke="#3a2c20" stroke-width="1.2"/><path d="M14.6 8.5h2.8v8.3h3.4L16 23.6l-4.8-6.8h3.4Z" fill="#d2582c"/><path d="M14.6 8.5h1.2v8.3h-2.2Z" fill="#f08a4c"/><defs><radialGradient id="gotoG" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#5a4634"/><stop offset="1" stop-color="#120c08" stop-opacity="0"/></radialGradient></defs></g>`,
+  });
+  const LC = { r: ['#ff8a8a', '#d0273a', '#5c0c16'], b: ['#9ad4ff', '#2b7cc9', '#0c2c52'], p: ['#cfa8ff', '#7440b8', '#241045'], g: ['#fff0a8', '#d69a26', '#5a3608'] };
+  /* lead token: glossy coloured disc with a silver magnifier */
+  I.lead = (k) => { const c = LC[k]; return `<g><defs><radialGradient id="ld${k}" cx=".34" cy=".3" r=".85"><stop offset="0" stop-color="${c[0]}"/><stop offset=".5" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></radialGradient></defs><circle cx="16" cy="16" r="14.5" fill="url(#ld${k})"/><circle cx="16" cy="16" r="14.5" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="1"/><path d="M19.4 19.6l6 6" stroke="#2a2420" stroke-width="3.6" stroke-linecap="round"/><path d="M19.4 19.6l6 6" stroke="#8a7a66" stroke-width="1.4" stroke-linecap="round"/><circle cx="14" cy="14" r="6.6" fill="#e9f2f6" fill-opacity=".55" stroke="#d6dde2" stroke-width="2.4"/><circle cx="14" cy="14" r="6.6" fill="none" stroke="#5a6068" stroke-width=".8"/><path d="M10.6 12.4a4 4 0 0 1 3.4-2.8" stroke="#fff" stroke-width="1.4" stroke-linecap="round" fill="none"/><ellipse cx="11.5" cy="8.6" rx="5" ry="2.6" fill="#fff" opacity=".22"/></g>`; };
+  /* proof tokens: combat = crossed sheathed swords, magic = tome, diplomacy = sealed purse */
+  const scab = (rot) => `<g transform="rotate(${rot} 16 16)"><path d="M13.2 9.6h5.6l.5 17.2c0 1.8-1.4 2.8-3.3 2.8s-3.3-1-3.3-2.8Z" fill="url(#pfR)" stroke="#3a0608" stroke-width=".6"/><path d="M14 9.6h1.4l.2 19.6c-1-.3-1.6-1.1-1.6-2.4Z" fill="#fff" opacity=".22"/><rect x="13.6" y="12.6" width="4.8" height="1.6" fill="#b8892e"/><rect x="13.6" y="22" width="4.8" height="1.4" fill="#b8892e"/><path d="M13.6 27h4.8l-.4 1.6c-.6 1-3.4 1-4 0Z" fill="#c9a043"/><rect x="11" y="8" width="10" height="1.8" rx=".9" fill="#3a3430"/><rect x="15" y="3.4" width="2" height="4.8" fill="#4a3a2a"/><circle cx="16" cy="2.8" r="1.4" fill="#3a3430"/></g>`;
+  I.proofR = () => `<g><defs><linearGradient id="pfR" x1="0" x2="1"><stop offset="0" stop-color="#ff7a6a"/><stop offset=".45" stop-color="#c0202c"/><stop offset="1" stop-color="#5a0810"/></linearGradient></defs>${scab(-32)}${scab(32)}</g>`;
+  I.proofB = () => `<g><defs><linearGradient id="pfB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2468b8"/><stop offset="1" stop-color="#0c2a54"/></linearGradient></defs><path d="M8 6.2 21.6 3.4 25 25.6 11.4 28.6Z" fill="#efe6cc"/><path d="M8 6.2 21.6 3.4l.8 1.2L9.2 7.6Z" fill="#cbbf9c"/><path d="M6.6 7.2 20.2 4.2 23.6 26.4 10 29.4Z" fill="url(#pfB)" stroke="#081a36" stroke-width=".9"/><path d="M6.6 7.2 8.4 6.8l3.4 22.2-1.8.4Z" fill="#081a36" opacity=".55"/><path d="M15.4 11.6l2.8-.6 2 5.2-3.2 4.6-3-4.2Z" fill="none" stroke="#e8c86a" stroke-width="1.2"/><circle cx="16.8" cy="15.6" r="1.1" fill="#e8c86a"/><path d="M20.4 4.6l2.2-.5.5 3-2.2.5ZM23 23.6l2.2-.5.4 2.8-2.2.5Z" fill="#d8b04a"/><path d="M21.2 14.4l3.2-.6.4 2.4-3.2.6Z" fill="#c9a043"/></g>`;
+  I.proofP = () => `<g><defs><radialGradient id="pfP" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#b88ae8"/><stop offset=".5" stop-color="#5a2a90"/><stop offset="1" stop-color="#1e0a36"/></radialGradient></defs><path d="M11.6 10.4 9 4.6l3.8 1.8L16 3.4l3.2 3 3.8-1.8-2.6 5.8Z" fill="#4a2278"/><path d="M11.2 11.2C6.6 14.4 4.6 19.4 5.8 23.8 7 28 11 29.4 16 29.4s9-1.4 10.2-5.6c1.2-4.4-.8-9.4-5.4-12.6Z" fill="url(#pfP)"/><path d="M10.6 10.6c3.4-1.1 7.4-1.1 10.8 0" stroke="#d8b04a" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="21" r="4.4" fill="#a8202c"/><circle cx="16" cy="21" r="4.4" fill="none" stroke="#5a0810" stroke-width=".8"/><path d="M14.2 21h3.6M16 19.2v3.6" stroke="#ffb0a0" stroke-width="1"/><ellipse cx="11.4" cy="16.6" rx="2.2" ry="3.6" fill="#fff" opacity=".18" transform="rotate(25 11.4 16.6)"/></g>`;
+  I.proof = (c) => (c === C.red || c === 'r' ? I.proofR() : c === C.blue || c === 'b' ? I.proofB() : I.proofP());
+  /* paper grain as a CSS variable */
+  const grain = `<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .24  0 0 0 0 .14  0 0 0 .55 0'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>`;
+  const blot = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .3  0 0 0 0 .16  0 0 0 1.4 -.62'/></filter><rect width='400' height='400' filter='url(%23b)'/></svg>`;
+  document.documentElement.style.setProperty('--grain', `url("data:image/svg+xml;utf8,${grain.replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`);
+  document.documentElement.style.setProperty('--blot', `url("data:image/svg+xml;utf8,${blot.replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`);
+})();
+/* proof tokens v6, after the printed pieces (own drawing): die-cut cardboard shapes with a coloured edge.
+   combat = two crossed longswords on a blood-red cut, magic = a glowing blue spellbook, diplomacy = a gold chess king on a dark purple tile.
+   Drawn in 100 units, scaled into the 32-unit icon box. */
+(() => {
+  const D = `<defs>
+    <linearGradient id="p6bl" x1="0" x2="1"><stop offset="0" stop-color="#6c747e"/><stop offset=".3" stop-color="#f6f8fa"/><stop offset=".52" stop-color="#b9c1ca"/><stop offset=".56" stop-color="#7d8792"/><stop offset="1" stop-color="#dfe4e9"/></linearGradient>
+    <linearGradient id="p6gd" x1="0" x2="1"><stop offset="0" stop-color="#5a3a0c"/><stop offset=".35" stop-color="#ffe9a0"/><stop offset=".6" stop-color="#d9a33a"/><stop offset="1" stop-color="#6a440c"/></linearGradient>
+    <linearGradient id="p6gr" x1="0" x2="1"><stop offset="0" stop-color="#2a0c08"/><stop offset=".45" stop-color="#7a2a1a"/><stop offset="1" stop-color="#1e0805"/></linearGradient>
+    <radialGradient id="p6rd" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#e2303c"/><stop offset=".7" stop-color="#a0101c"/><stop offset="1" stop-color="#5c0610"/></radialGradient>
+    <linearGradient id="p6cv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fd2ff"/><stop offset=".35" stop-color="#2a8ae6"/><stop offset=".8" stop-color="#11469a"/><stop offset="1" stop-color="#0a2a66"/></linearGradient>
+    <linearGradient id="p6pg" x1="0" x2="1"><stop offset="0" stop-color="#cdbf98"/><stop offset=".5" stop-color="#fbf3dc"/><stop offset="1" stop-color="#bfae84"/></linearGradient>
+    <radialGradient id="p6gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e8fbff"/><stop offset=".35" stop-color="#8fe0ff" stop-opacity=".85"/><stop offset="1" stop-color="#3ab0ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="p6pt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2878"/><stop offset="1" stop-color="#170a2c"/></linearGradient>
+    <linearGradient id="p6kg" x1="0" x2="1"><stop offset="0" stop-color="#4a2c06"/><stop offset=".22" stop-color="#b8862a"/><stop offset=".42" stop-color="#fff0b0"/><stop offset=".6" stop-color="#e2b04a"/><stop offset="1" stop-color="#5a3808"/></linearGradient>
+  </defs>`;
+  const W = (x) => `<g transform="scale(.32)">${D}${x}</g>`;
+  /* one longsword pointing up, centred on its crossguard; blade, fuller, guard, grip, pommel */
+  const sword = (rot, edge) => {
+    const parts = `<path d="M-4.2 10V-38L0 -48L4.2 -38V10Z"/><rect x="-15" y="9" width="30" height="5.5" rx="2.75"/><rect x="-3.2" y="14" width="6.4" height="17" rx="2"/><circle cy="35" r="5"/>`;
+    if (edge) return `<g transform="translate(50 52) rotate(${rot})" stroke-linejoin="round">${parts}</g>`;
+    return `<g transform="translate(50 52) rotate(${rot})">
+      <path d="M-4.2 10V-38L0 -48L4.2 -38V10Z" fill="url(#p6bl)" stroke="#2a2e34" stroke-width="1"/><path d="M0 7V-40" stroke="#59626d" stroke-width="1.4"/><path d="M-2.6 6V-37" stroke="#fff" stroke-opacity=".6" stroke-width=".9"/>
+      <rect x="-15" y="9" width="30" height="5.5" rx="2.75" fill="url(#p6gd)" stroke="#2a1a04" stroke-width="1"/>
+      <rect x="-3.2" y="14" width="6.4" height="17" rx="2" fill="url(#p6gr)" stroke="#140402" stroke-width=".8"/><path d="M-3.2 17.5l6.4 2M-3.2 22l6.4 2M-3.2 26.5l6.4 2" stroke="#000" stroke-opacity=".45" stroke-width="1"/>
+      <circle cy="35" r="5" fill="url(#p6gd)" stroke="#2a1a04" stroke-width="1"/><circle cx="-1.5" cy="33.5" r="1.4" fill="#fff8d0" opacity=".8"/></g>`;
+  };
+  I.proofR = () => W(`<g>
+    <g fill="#3a0408" stroke="#3a0408" stroke-width="15">${sword(-38, 1)}${sword(38, 1)}</g>
+    <g fill="url(#p6rd)" stroke="url(#p6rd)" stroke-width="10">${sword(-38, 1)}${sword(38, 1)}</g>
+    ${sword(-38)}${sword(38)}</g>`);
+  /* spellbook: cover with corner fittings and a glowing sigil, page block, a spark at the corner */
+  const book = `<path d="M24 16L70 9Q75 8.4 75.6 13L80 80Q80.4 85 75.5 85.8L30 92Q25 92.6 24.4 87.6L20 22Q19.6 17 24 16Z"/>`;
+  I.proofB = () => W(`<g>
+    <circle cx="73" cy="21" r="19" fill="url(#p6gl)"/>
+    <g fill="#07183c" stroke="#07183c" stroke-width="10" stroke-linejoin="round">${book}</g>
+    <path d="M30 18.5L74 12L79 80L35 87Z" fill="url(#p6pg)"/><path d="M36 84.5L77.5 78.4M35.5 81.5L77 75.4" stroke="#8a7a58" stroke-width=".8" opacity=".7"/>
+    <path d="M23 17L68 10.5Q72 10 72.5 14L76.8 77.5Q77.2 81.5 73 82.2L29.5 88.6Q25.6 89.1 25.2 85.2L20.6 22Q20.3 17.6 23 17Z" fill="url(#p6cv)" stroke="#06163a" stroke-width="1.4"/>
+    <path d="M20.6 22L25.2 85.2" stroke="#0a2a66" stroke-width="7" stroke-opacity=".55"/><path d="M27.5 20L31.5 84" stroke="#9fdcff" stroke-opacity=".45" stroke-width="1.2"/>
+    <path d="M33 22L64 17.4L68 74L37 78.6Z" fill="none" stroke="#bfe8ff" stroke-opacity=".55" stroke-width="1.4"/>
+    <g transform="translate(51 47) rotate(-7)"><circle r="14" fill="#8fe0ff" opacity=".18"/><path d="M0 -12L11 8H-11Z" fill="none" stroke="#dff6ff" stroke-width="2.6" stroke-linejoin="round"/><circle cy="2" r="3.4" fill="#dff6ff"/><path d="M-15 0h5M10 0h5M0 -17v4" stroke="#dff6ff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/></g>
+    <path d="M67.5 11.2L72.4 10.6Q74.6 10.6 74.8 13.4L75.2 18.6L71 15Z" fill="url(#p6gd)" stroke="#2a1a04" stroke-width=".8"/><path d="M76.6 72.8L77 79Q77.2 81.6 74.6 82L69.8 82.7L73.6 78.6Z" fill="url(#p6gd)" stroke="#2a1a04" stroke-width=".8"/>
+    <path d="M21.2 28.4L20.8 22Q20.6 17.8 23.6 17.2L28.8 16.6L24.8 21Z" fill="url(#p6gd)" stroke="#2a1a04" stroke-width=".8"/><path d="M25 79.2L25.4 85Q25.8 88.6 29 88.2L34.2 87.4L29.4 83.6Z" fill="url(#p6gd)" stroke="#2a1a04" stroke-width=".8"/>
+    <path d="M73 9L75 19L85 21L75 23L73 33L71 23L61 21L71 19Z" fill="#f4fdff"/><circle cx="73" cy="21" r="2.6" fill="#fff"/></g>`);
+  /* chess king in gold on a dark purple tile: plinth, flared body, collar, head, crown with a cross */
+  const king = `<path d="M33 86H67Q69 86 68.4 83.5L66.6 78H33.4L31.6 83.5Q31 86 33 86Z"/><path d="M36 78Q37 70 41.5 62Q44 56 44.5 48H55.5Q56 56 58.5 62Q63 70 64 78Z"/>
+    <path d="M38.5 48.5Q38.5 44.5 42 44H58Q61.5 44.5 61.5 48.5Z"/><path d="M42.5 44Q39 40 39.5 34Q40.5 28 50 28Q59.5 28 60.5 34Q61 40 57.5 44Z"/>
+    <path d="M40 30L38.5 20L45 24.5L50 17L55 24.5L61.5 20L60 30Z"/><path d="M48.3 17.5V9.5H51.7V17.5ZM46 11.8H54V15H46Z"/>`;
+  I.proofP = () => W(`<g>
+    <path d="M22 92V24Q22 8 38 8H62Q78 8 78 24V92Z" fill="#0c0518" stroke="#0c0518" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M22 92V24Q22 8 38 8H62Q78 8 78 24V92Z" fill="url(#p6pt)" stroke="#8a5ad0" stroke-width="2.4"/>
+    <path d="M27 88V25Q27 13 39 13H61Q73 13 73 25V88Z" fill="none" stroke="#c9a0ff" stroke-opacity=".25" stroke-width="1"/>
+    <ellipse cx="50" cy="84" rx="20" ry="4" fill="#000" opacity=".55"/>
+    <g fill="#1e1004" stroke="#1e1004" stroke-width="4" stroke-linejoin="round">${king}</g>
+    <g fill="url(#p6kg)">${king}</g>
+    <path d="M47 50Q46.5 60 42.5 68M44 30.5Q43 36 45 42" stroke="#fffbe0" stroke-opacity=".7" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <path d="M33.4 78H66.6M38.5 48.5H61.5M40 30H60" stroke="#3a2404" stroke-width="1.4" opacity=".7"/></g>`);
+})();
+
+/* ---- cards3.js ---- */
+/* Cards v3 + monster tokens v3: layout in the spirit of the printed components, all art and wording original. */
+const QT = { combat: ['#b8323a', '#6e1018'], magic: ['#4f8fc8', '#1c3f6a'], diplomacy: ['#8a62c4', '#3c2064'], invest: ['#6a5a44', '#2e2418'], foul: ['#4a4652', '#16141c'], good: ['#d6a93e', '#7a5410'] };
+const ribbon3 = (label, t) => `<div class="k3rib" style="--r1:${QT[t][0]};--r2:${QT[t][1]}"><span>${label}</span></div>`;
+function cardQuest(o) {
+  const t = o.qt || { Combat: 'combat', Magic: 'magic', Diplomacy: 'diplomacy' }[o.type] || 'combat';
+  const res = o.proofs ? o.proofs.map((p) => `<svg data-h="${p}p" width="26" height="26" viewBox="0 0 32 32">${I.proof(p)}</svg>`).join('') : o.res || '';
+  const bot = (lab, inner, dn, i) => `<div class="k3bc" data-h="${i === 2 ? 'sup' : 'side'}"><div class="k3bl">${lab}</div><div class="k3bv${dn ? ' k3done' : ''}" data-h="${o.h[i]}">${inner}</div></div>`;
+  const cost = (c) => (c === 'go' ? `<svg width="30" height="30" viewBox="0 0 32 32">${I.goto()}</svg>` : `<b>${c[0]}</b><svg width="30" height="30" viewBox="0 0 32 32">${c[1] === 'gold' ? `<circle cx="16" cy="16" r="14.5" fill="#3a2a14"/><g transform="translate(5 4) scale(.7)">${I.pouch('#e8c062', '#3a2a14')}</g>` : I.lead(c[1])}</svg>`);
+  return `<div class="k3 k3q${o.cls ? ' ' + o.cls : ''}">${ribbon3(o.type, t)}<div class="k3vp" data-h="main"><i></i><b>${o.vp}</b></div>
+  <div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3fl">${o.flav}</div></div>
+  <div class="k3s k3m"><h6>Main Quest</h6><div class="k3loc">Location: ${o.loc}<span class="k3pr">${res}</span></div><div class="k3tx">${o.main}</div></div>
+  <div class="k3s"><h6>Side Quests</h6><div class="k3tx">${o.sides.map((s, i) => `<div class="k3li${o.done && o.done[i] ? ' k3ok' : ''}"><b>${i + 1}.</b> ${s}</div>`).join('')}</div></div>
+  <div class="k3s"><h6>Support Quest</h6><div class="k3tx${o.done && o.done[2] ? ' k3ok' : ''}">${o.sup}</div></div>
+  <div class="k3s"><h6>Consequences</h6><div class="k3tx"><i>${o.story || ''}</i> <b>${o.cons}</b></div></div>
+  <div class="k3bot">${[['Side Quest 1', 0, 'go'], ['Side Quest 2', 1, [2, 'r']], ['Support', 2, [3, 'p']]].map(([l, i, d]) => bot(l, cost(o.c ? o.c[i] : d), o.done && o.done[i], i)).join('')}</div>
+  <div class="k3tabs">${o.v.map((v, i) => `<div data-h="${i === 2 ? 'sup' : 'side'}"><span>${v}</span></div>`).join('')}</div></div>`;
+}
+const medal3 = (key, inner, c1 = '#3a3430', c2 = '#0c0a08') => `<div class="k3med" data-h="${key}" style="--m1:${c1};--m2:${c2}"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
+function cardInv(o) { return `<div class="k3 k3i${o.setback ? ' k3sb' : ''}">${ribbon3(o.setback ? 'Setback' : 'Investigation', o.setback ? 'foul' : o.rc === C.red ? 'combat' : o.rc === C.blue ? 'magic' : 'diplomacy')}<div class="k3hd"><div class="k3ti">${o.title}</div></div><div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.trait ? `<div class="k3trait">${o.trait}</div>` : ''}${o.marks ? markers3(o.m || 0, o.marks) : ''}</div>`; }
+function cardFoul(o) { return `<div class="k3 k3f">${ribbon3('Foul Fate', 'foul')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3('ffc', I.skull('#e8e2f0', '#1a1620'))}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div></div>`; }
+function cardGood(o) { return `<div class="k3 k3g">${ribbon3('Good Fortune', 'good')}<div class="k3hd"><div class="k3ti">${o.title}</div></div>${medal3('gfc', I.crown('#f0c860'), '#5a4214', '#1a1206')}<div class="k3art">${mapArt(o.seed, -1, 0.55)}</div><div class="k3fl k3c">${o.flav}</div><div class="k3body">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
+const markers3 = (m, n = 3) => `<div class="k3mk">${Array.from({ length: n }, (_, i) => `<span class="mrk${i < m ? '' : ' e'}" data-h="ch"></span>`).join('')}</div>`;
+function cardDev(o) { const t = { Geralt: 'combat', Triss: 'magic', Dandelion: 'diplomacy', Yarpen: 'good' }[o.hero] || 'invest'; return `<div class="k3 k3d">${ribbon3(o.hero, t)}<div class="k3hd"><div class="k3ti">${o.title}</div><div class="k3ty">${o.type}</div></div><div class="k3art">${mapArt(o.seed || 7, -1, 0.55)}</div><div class="k3body k3big">${o.body}</div>${o.m == null ? '' : markers3(o.m)}</div>`; }
+
+/* ---------------- monster tokens ---------------- */
+let _mid = 0;
+/* Monster art: dark lit silhouettes (rim light top-left, skin texture, glowing eyes) on parchment. */
+function monsterArt(shape) {
+  const id = 'm' + (++_mid);
+  const defs = `<filter id="${id}r" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".11" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+  <filter id="${id}k" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="4" seed="5" result="t"/><feDiffuseLighting in="t" lighting-color="#fff" surfaceScale="3" result="l"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting><feComposite in="l" in2="SourceGraphic" operator="in" result="lc"/><feBlend in="SourceGraphic" in2="lc" mode="multiply"/></filter>
+  <filter id="${id}b"><feGaussianBlur stdDeviation="3"/></filter><filter id="${id}g"><feGaussianBlur stdDeviation="1.6"/></filter>
+  <linearGradient id="${id}d" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#5a4e44"/><stop offset=".45" stop-color="#241e1a"/><stop offset="1" stop-color="#0c0a08"/></linearGradient>
+  <linearGradient id="${id}m" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#6a5e52"/><stop offset=".6" stop-color="#3a322c"/><stop offset="1" stop-color="#1a1512"/></linearGradient>`;
+  const lit = (d, fill, mirror) => { const M = 'translate(200 0) scale(-1 1)'; const rim = (t) => `<path d="${d}" fill="#efe4cf" opacity=".55" transform="${t} translate(-1.6 -1.6)"/>`, body = (t) => `<path d="${d}" fill="${fill}" transform="${t}"/>`; return mirror ? rim('') + rim(M) + body('') + body(M) : rim('') + body(''); };
+  const eyes = (pts, c = '#ffc060') => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2" fill="${c}" opacity=".45" filter="url(#${id}g)"/><circle cx="${x}" cy="${y}" r="1.2" fill="${c}"/>`).join('');
+  const shadow = (rx, y = 140) => `<ellipse cx="100" cy="${y}" rx="${rx}" ry="6" fill="#2a2018" opacity=".5" filter="url(#${id}b)"/>`;
+  if (shape === 'wolf') {
+    const P = 'M53 70C66 66 82 63 100 62 112 61 122 58 130 55 136 52 142 50 148 51L151 39 155 49 158 41 160 52C166 55 172 60 178 64L188 69C191 71 191 75 188 76L177 78 170 79C166 82 160 85 155 87 150 91 146 95 144 101 142 110 141 119 142 126L146 131 135 131C134 122 133 112 131 104 129 112 129 121 129 127L131 131 121 131C120 120 120 110 118 102 106 101 94 101 80 99 80 107 82 115 84 121 85 125 86 128 88 131H77C76 126 74 121 72 116 70 110 68 105 66 101 63 107 62 114 63 120L64 131H54C54 122 52 113 51 105 49 98 47 92 47 86 40 92 32 102 24 112 21 116 15 116 16 111 20 100 28 88 38 78 43 74 48 71 53 70Z';
+    return `<svg viewBox="0 0 200 150" class="m3art"><defs>${defs}</defs>${shadow(70, 136)}<g transform="translate(100 134) scale(.82) translate(-100 -134)"><g filter="url(#${id}r)"><g filter="url(#${id}k)">${lit(P, `url(#${id}d)`)}</g></g>${eyes([[168, 61]])}</g></svg>`;
+  }
+  if (shape === 'antler') {
+    const T = [[96, 40, 78, 22, 5], [78, 22, 64, 6, 4], [64, 6, 52, 2, 2.6], [78, 22, 56, 20, 3.4], [56, 20, 40, 12, 2.4], [70, 14, 74, 1, 2.4], [86, 30, 90, 14, 2.6], [56, 20, 48, 30, 2.2], [40, 12, 30, 17, 1.8]];
+    const ant = T.map(([x1, y1, x2, y2, w]) => `<path d="M${x1} ${y1}Q${(x1 + x2) / 2 + (x2 > x1 ? -4 : 4)} ${(y1 + y2) / 2} ${x2} ${y2}" stroke="#1a1512" stroke-width="${w}" fill="none" stroke-linecap="round"/><path d="M${x1 - 0.8} ${y1 - 0.8}Q${(x1 + x2) / 2 + (x2 > x1 ? -4 : 4) - 0.8} ${(y1 + y2) / 2 - 0.8} ${x2 - 0.8} ${y2 - 0.8}" stroke="#bfb3a0" stroke-width="${w * 0.35}" fill="none" stroke-linecap="round" opacity=".6"/>`).join('');
+    const body = 'M92 56C84 62 80 74 82 90 84 104 88 114 88 126 88 136 86 144 84 148H116C114 144 112 136 112 126 112 114 116 104 118 90 120 74 116 62 108 56Z';
+    const arm = 'M92 62C80 70 72 90 68 112L66 130 70 131 72 114C76 96 82 80 94 70Z';
+    let roots = ''; for (let i = 0; i < 18; i++) { const x = 88 + (i * 37 % 24); roots += `<path d="M${x} ${60 + (i % 5) * 6}C${x - 3 + (i % 7)} 96 ${x + 3 - (i % 5)} 122 ${x - 2 + (i % 9) * 0.6} 148" stroke="${i % 3 ? '#0c0a08' : '#6a5e50'}" stroke-width="${0.5 + (i % 3) * 0.4}" fill="none" opacity=".8"/>`; }
+    let moss = ''; for (let i = 0; i < 10; i++) { const x = 58 + i * 9.4; moss += `<path d="M${x} ${20 + (i % 3) * 6}c-1 6 1 10 0 ${12 + (i % 4) * 4}" stroke="#3a3a28" stroke-width=".9" fill="none" opacity=".65"/>`; }
+    const claws = [[-6, 9], [-2, 12], [2, 11], [6, 8]].map(([dx, dy]) => `<path d="M68 130l${dx} ${dy}M132 130l${-dx} ${dy}" stroke="#14110e" stroke-width="1.5" stroke-linecap="round"/>`).join('');
+    return `<svg viewBox="0 0 200 150" class="m3art"><defs>${defs}<linearGradient id="${id}s" x1="0" x2="1"><stop offset="0" stop-color="#f2ecde"/><stop offset="1" stop-color="#8a8272"/></linearGradient></defs>${shadow(56, 146)}
+    <g filter="url(#${id}r)">${ant}<g transform="translate(200 0) scale(-1 1)">${ant}</g>${moss}<g filter="url(#${id}k)">${lit(arm, `url(#${id}d)`, 1)}${lit(body, `url(#${id}d)`)}</g>${roots}${claws}</g>
+    <path d="M91 36C91 29 109 29 109 36L107 52C106 60 103 64 100 64S94 60 93 52Z" fill="url(#${id}s)" stroke="#2a241c" stroke-width=".8"/>
+    <path d="M93.5 40.5c1.5-1.6 4-1.4 4.6.4-.4 2-3.4 2.6-4.6-.4ZM106.5 40.5c-1.5-1.6-4-1.4-4.6.4.4 2 3.4 2.6 4.6-.4Z" fill="#0c0a08"/>${eyes([[95.8, 41], [104.2, 41]], '#b8ff8a')}
+    <g transform="translate(142 12)" fill="#0e0c0a"><path d="M0 8c3-5 9-7 14-5l5-3-2 5c2 2 2 5 0 7-4 3-12 3-17-4Z"/><path d="M8 11l-2 5M12 11l1 5" stroke="#0e0c0a" stroke-width="1"/></g></svg>`;
+  }
+  if (shape === 'arms') { // people, not beasts: crossed blades behind a battered shield
+    const blade = 'M97 142 95 40 100 22 105 40 103 142Z', hilt = 'M84 126h32v6H84ZM96 132h8v16h-8ZM100 146a5 5 0 1 1 0 9 5 5 0 0 1 0-9Z';
+    const sword = (a) => `<g transform="rotate(${a} 100 92)"><g filter="url(#${id}k)">${lit(blade, `url(#${id}m)`)}${lit(hilt, `url(#${id}d)`)}</g><path d="M100 30V124" stroke="#8a7c6c" stroke-width="1" opacity=".8"/></g>`;
+    const shield = 'M100 44C114 50 128 52 140 52 142 86 130 112 100 128 70 112 58 86 60 52 72 52 86 50 100 44Z';
+    return `<svg viewBox="0 0 200 150" class="m3art"><defs>${defs}</defs>${shadow(58, 142)}<g transform="translate(0 -4)"><g filter="url(#${id}r)">${sword(-42)}${sword(42)}<g filter="url(#${id}k)">${lit(shield, `url(#${id}d)`)}</g>
+    <path d="M100 52C112 57 123 59 133 59.500 133 86 123 107 100 120 77 107 67 86 67 59.500 77 59 88 57 100 52Z" fill="none" stroke="#8a7a66" stroke-width="1.6" opacity=".8"/><path d="M100 52V120M67.500 78H132.500" stroke="#6a5e52" stroke-width="1.4" opacity=".7"/>
+    <path d="M78 62l14 20-6 4 12 22M126 66l-9 12" stroke="#0a0806" stroke-width="1.6" fill="none"/></g><circle cx="100" cy="78" r="6" fill="#5a4e44" stroke="#c9b89c" stroke-width="1"/></g></svg>`;
+  }
+  /* fleder: crouching, wings half-spread, horned */
+  const wing = 'M82 58C72 46 60 34 48 24 40 16 30 14 18 18Q30 30 10 46Q32 58 18 76Q40 80 38 98Q58 86 79 99Z';
+  const body = 'M100 128L90 126C86 132 84 138 86 142L72 143 66 141 60 143 62 138C62 128 66 118 72 110 74 104 76 100 80 96 80 84 80 70 82 58 86 56 88 52 88 48L79 35 90 44C88 34 84 24 81 11 88 22 94 32 96 40L100 40Z';
+  const bones = [[18, 18], [10, 46], [18, 76], [38, 98]].map(([x, y]) => `<path d="M48 24L${x} ${y}" stroke="#7a6c5e" stroke-width="1.3" opacity=".7"/><path d="M152 24L${200 - x} ${y}" stroke="#7a6c5e" stroke-width="1.3" opacity=".7"/>`).join('');
+  return `<svg viewBox="0 0 200 150" class="m3art"><defs>${defs}</defs>${shadow(64, 142)}
+  <g filter="url(#${id}r)"><g filter="url(#${id}k)">${lit(wing, `url(#${id}m)`, 1)}</g>${bones}<g filter="url(#${id}k)">${lit(body, `url(#${id}d)`, 1)}</g>
+  <path d="M86 70C92 78 108 78 114 70M84 86C92 92 108 92 116 86M88 100C94 104 106 104 112 100" stroke="#6a5e52" stroke-width="1" fill="none" opacity=".55"/></g>
+  ${eyes([[94.5, 52], [105.5, 52]], '#ff9a40')}<path d="M95 58l1.4 3.6 1.2-3M105 58l-1.4 3.6-1.2-3" stroke="#e8dcc6" stroke-width="1" fill="none"/></svg>`;
+}
+/* `shape`: the drawing (monsterArt) that stands in for the picture */
+const monsterPic = (name, shape) => (hasPicture(name + '-card') ? `<img class="m3art" src="${artUrl(name + '-card')}" alt="" decoding="async">` : monsterArt(shape));
+/* An enemy in full: a monster token, or (kind "red" | "blue" | "purple" | "fate") the enemy a card makes you fight.
+   stats: [[icon svg, number, name of its hint], …] left, right and (a third one) below the picture. */
+function monsterBig(name, kind, stats, text, pic = monsterArt('bat'), long = false) {
+  const bid = 'bn' + name.replace(/\W/g, '');
+  const disc = (inner) => `<div class="m3disc"><svg width="30" height="30" viewBox="0 0 32 32">${inner}</svg></div>`;
+  const stat = (cls, s) => (s ? `<div class="${cls}" data-h="${s[2]}">${disc(s[0])}<div class="m3n">${s[1]}</div></div>` : '');
+  return `<div class="m3 m3${kind}"><div class="m3in"><div class="m3pic">${pic}</div>
+  <svg class="m3ban" viewBox="0 0 220 60"><defs><linearGradient id="${bid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9d9b6"/><stop offset=".6" stop-color="#c9b28a"/><stop offset="1" stop-color="#9a8058"/></linearGradient></defs>
+  <path d="M8 22 30 14 30 44 8 52 18 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/><path d="M212 22 190 14 190 44 212 52 202 37Z" fill="#8a7050" stroke="#3a2a18" stroke-width="1.2"/>
+  <path d="M30 14 40 20V48L30 44ZM190 14 180 20V48L190 44Z" fill="#5a4630"/>
+  <path d="M36 6C80 0 140 0 184 6V40C140 34 80 34 36 40Z" fill="url(#${bid})" stroke="#3a2a18" stroke-width="1.4"/>
+  <path d="M40 10C82 5 138 5 180 10" stroke="#fff" stroke-opacity=".35" fill="none"/>${bannerName(name)}</svg>
+  ${stat('m3l', stats[0])}${stat('m3r', stats[1])}${stat('m3c', stats[2])}
+  <div class="m3tx${long ? ' long' : ''}">${text}</div></div></div>`;
+}
+/* the name on the banner: one line, or two smaller ones for a long card title */
+function bannerName(name) {
+  const line = (t, y, size) => `<text x="110" y="${y}" text-anchor="middle" class="m3nm" style="font-size:${size}px">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+  if (name.length <= 17) return line(name, 28, name.length <= 12 ? 23 : name.length <= 14 ? 20 : 17);
+  const words = name.split(' ');
+  let cut = 1, best = 99;
+  for (let i = 1; i < words.length; i++) {
+    const longest = Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length);
+    if (longest < best) [best, cut] = [longest, i];
+  }
+  const size = Math.min(16, 270 / best);
+  return line(words.slice(0, cut).join(' '), 18, size) + line(words.slice(cut).join(' '), 33, size);
+}
+
+/* ---- board4.js ---- */
+/* Board pieces v4: painted-look skull, crown, wolf medallions, card backs, war track, obstacle zones, sea coins,
+   hero standees. All drawings original; 100x100 art boxes unless noted. */
+const B4 = (() => {
+  const defs = `<defs>
+  <radialGradient id="b4bone" cx=".4" cy=".3" r=".78"><stop offset="0" stop-color="#fffaf0"/><stop offset=".45" stop-color="#e6dccb"/><stop offset=".78" stop-color="#a99a84"/><stop offset="1" stop-color="#4f4337"/></radialGradient>
+  <radialGradient id="b4sock" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#000"/><stop offset=".7" stop-color="#140d0a"/><stop offset="1" stop-color="#4a3c30"/></radialGradient>
+  <linearGradient id="b4tooth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf4e4"/><stop offset="1" stop-color="#b3a58c"/></linearGradient>
+  <radialGradient id="b4blood" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#d1283a"/><stop offset=".55" stop-color="#8a0c1c"/><stop offset="1" stop-color="#3e0309"/></radialGradient>
+  <filter id="b4rough" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>
+  <filter id="b4tex" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="9" result="n"/><feColorMatrix in="n" values="0 0 0 0 .3  0 0 0 0 .25  0 0 0 0 .2  0 0 0 .5 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+  <filter id="b4soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  <filter id="b4soft1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+  <linearGradient id="b4gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b8"/><stop offset=".35" stop-color="#f0be4a"/><stop offset=".7" stop-color="#b9781c"/><stop offset="1" stop-color="#6a3c08"/></linearGradient>
+  <linearGradient id="b4goldH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a4a10"/><stop offset=".3" stop-color="#e9b443"/><stop offset=".55" stop-color="#fff0a8"/><stop offset=".8" stop-color="#c88a26"/><stop offset="1" stop-color="#6a3c08"/></linearGradient>
+  <radialGradient id="b4ruby" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff9aa0"/><stop offset=".4" stop-color="#c0142a"/><stop offset="1" stop-color="#40020a"/></radialGradient>
+  <linearGradient id="b4cop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2b07e"/><stop offset=".3" stop-color="#b8643a"/><stop offset=".55" stop-color="#e49a68"/><stop offset=".8" stop-color="#7c3a1c"/><stop offset="1" stop-color="#4a200e"/></linearGradient>
+  <filter id="b4ham" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".18" numOctaves="2" seed="3" result="n"/><feDiffuseLighting in="n" surfaceScale="2.2" lighting-color="#fff" result="l"><feDistantLight azimuth="225" elevation="50"/></feDiffuseLighting><feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="1.25" k2="0" k3="0" k4="0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+  <linearGradient id="b4bz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2b0"/><stop offset=".4" stop-color="#d0904e"/><stop offset=".75" stop-color="#8a4f22"/><stop offset="1" stop-color="#3e1e08"/></linearGradient>
+  <linearGradient id="b4ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#c9d6e4"/><stop offset=".75" stop-color="#6f8298"/><stop offset="1" stop-color="#26324a"/></linearGradient>
+  <radialGradient id="b4slate" cx=".5" cy=".42" r=".65"><stop offset="0" stop-color="#2f4156"/><stop offset=".7" stop-color="#162131"/><stop offset="1" stop-color="#0a0f18"/></radialGradient>
+  <radialGradient id="b4navy" cx=".45" cy=".35" r=".75"><stop offset="0" stop-color="#2a3d5c"/><stop offset="1" stop-color="#0b1424"/></radialGradient>
+  <radialGradient id="b4dkdisc" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#2a2629"/><stop offset=".85" stop-color="#0f0d0f"/><stop offset="1" stop-color="#000"/></radialGradient>
+  <radialGradient id="b4ltdisc" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#d5d5d3"/><stop offset=".8" stop-color="#9a9a98"/><stop offset="1" stop-color="#6e6e6c"/></radialGradient>
+  </defs>`;
+
+  /* ---- skull: no jaw, deep angular orbits, broken upper teeth, harsh top-right light, smeared blood ---- */
+  const SKULL = 'M50 4C30 4 16 17 15 37C14.5 45 15.5 50 17.5 53.5C19.5 56.5 19.5 59 18.5 62C19 66 22 67 25 66C27 70 31 73 34 74L35 82C37 86 42 88 50 88C58 88 63 86 65 82L66 74C69 73 73 70 75 66C78 67 81 66 81.5 62C80.5 59 80.5 56.5 82.5 53.5C84.5 50 85.5 45 85 37C84 17 70 4 50 4Z';
+  const ORB_L = 'M21.5 45C21 38.5 26.5 35 33.5 35.5C40.5 36 45 39.5 44.8 46.5C44.5 53.5 41 58.5 34 58.8C27 59 22 53 21.5 45Z';
+  const ORB_R = 'M78.5 45C79 38.5 73.5 35 66.5 35.5C59.5 36 55 39.5 55.2 46.5C55.5 53.5 59 58.5 66 58.8C73 59 78 53 78.5 45Z';
+  const TEETH = [[36.5, 3.4, 6.5], [40.2, 3.6, 7.5], [44, 3.8, 8], [48, 3.8, 5], [52.2, 3.8, 8.4], [56.2, 3.6, 7.2], [60, 3.4, 3.5], [63.4, 3, 6]];
+  const skull = (blood = true) => `<g>
+    <defs><radialGradient id="b5bone" cx=".66" cy=".24" r=".9"><stop offset="0" stop-color="#fffaf0"/><stop offset=".28" stop-color="#e6dac4"/><stop offset=".58" stop-color="#9c8d78"/><stop offset=".82" stop-color="#4e4234"/><stop offset="1" stop-color="#1a140e"/></radialGradient><linearGradient id="b5tooth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8cdb4"/><stop offset="1" stop-color="#7a6a52"/></linearGradient>
+    <radialGradient id="b5orb" cx=".5" cy=".4" r=".62"><stop offset="0" stop-color="#000"/><stop offset=".6" stop-color="#050302"/><stop offset=".9" stop-color="#2a2018"/><stop offset="1" stop-color="#5a4c3c"/></radialGradient>
+    <filter id="b5grime" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".22" numOctaves="4" seed="11" result="n"/><feColorMatrix in="n" values="0 0 0 0 .18  0 0 0 0 .13  0 0 0 0 .09  0 0 0 1.6 -.55"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>
+    <ellipse cx="50" cy="91" rx="28" ry="4.5" fill="#000" opacity=".5" filter="url(#b4soft)"/>
+    <path d="${SKULL}" fill="url(#b5bone)" stroke="#1a130e" stroke-width="1.1"/>
+    <path d="${SKULL}" fill="#000" filter="url(#b5grime)" opacity=".6"/>
+    <clipPath id="b5sk"><path d="${SKULL}"/></clipPath>
+    <g clip-path="url(#b5sk)">
+      <linearGradient id="b5side" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+      <rect x="0" y="0" width="100" height="100" fill="url(#b5side)"/>
+      <ellipse cx="62" cy="18" rx="16" ry="10" fill="#fffdf6" opacity=".55" filter="url(#b4soft)"/>
+      <path d="M34 9C38 12 36 15 40 17C44 19 42 22 46 23C50 24 49 27 53 27" stroke="#3a2c20" stroke-width=".9" fill="none" opacity=".75"/>
+      <path d="M16 54C20 55 24 58 26 63M84 54C80 55 76 58 74 63" stroke="#2a1e16" stroke-width="1.6" fill="none" opacity=".6"/>
+      <path d="M48 52L50 56L52 52" stroke="#fffaf0" stroke-width="1" fill="none" opacity=".6"/><path d="M58 41C63 37.5 70 36.5 76 38.5" stroke="#fffaf0" stroke-width="1.6" fill="none" opacity=".55" filter="url(#b4soft1)"/>
+      <ellipse cx="17" cy="50" rx="7" ry="13" fill="#1a120c" opacity=".55" filter="url(#b4soft)"/><ellipse cx="84" cy="50" rx="5" ry="11" fill="#1a120c" opacity=".35" filter="url(#b4soft)"/>
+      <ellipse cx="28" cy="70" rx="7" ry="5" fill="#1a120c" opacity=".6" filter="url(#b4soft)"/><ellipse cx="72" cy="70" rx="7" ry="5" fill="#1a120c" opacity=".45" filter="url(#b4soft)"/>
+      <ellipse cx="30" cy="36" rx="14" ry="4" fill="#2a1e16" opacity=".55" filter="url(#b4soft1)"/><ellipse cx="70" cy="36" rx="14" ry="4" fill="#2a1e16" opacity=".4" filter="url(#b4soft1)"/>
+      <path d="M66 8L63 16L67 21L62 29" stroke="#1a120c" stroke-width="1.1" fill="none" opacity=".8"/><path d="M63 16L58 18" stroke="#1a120c" stroke-width=".8" fill="none" opacity=".7"/>
+      ${blood ? `<g style="mix-blend-mode:multiply">
+        <g filter="url(#b4soft1)"><path d="M14 32C16 18 26 8 38 5C40 9 37 12 40 16C38 20 42 23 39 27C37 31 41 34 38 38C34 37 30 39 27 42C24 46 21 52 18 56C15 49 13 40 14 32Z" fill="#8a1a22" opacity=".5"/></g>
+        <g filter="url(#b4rough)"><path d="M16 30C19 19 27 11 37 8C40 12 38 17 41 21C38 23 34 23 31 27C27 31 23 35 19 41C17 38 15 35 16 30Z" fill="#7d0816" opacity=".8"/>
+        <path d="M26 14C29 11 33 10 36 10C34 13 35 16 32 18C29 17 27 17 26 14Z" fill="#5a020a" opacity=".7"/>
+        <path d="M31 26C30 31 32 35 30 41M36 23C36 28 34 32 35 37M43 28C44 34 42 39 44 44M20 42C19 47 21 51 19 57M24 60C23 64 25 67 24 71" stroke="#6a040e" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".85"/>
+        <path d="M49 6C53 8 54 12 52 15C50 18 53 21 51 24" stroke="#8a0a18" stroke-width="2.2" fill="none" opacity=".6"/>
+        <circle cx="55" cy="21" r="1.3" fill="#6a040e"/><circle cx="22" cy="26" r="3" fill="#3a0206" opacity=".6"/><circle cx="57" cy="12" r="1" fill="#6a040e"/></g></g>` : ''}
+    </g>
+    <path d="${ORB_L}" fill="url(#b5orb)"/><path d="${ORB_R}" fill="url(#b5orb)"/>
+    <path d="M45 44C47 47 47.5 52 46 56M55 44C53 47 52.5 52 54 56" stroke="#2a1e16" stroke-width="1.6" fill="none" opacity=".5"/>
+    <path d="M50 57C46.5 61 44 67 45 72C46 74.5 48.5 74 50 71C51.5 74 54 74.5 55 72C56 67 53.5 61 50 57Z" fill="#080504"/><path d="M50 60V71" stroke="#3a2e24" stroke-width="1"/>
+    <path d="M34 75Q50 79 66 75L65 80Q50 83 35 80Z" fill="#3a2a1e"/>
+    ${TEETH.map(([x, w, h]) => `<path d="M${x} 77.5h${w}v${h - 1.4}q0 1.4-1.4 1.4h-${w - 2.8}q-1.4 0-1.4-1.4z" fill="url(#b5tooth)" stroke="#1a120c" stroke-width=".7"/>`).join('')}
+    <path d="M35 77Q50 80.5 66 77" stroke="#1a120c" stroke-width="1.2" fill="none"/>
+  </g>`;
+
+  /* ---- gold crown with rubies ---- */
+  const crown = () => `<g>
+    <ellipse cx="50" cy="80" rx="36" ry="6" fill="#000" opacity=".4" filter="url(#b4soft)"/>
+    <path d="M22 54Q50 38 78 54Q50 62 22 54Z" fill="#5a0a14"/><path d="M30 52Q50 44 70 52" stroke="#8a1a26" stroke-width="3" fill="none"/>
+    <path d="M18 70L13 34L25 47L32 23L41 45L50 18L59 45L68 23L75 47L87 34L82 70Q50 80 18 70Z" fill="url(#b4gold)" stroke="#5a3408" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M18 70L13 34L25 47L32 23L41 45L50 18L59 45L68 23L75 47L87 34L82 70Q50 80 18 70Z" fill="#000" filter="url(#b4tex)" opacity=".6"/>
+    <path d="M15 38L19 64M32 27L30 60M50 22L50 62M68 27L70 60M85 38L81 64" stroke="#fff6c8" stroke-opacity=".45" stroke-width="1.2"/>
+    <path d="M17 62Q50 72 83 62L82 73Q50 83 18 73Z" fill="url(#b4goldH)" stroke="#5a3408" stroke-width="1"/>
+    <path d="M18 64.5Q50 74.5 82 64.5" stroke="#fff6c8" stroke-opacity=".7" stroke-width=".8" fill="none"/>
+    ${[[13, 32], [32, 21], [50, 16], [68, 21], [87, 32]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.8" fill="url(#b4gold)" stroke="#5a3408" stroke-width=".8"/><circle cx="${x - 1.2}" cy="${y - 1.3}" r="1.2" fill="#fff" opacity=".8"/>`).join('')}
+    ${[[32, 69.5, 4.2], [50, 73, 5], [68, 69.5, 4.2]].map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .8}" fill="url(#b4ruby)" stroke="#3a0208" stroke-width=".7"/><ellipse cx="${x - r * .35}" cy="${y - r * .3}" rx="${r * .3}" ry="${r * .2}" fill="#fff" opacity=".85"/>`).join('')}
+    ${[[32, 38], [50, 33], [68, 38]].map(([x, y]) => `<path d="M${x} ${y - 4}L${x + 3} ${y}L${x} ${y + 4}L${x - 3} ${y}Z" fill="url(#b4ruby)" stroke="#3a0208" stroke-width=".5"/>`).join('')}
+  </g>`;
+
+  /* ---- wolf medallion: cast-metal relief lit by an SVG lighting filter. Wolf head in profile facing left,
+     jaws open in a snarl, hollow ear breaking the rim, mane sweeping round in a crescent of blades ---- */
+  const W7 = {
+    ear: 'M53 23.5C56 16 61 9 67 2C69 10 70.5 18 70 27.5C66 25 59 23.5 53 23.5Z',
+    head: 'M12.5 40.5C12 38.5 13 37 15 36.6C20 35.6 26 34.4 31 33C34 32.2 36.5 31 38.5 29.5C42 26.5 47 23.8 53 22.6L54.5 22.3C60 21.5 66 23 70.5 27.5C74 31.5 75 37 73.5 42C72 48 68 54 63 58C59.5 57 55.5 55.6 52 54.5C49 53.2 46.5 52 44 51C40 50.2 36 49.4 32 48.4C29 47.7 26.5 47 24.5 46C22.5 45.2 20.5 45.6 18.5 45.8C16 46 14 45.2 13 43.8C12.4 42.8 12.3 41.6 12.5 40.5Z',
+    jaw: 'M44 51.5C38 53.5 31 56 24.5 58.4C22.6 59.1 21.4 60.2 21.6 61.6C25 62.8 30 63 35 62.2C42 61 48.5 58.6 54 55.2C51 53.6 47.5 52.3 44 51.5Z',
+    ruff: 'M52 54C57 57 61 61 63 66L58.5 73C56 67 52 62 47.5 58Z',
+    mane: ['M66 22C80 27 89 40 88.5 56C88 71 80 82 66 89C61 91.5 56 93 50 94C60 88 68 81 73 72C79 61 79 47 74 37C72 32 69 26 66 22Z',
+      'M74 40C80 50 81 62 76 72C71 81 62 87 52 90.5C58 85 64 79 67 72C71 64 73 52 74 40Z',
+      'M70 52C73 61 72 70 67 77C62 83 55 87 46 89.5C52 84 58 78 61 72C64 66 67 59 70 52Z',
+      'M62 58C65 65 64 72 60 78C57 82 52 85 44 87C50 81 54 76 56 70C58 66 60 62 62 58Z'],
+    tufts: '',
+    grooves: ['M28 34.2C29 35.8 29.2 37.4 28.6 38.8', 'M32.4 32.8C33.6 34.6 33.8 36.6 33.2 38.4', 'M39 29.6C44 26.6 49 25.6 54 26.4', 'M42 37.2C45.5 36.6 48.5 35.6 51 33.8',
+      'M21 42.6C26 43.6 31 44.8 37 46.6', 'M16.8 36.9C17.6 38.3 17.4 39.9 16.4 41.1',
+      'M50 37C56 40 61 44 64 50', 'M48 42C53 45 57 49 59 54', 'M56 32C62 35 67 39 70 45', 'M60 25C65 27 69 31 71 36',
+      'M70 28C79 36 84 46 84 57', 'M74 40C80 50 81 62 76 72C71 81 62 87 52 90.5', 'M70 52C73 61 72 70 67 77C62 83 55 87 46 89.5', 'M62 58C65 65 64 72 60 78C57 82 52 85 44 87'],
+    nose: 'M12.4 40C12.2 38.2 13.4 37 15.2 36.8C16.6 37.6 16.8 39.4 15.8 40.6C14.6 41.2 13.2 41 12.4 40Z',
+    eye: 'M40.5 35.2C43.6 33 47 31.6 51 31C49.6 33.6 46 35.4 40.5 35.2Z',
+    hollow: 'M57 21C60 15.5 63 11 66 7C67 13 67.6 18.5 67.2 24C64 22.6 60.5 21.6 57 21Z',
+    mouth: 'M14 45C24 47 34 49 44 51.3C36 54.2 29 56.8 23 59C19 55 16 50 14 45Z',
+    teeth: 'M13.6 44.4L14.4 46.8L15.4 44.8ZM15.8 45.2L16.6 47.4L17.4 45.4ZM19 45.6C19.6 49 20.6 52 21.6 54.6C22.6 51.5 23.2 48.6 23.4 46ZM26 46.8L27.2 49.8L28.6 47.2ZM30.4 47.8L31.6 50.6L33 48.2ZM35 48.8L36 51.2L37.4 49.2Z'
+      + 'M23.6 58.6C24 56 24.6 53.4 25.6 51.4C26.4 54 27 56.2 27.4 58ZM21.8 59.6L22.4 57.6L23.2 59.2ZM30 57L31 54.8L32.2 56.4ZM34.6 55.4L35.6 53.2L36.8 54.8Z',
+  };
+  /* relief filter: the drawing's brightness is its height (white = raised, grey grooves = channels); colour = one flat metal tone */
+  const embF = (id, col) => `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="hA"/>
+      <feGaussianBlur in="hA" stdDeviation=".55" result="bE"/><feGaussianBlur in="hA" stdDeviation="2.2" result="bV"/>
+      <feComposite in="bE" in2="bV" operator="arithmetic" k1="0" k2=".62" k3=".5" k4="0" result="b0"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .6 0 0 0 0" result="na"/>
+      <feComposite in="b0" in2="na" operator="arithmetic" k1="0" k2="1" k3=".045" k4="0" result="b"/>
+      <feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1.25" lighting-color="#fff" result="d"><feDistantLight azimuth="225" elevation="42"/></feDiffuseLighting>
+      <feSpecularLighting in="b" surfaceScale="5" specularConstant=".6" specularExponent="16" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="42"/></feSpecularLighting>
+      <feFlood flood-color="${col}" result="c"/>
+      <feComposite in="d" in2="c" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="m"/>
+      <feComposite in="s" in2="m" operator="arithmetic" k1="0" k2=".7" k3="1" k4="0" result="ms"/>
+      <feComposite in="ms" in2="SourceAlpha" operator="in"/></filter>`;
+  const W7DEFS = `<filter id="w7sh" x="-10%" y="-10%" width="125%" height="125%"><feDropShadow dx="1.1" dy="1.7" stdDeviation="1.1" flood-color="#000" flood-opacity=".75"/></filter>`;
+  /* the relief alone (no disc): base = metal mid tone, eye = glint colour */
+  const wolfRelief = (base, eye, tooth = '#e6dccb') => {
+    const fid = 'w7e' + base.slice(1);
+    return `<defs>${embF(fid, base)}</defs><g filter="url(#w7sh)"><g filter="url(#${fid})">
+      <g fill="#fff">${W7.mane.map((d) => `<path d="${d}"/>`).join('')}<path d="${W7.ruff}"/><path d="${W7.ear}"/><path d="${W7.jaw}"/><path d="${W7.head}"/></g>
+      <g fill="none" stroke="#6e6e6e" stroke-width=".8" stroke-linecap="round">${W7.grooves.map((d) => `<path d="${d}"/>`).join('')}</g>
+      <path d="${W7.hollow}" fill="#9a9a9a"/><path d="${W7.eye}" fill="#3a3a3a"/></g></g>
+      <clipPath id="w7clip">${W7.mane.map((d) => `<path d="${d}"/>`).join('')}<path d="${W7.ruff}"/><path d="${W7.ear}"/><path d="${W7.jaw}"/><path d="${W7.head}"/></clipPath>
+      <radialGradient id="w7vol" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></radialGradient>
+      <g clip-path="url(#w7clip)"><rect x="5" y="0" width="90" height="98" fill="url(#w7vol)"/></g>
+      <path d="${W7.mouth}" fill="#0a0604" opacity=".93"/>
+      <path d="${W7.teeth}" fill="${tooth}" stroke="#2a2018" stroke-width=".3" stroke-linejoin="round"/>
+      <path d="${W7.nose}" fill="#0a0604" opacity=".75"/>
+      <path d="M42.4 34.7C45 33.3 47.6 32.4 50 32C48.6 33.6 46 34.7 42.4 34.7Z" fill="${eye}"/><circle cx="46.6" cy="33.4" r=".55" fill="#fff"/>`;
+  };
+  const WOLF = W7.head; /* kept for callers that only need the outline */
+  const wolf = (metal = 'bz') => {
+    const M = metal === 'bz' ? { rim: '#d49a62', base: '#c88a50', f0: '#6e4220', f1: '#2a1406', eye: '#ffd36a', tooth: '#f0d2a4' } : { rim: '#d2dbe6', base: '#b4c0ce', f0: '#5e6a7c', f1: '#161c28', eye: '#bfe6ff', tooth: '#e8eef5' };
+    const k = 'w7' + metal;
+    return `<g><defs>${W7DEFS}<radialGradient id="${k}f" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="${M.f0}"/><stop offset="1" stop-color="${M.f1}"/></radialGradient></defs>
+      <circle cx="50" cy="52" r="48" fill="#000" opacity=".55" filter="url(#b4soft)"/>
+      <defs>${embF(k + 'rim', M.rim)}</defs><g filter="url(#${k}rim)"><path d="M50 3A47 47 0 1 1 49.99 3ZM50 8.5A41.5 41.5 0 1 0 50.01 8.5Z" fill="#fff" fill-rule="evenodd"/></g>
+      <circle cx="50" cy="50" r="41.5" fill="url(#${k}f)"/><circle cx="50" cy="50" r="41.5" fill="#fff" filter="url(#b4ham)" opacity=".5" style="mix-blend-mode:multiply"/>
+      <circle cx="50" cy="50" r="41.5" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="1.4"/>
+      ${wolfRelief(M.base, M.eye, M.tooth)}</g>`;
+  };
+
+  /* ---- sun on a shield (war track centre) ---- */
+  const sunShield = () => {
+    let rays = '';
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = a + 0.2; const P = (r, aa) => `${(50 + Math.cos(aa) * r).toFixed(1)} ${(48 + Math.sin(aa) * r).toFixed(1)}`; rays += `M${P(14, a - 0.13)}Q${P(21, a + 0.14)} ${P(27, b)}Q${P(20, a + 0.26)} ${P(14, a + 0.13)}Z`; }
+    const SH = 'M16 10H84V48C84 70 70 84 50 94C30 84 16 70 16 48Z';
+    return `<g><path d="${SH}" fill="#000" opacity=".5" transform="translate(0 3)" filter="url(#b4soft)"/><path d="${SH}" fill="url(#b4navy)"/>
+      <clipPath id="b4ssh"><path d="${SH}"/></clipPath><g clip-path="url(#b4ssh)" opacity=".18" stroke="#c9d3e4" stroke-width="1.2"><path d="M10 6L92 96M92 6L8 98"/></g>
+      <path d="${SH}" fill="none" stroke="url(#b4gold)" stroke-width="3.2"/><path d="M20 14H80V48C80 67 68 79 50 88C32 79 20 67 20 48Z" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="1"/>
+      <path d="${rays}" fill="#d6dbe4" opacity=".95"/><circle cx="50" cy="48" r="9.5" fill="none" stroke="#d6dbe4" stroke-width="3.2"/></g>`;
+  };
+
+  /* ---- coin (sea-route cost) ---- */
+  const coin = () => `<g><circle cx="51" cy="54" r="46" fill="#000" opacity=".5" filter="url(#b4soft)"/>
+    <circle cx="50" cy="50" r="46" fill="url(#b4goldH)" stroke="#4a2a06" stroke-width="2.5"/>
+    ${Array.from({ length: 36 }, (_, i) => { const a = i / 36 * 6.283; return `<circle cx="${(50 + Math.cos(a) * 41).toFixed(1)}" cy="${(50 + Math.sin(a) * 41).toFixed(1)}" r="1.6" fill="#6a3c08" opacity=".7"/>`; }).join('')}
+    <circle cx="50" cy="50" r="35" fill="url(#b4gold)" stroke="#6a3c08" stroke-width="1.6"/>
+    <g transform="translate(18 16) scale(.64)" opacity=".85"><path d="M18 70L13 34L25 47L32 23L41 45L50 18L59 45L68 23L75 47L87 34L82 70Q50 80 18 70Z" fill="#c9861e" stroke="#6a3c08" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 62Q50 72 83 62L82 73Q50 83 18 73Z" fill="#a86a12" stroke="#6a3c08" stroke-width="2"/></g>
+    <path d="M22 36A32 32 0 0 1 60 17" stroke="#fffbe0" stroke-width="3" fill="none" opacity=".7" stroke-linecap="round"/></g>`;
+
+  /* ---- card back: copper frame, damask field, emblem in a disc ---- */
+  const damask = (id, bg, ink) => `<pattern id="${id}" width="30" height="40" patternUnits="userSpaceOnUse"><rect width="30" height="40" fill="${bg}"/><g fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round">
+    <path d="M15 2C8 7 7 14 12 19C15 22 15 25 12 28C9 31 9 36 15 38M15 2C22 7 23 14 18 19C15 22 15 25 18 28C21 31 21 36 15 38"/>
+    <path d="M12 19C5 17 2 22 5 25C7.5 27.5 10 24.5 8.5 23M18 19C25 17 28 22 25 25C22.5 27.5 20 24.5 21.5 23"/>
+    <path d="M0 2C4 5 4 10 0 13M30 2C26 5 26 10 30 13M0 38C4 35 4 30 0 27M30 38C26 35 26 30 30 27"/><circle cx="15" cy="10" r="1.4" fill="${ink}"/></g></pattern>`;
+  let cbN = 0;
+  const cardBack = (kind, w = 54, h = 76, discard = false) => {
+    const k = 'cb' + (++cbN), ff = kind === 'ff', r = w * 0.3, cx = w / 2, cy = h / 2, f = Math.max(3, w * 0.075);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}<defs>${damask(k + 'd', ff ? '#141316' : '#e6e6e4', ff ? '#2c292e' : '#ffffff')}
+      <radialGradient id="${k}v" cx=".5" cy=".5" r=".7"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${ff ? .6 : .32}"/></radialGradient></defs>
+      <rect width="${w}" height="${h}" rx="2.5" fill="url(#b4cop)"/><rect width="${w}" height="${h}" rx="2.5" fill="#fff" filter="url(#b4ham)" opacity=".55" style="mix-blend-mode:multiply"/>
+      <rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="none" stroke="#2a1006" stroke-width="1"/>
+      <rect x="${f}" y="${f}" width="${w - 2 * f}" height="${h - 2 * f}" fill="url(#${k}d)"/><rect x="${f}" y="${f}" width="${w - 2 * f}" height="${h - 2 * f}" fill="url(#${k}v)"/>
+      <rect x="${f}" y="${f}" width="${w - 2 * f}" height="${h - 2 * f}" fill="none" stroke="#2a1006" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy + 1}" r="${r + 1.5}" fill="#000" opacity=".5" filter="url(#b4soft1)"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${ff ? 'url(#b4dkdisc)' : 'url(#b4ltdisc)'}" stroke="${ff ? '#3a3438' : '#8a8a88'}" stroke-width="1"/>
+      <g transform="translate(${cx - r * 0.9} ${cy - r * 0.92}) scale(${r * 1.8 / 100})">${ff ? skull() : crown()}</g>
+      ${discard ? `<path d="M${w} 0V${h}H0Z" fill="#000" opacity=".86"/><path d="M${w} 0L0 ${h}" stroke="#2a1006" stroke-width="1.2"/>` : ''}</svg>`;
+  };
+
+  /* a small face-down investigation card in the colour of its deck, for its discard pile */
+  const invBack = (col, disc, w = 36, h = 51) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}<rect width="${w}" height="${h}" rx="2.5" fill="url(#b4cop)"/><rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="${col}" stroke="#2a1006"/><path d="M${w - 3} 3V${h - 3}H3Z" fill="#000" opacity=".55"/><g transform="translate(${w / 2} ${h / 2})">${disc}</g></svg>`;
+
+  /* ---- war track: inverted pentagon, five spaces clockwise from the top ---- */
+  const warTrack = (at = 1, size = 150) => {
+    const c = [100, 92], R = 98, V = [90, 162, 234, 306, 18].map((d) => [c[0] + R * Math.cos(d * Math.PI / 180), c[1] + R * Math.sin(d * Math.PI / 180)]);
+    const poly = (k) => V.map(([x, y]) => [c[0] + (x - c[0]) * k, c[1] + (y - c[1]) * k].map((v) => v.toFixed(1)).join(',')).join(' ');
+    const edges = [[2, 3], [3, 4], [4, 0], [0, 1], [1, 2]]; /* top, upper right, lower right, lower left, upper left */
+    const S = edges.map(([a, b]) => { const mx = (V[a][0] + V[b][0]) / 2, my = (V[a][1] + V[b][1]) / 2; return [c[0] + (mx - c[0]) * 0.64, c[1] + (my - c[1]) * 0.64]; });
+    const kinds = ['ff', 'bz', 'ff', 'ag', 'ff'];
+    let s = `<svg width="${size}" height="${size * 0.97}" viewBox="-4 2 208 196">${defs}
+      <polygon points="${poly(1)}" fill="#000" opacity=".55" transform="translate(0 4)" filter="url(#b4soft)"/>
+      <polygon points="${poly(1)}" fill="url(#b4cop)" stroke="#2a1006" stroke-width="1.5" stroke-linejoin="round"/><polygon points="${poly(1)}" fill="#fff" filter="url(#b4ham)" opacity=".5" style="mix-blend-mode:multiply"/>
+      <polygon points="${poly(0.92)}" fill="url(#b4slate)" stroke="#1a0a04" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="${poly(0.92)}" fill="#000" filter="url(#b4tex)" opacity=".7"/>
+      <ellipse cx="128" cy="70" rx="34" ry="18" fill="#7a0a18" opacity=".22" filter="url(#b4soft)" transform="rotate(-20 128 70)"/>`;
+    V.forEach(([x, y]) => { const ix = c[0] + (x - c[0]) * 0.9, iy = c[1] + (y - c[1]) * 0.9; s += `<path d="M${c[0]} ${c[1]}L${ix.toFixed(1)} ${iy.toFixed(1)}" stroke="#1a0a04" stroke-width="4"/><path d="M${c[0]} ${c[1]}L${ix.toFixed(1)} ${iy.toFixed(1)}" stroke="url(#b4cop)" stroke-width="2.2"/>`; });
+    V.forEach(([x, y]) => { const px = c[0] + (x - c[0]) * 0.6, py = c[1] + (y - c[1]) * 0.6, a = Math.atan2(y - c[1], x - c[0]) * 180 / Math.PI + 90; s += `<g transform="translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${a.toFixed(1)})"><path d="M-7 -6L7 -6L8 4L0 9L-8 4Z" fill="url(#b4cop)" stroke="#2a1006" stroke-width="1"/><path d="M-3.5 0L0 3L3.5 0" stroke="#2a1006" stroke-width="1.4" fill="none"/></g>`; });
+    s += `<g transform="translate(${c[0] - 24} ${c[1] - 25}) scale(.48)">${sunShield()}</g>`;
+    S.forEach(([x, y], i) => {
+      const k = kinds[i], on = i === at;
+      s += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${on ? `<circle r="27" fill="#ffd66a" opacity=".55" filter="url(#b4soft)"/><circle r="24" fill="none" stroke="#ffe7a0" stroke-width="2.6"/>` : ''}
+        ${k === 'ff' ? `<g transform="translate(-21 -22) scale(.42)">${skull()}</g>` : `<g transform="translate(-21 -21) scale(.42)">${wolf(k)}</g>`}</g>`;
+    });
+    return s + '</svg>';
+  };
+
+  /* ---- obstacle zone: arched outline + copper star medallion (the foul-fate space) + region ribbon ---- */
+  const TIER = { bronze: ['#ffd2a0', '#c27a40', '#6a3412', '#2a1206'], silver: ['#ffffff', '#b9c8d8', '#5c6e84', '#161e2c'], gold: ['#fff6c0', '#e8b23c', '#8a5a10', '#2e1c02'] };
+  const TOK = 'M9 82.5V34.5C9 20 18.5 10.5 32 10.5H56C68.5 10.5 76.5 20 76.5 34.5V82.5Z', TIN = 'M13.5 78V35C13.5 23.5 21 15 32.5 15H55.5C66 15 72 23.5 72 35V78Z';
+  let tkN = 0;
+  /* a monster token filling the zone: tier-metal arch; face down = wolf relief, face up = art + sword/shield */
+  /* face down, the field tells the kinds apart as well: brown, night blue, and bright silver under a golden wolf */
+  const FIELD = { bronze: ['#6a3412', '#2a1206'], silver: ['#5c6e84', '#161e2c'], gold: ['#ffffff', '#a9b6c6'] };
+  const token = (tier, up, dx = 0, dy = 0) => {
+    const T = TIER[tier], F = FIELD[tier], k = 'tk' + (++tkN);
+    let inner;
+    if (up) {
+      const art = hasPicture(up.art + '-token')
+        ? `<image href="${artUrl(up.art + '-token')}" x="0" y="12" width="86" height="64" preserveAspectRatio="xMidYMid slice"/>`
+        : '<rect width="86" height="90" fill="#cdbb96"/>' + monsterArt(up.shape).replace('<svg viewBox="0 0 200 150" class="m3art">', '<svg x="0" y="12" width="86" height="64" viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice">');
+      const chip = (x, sym, key) => `<g data-h="need.${key}" transform="translate(${x} 70)"><rect x="-12" y="-8" width="24" height="15" rx="7.5" fill="#0b0b0d" stroke="${T[1]}" stroke-width="1"/><g transform="translate(-10.5 -6.5) scale(.12)">${F5.SYM[sym]('#f4ecd8')}</g><text x="6" y="4.2" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="11" fill="#f4ecd8">${up[key]}</text></g>`;
+      inner = `<clipPath id="${k}c"><path d="${TIN}"/></clipPath><g clip-path="url(#${k}c)"><rect width="86" height="90" fill="#1a1612"/>${art}<rect y="60" width="86" height="30" fill="#000" opacity=".55"/></g>${up.att ? chip(31, 'sword', 'att') : chip(31, 'ritual', 'sp')}${chip(55, 'shield', 'def')}`;
+    } else {
+      const wolf = tier === 'gold' ? wolfRelief('#d99a1c', '#fff1a8', '#fffbe6') : wolfRelief(T[1], '#ffd66a', T[0]);
+      const line = tier === 'gold' ? `<path d="${W7.mane.concat(W7.ruff, W7.ear, W7.jaw, W7.head).join('')}" fill="#4a2a04" stroke="#4a2a04" stroke-width="3" stroke-linejoin="round"/>` : '';
+      inner = `<path d="${TIN}" fill="url(#${k}f)"/><path d="${TIN}" fill="#000" filter="url(#b4tex)" opacity="${tier === 'gold' ? .16 : .55}"/>
+        <g transform="translate(10.5 15) scale(.66)"><defs>${W7DEFS}</defs>${line}${wolf}</g>`;
+    }
+    return `<g data-h="${up ? 'en' : `back.${tier}`}" transform="translate(${dx} ${dy})"><defs><linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${T[0]}"/><stop offset=".5" stop-color="${T[1]}"/><stop offset="1" stop-color="${T[2]}"/></linearGradient>
+      <radialGradient id="${k}f" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="${F[0]}"/><stop offset="1" stop-color="${F[1]}"/></radialGradient></defs>
+      <path d="${TOK}" fill="#000" opacity=".6" transform="translate(1.5 2.5)" filter="url(#b4soft1)"/>
+      <path d="${TOK}" fill="url(#${k}r)" stroke="${T[3]}" stroke-width="1"/><path d="${TOK}" fill="#fff" filter="url(#b4ham)" opacity=".45" style="mix-blend-mode:multiply"/>
+      ${inner}<path d="${TIN}" fill="none" stroke="${T[3]}" stroke-width="1"/><path d="M11 34C11 22 19 13 31 12.5" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></g>`;
+  };
+
+  /* the back of a monster token by itself, `s` pixels wide */
+  const back = (tier, s) => `<svg class="mback" width="${s}" height="${Math.round(s * 1.07)}" viewBox="6 8 73.500 78.600" role="img" aria-label="A ${tier} monster, face down">${defs}${token(tier, 0)}</svg>`;
+
+  /* ---- obstacle zone: arched outline (a monster token fills it) + copper star medallion (the foul-fate space) + region ribbon ---- */
+  const zone = (reg, col, fate, stack = []) => {
+    const w = 100, h = 90, star = Array.from({ length: 16 }, (_, i) => { const a = i / 16 * 6.283 - Math.PI / 2, r = i % 2 ? 12.5 : 18; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; }).join(' ');
+    const lt = reg === 'gray' ? '#eef1f4' : col, n = stack.length;
+    const toks = stack.map((t, i) => token(t[0], t[1], -(n - 1 - i) * 3.5, -(n - 1 - i) * 3.5)).join('');
+    return `<svg class="zsvg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="visible">${defs}
+      <path d="M5 86V34C5 17 16 7 32 7H56C70 7 80 17 80 34V86Z" fill="#05080c" opacity=".55"/>
+      <path d="M5 86V34C5 17 16 7 32 7H56C70 7 80 17 80 34V86Z" fill="none" stroke="${lt}" stroke-width="5" opacity=".35" filter="url(#b4soft1)"/>
+      <path d="M5 86V34C5 17 16 7 32 7H56C70 7 80 17 80 34V86Z" fill="none" stroke="${lt}" stroke-width="2.4"/>
+      ${toks}
+      ${n > 1 ? `<g transform="translate(15 76)"><circle r="8" fill="#0b0b0d" stroke="${lt}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-family="Inter" font-weight="700" font-size="11" fill="#fff">${n}</text></g>` : ''}
+      <g${fate ? ' data-h="ff"' : ''} transform="translate(80 22)">
+        <path d="M-7.5 8H7.5V48L0 41L-7.5 48Z" fill="${col}" stroke="#1a1208" stroke-width="1"/>
+        <path d="M-5 11H-3V44" stroke="#fff" stroke-opacity=".35" stroke-width="1" fill="none"/><path d="M5 11V45" stroke="#000" stroke-opacity=".35" stroke-width="2" fill="none"/>
+        <path class="zsign" transform="translate(0 30) scale(.68)" d="${REGSIGN[reg]}" fill="#140d06"/>
+        <polygon points="${star}" fill="#000" opacity=".5" transform="translate(0 2)" filter="url(#b4soft1)"/><polygon points="${star}" fill="url(#b4cop)" stroke="#2a1006" stroke-width="1" stroke-linejoin="round"/>
+        <circle r="11.5" fill="#100c0c" stroke="#2a1006" stroke-width="1"/>
+        <g transform="translate(-10 -10.3) scale(.2)" opacity="${fate ? 1 : .28}">${skull(fate)}</g>
+        ${fate ? `<circle r="11.5" fill="none" stroke="#ff5a66" stroke-width="1.4" opacity=".8"/>` : ''}
+      </g></svg>`;
+  };
+
+  /* ---- hero standee on the map (map units): big medallion on a hero-coloured pin, name plate. The pin's tip is the
+     origin; `hang`: the standee hangs below its place instead of standing on it. More than two heroes at one place
+     carry no name plates (r 26), and `lift` makes a pin longer: they would not fit beside each other. ---- */
+  const standee = (id, active, r = 34, hang = false, lift = 0) => {
+    const h = HERO[id], up = hang ? -1 : 1, plate = r > 30, my = (plate ? -48 : -42) - r - lift, pin = (plate ? 24 : 40) + lift, pw = 112, fs = Math.min(20, 150 / h.name.length);
+    return `<g>
+      <ellipse cx="0" cy="${2 * up}" rx="20" ry="6" fill="#000" opacity=".7" filter="url(#b4soft)"/>
+      <path d="M-11 ${-pin * up}L0 ${up}L11 ${-pin * up}Z" fill="${h.col}" stroke="#120a04" stroke-width="2" stroke-linejoin="round"/>
+      <g transform="translate(0 ${my * up})">${active ? `<circle r="${r + 18}" fill="${h.col}" opacity=".6" filter="url(#b4soft)"/>` : ''}<circle r="${r + 9}" fill="#000" opacity=".55" transform="translate(0 4)" filter="url(#b4soft1)"/><circle r="${r + 8}" fill="${h.col}" stroke="#120a04" stroke-width="2"/><circle r="${r + 6.500}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.2"/>${pawn2(id, r, false)}</g>
+      ${plate ? `<g transform="translate(0 ${-30 * up})"><rect x="${-pw / 2}" y="-15" width="${pw}" height="28" rx="6" fill="#140d06" stroke="${h.col}" stroke-width="3"/><text y="${fs * 0.33}" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="${fs.toFixed(1)}" fill="#fff4dc">${h.name}</text></g>` : ''}
+    </g>`;
+  };
+
+  return { defs, skull, crown, wolf, sunShield, coin, cardBack, invBack, warTrack, zone, token, back, standee };
+})();
+/* ---- small tokens (svg strings, s = pixel size) ---- */
+const HEART_P = 'M50 86C22 66 10 50 10 34C10 22 19 13 30 13C39 13 46 18 50 25C54 18 61 13 70 13C81 13 90 22 90 34C90 50 78 66 50 86Z';
+function tokDisc(c0, c1, ring, inner, s) {
+  const k = 'td' + c0.slice(1) + c1.slice(1);
+  return `<svg class="tk5" width="${s}" height="${s}" viewBox="0 0 100 100">${B4.defs}<defs><radialGradient id="${k}" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></radialGradient></defs>
+    <circle cx="51" cy="54" r="45" fill="#000" opacity=".55" filter="url(#b4soft)"/><circle cx="50" cy="50" r="45" fill="url(#${k})" stroke="${ring}" stroke-width="4"/><circle cx="50" cy="50" r="38" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>${inner}
+    <path d="M20 34A33 33 0 0 1 46 15" stroke="#fff" stroke-opacity=".45" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
+}
+/* minor wound: red heart; severe wound: dark heart carrying a skull and crossbones */
+function woundTok(severe, s = 24) {
+  if (!severe) return tokDisc('#ff6a74', '#7a0c18', '#3a0408', `<g transform="translate(14 16) scale(.72)"><path d="${HEART_P}" fill="#ffe6e8" transform="translate(0 3)" opacity=".25"/><path d="${HEART_P}" fill="#e0202e" stroke="#ffd0d4" stroke-width="5"/><path d="M24 30C26 24 31 21 36 21" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".8"/></g>`, s);
+  return tokDisc('#9a6ae0', '#2a0f52', '#14062a', `<g transform="translate(14 16) scale(.72)"><path d="${HEART_P}" fill="#3a0a16" stroke="#e8c8ff" stroke-width="5"/>
+    <g transform="translate(50 46)"><path d="M-20 -14L20 18M20 -14L-20 18" stroke="#f4eee4" stroke-width="7" stroke-linecap="round"/><circle cx="-21" cy="-15" r="4.5" fill="#f4eee4"/><circle cx="21" cy="-15" r="4.5" fill="#f4eee4"/><circle cx="-21" cy="19" r="4.5" fill="#f4eee4"/><circle cx="21" cy="19" r="4.5" fill="#f4eee4"/>
+    <path d="M0 -22C-11 -22 -16 -14 -16 -6C-16 0 -13 4 -9 6V11H9V6C13 4 16 0 16 -6C16 -14 11 -22 0 -22Z" fill="#f4eee4" stroke="#3a0a16" stroke-width="2"/><circle cx="-6" cy="-6" r="4.2" fill="#3a0a16"/><circle cx="6" cy="-6" r="4.2" fill="#3a0a16"/><path d="M0 0L-2.5 4H2.5Z" fill="#3a0a16"/><path d="M-5 8V11M0 8V11M5 8V11" stroke="#3a0a16" stroke-width="1.6"/></g></g>`, s);
+}
+/* foul fate token: the bloody skull on a black disc (same art as the deck back) */
+function fateTok(s = 24) { return tokDisc('#3a3438', '#060506', '#8a7f86', `<g transform="translate(17 15) scale(.66)">${B4.skull()}</g>`, s); }
+
+/* ---- faces5.js ---- */
+/* Die faces v5: black tile, thin rune ring in the die's colour, bold symbol. Original drawings, 100x100 boxes. */
+const F5 = (() => {
+  const K = '#0b0b0d';
+  /* symbols take a colour c; details are cut in black */
+  const SH = 'M22 13H78V45C78 67 66 81 50 91C34 81 22 67 22 45Z';
+  const sword = (c) => `<g transform="rotate(45 50 50)"><path d="M50 4L58.5 16V60H41.5V16Z" fill="${c}"/><path d="M50 14V57" stroke="${K}" stroke-width="3"/>
+    <path d="M25 59H75C77 59 78 61 77 63L73 69H27L23 63C22 61 23 59 25 59Z" fill="${c}"/><path d="M30 64H70" stroke="${K}" stroke-width="2"/>
+    <rect x="44.5" y="69" width="11" height="15" fill="${c}"/><path d="M44.5 74H55.5M44.5 79H55.5" stroke="${K}" stroke-width="2"/><path d="M50 84L57 90L50 97L43 90Z" fill="${c}"/></g>`;
+  const shieldIn = (c) => `<path d="${SH}" fill="${K}" stroke="${c}" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M27.5 18.5H50V48H27.5V45Z" fill="${c}"/><path d="M50 48H72.5C71.6 63.5 62.6 75.5 50 84.5Z" fill="${c}"/>
+    <path d="M30 22V44M34 22V44" stroke="${K}" stroke-width="1.6" opacity=".7"/>`;
+  const shield = (c) => `<g>${shieldIn(c)}</g>`;
+  const echo = (c) => `<g transform="translate(-9 5)"><path d="${SH}" fill="${K}" stroke="${c}" stroke-width="5" stroke-linejoin="round"/><path d="M27 22V60M32 22V68M37 22V74" stroke="${c}" stroke-width="2.4" opacity=".85"/></g>`;
+  const dodgeIn = (c) => `<path d="${SH}" fill="${K}" stroke="${c}" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M45 34H56V26L72 45L56 64V56H45Z" fill="${c}"/><path d="M28 34H40M28 41H40M28 49H40M30 56H40" stroke="${c}" stroke-width="4" stroke-linecap="square"/>`;
+  const dodge = (c) => `<g>${dodgeIn(c)}</g>`;
+  const ritual = (c) => `<g><path d="M8 50C20 32 34 24 50 24S80 32 92 50C80 68 66 76 50 76S20 68 8 50Z" fill="${K}" stroke="${c}" stroke-width="6.5" stroke-linejoin="round"/>
+    <circle cx="50" cy="50" r="17" fill="${c}"/><circle cx="50" cy="50" r="10" fill="${K}"/><circle cx="50" cy="50" r="4.5" fill="${c}"/>
+    <path d="M50 10V20M30 15L35 24M70 15L65 24" stroke="${c}" stroke-width="5" stroke-linecap="round"/>
+    <path d="M42 76L50 96L58 76Z" fill="${c}"/><path d="M36 74L40 84M64 74L60 84" stroke="${c}" stroke-width="4" stroke-linecap="round"/></g>`;
+  const sign = (c) => `<g><path d="M33 92V64L24 46C22 41 27 38 30 42L36 52V20C36 15 43 15 43 20V44V12C43 7 50 7 50 12V44V16C50 11 57 11 57 16V46V24C57 19 64 19 64 24V60C64 72 60 80 58 92Z" fill="${c}"/>
+    <path d="M50 38L72 76H28Z" fill="${K}" stroke="${K}" stroke-width="9" stroke-linejoin="round"/><path d="M50 40L70 75H30Z" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M43 24V40M50 18V40M57 26V40" stroke="${K}" stroke-width="1.6" opacity=".6"/></g>`;
+  const dsword = (c) => `<g transform="translate(-10 -10) translate(50 50) scale(.8) translate(-50 -50)">${sword(c)}</g><g transform="translate(11 11) translate(50 50) scale(.8) translate(-50 -50)"><g stroke="#0b0b0d" stroke-width="9" stroke-linejoin="round">${sword('#0b0b0d')}</g>${sword(c)}</g>`;
+  const dshield = (c) => `<g transform="translate(5 -1)">${echo(c)}${shieldIn(c)}</g>`;
+  const dodgeshield = (c) => `<g transform="translate(5 -1)">${echo(c)}${dodgeIn(c)}</g>`;
+  const sworddshield = (c) => `<g transform="translate(5 -1)">${echo(c)}${shieldIn(c)}</g><g transform="translate(22 24) scale(.6)"><g stroke="${K}" stroke-width="12" stroke-linejoin="round">${sword(K)}</g>${sword(c)}</g>`;
+  const SYM = { sword: (c) => `<g transform="translate(50 50) scale(1.12) translate(-50 -50)">${sword(c)}</g>`, shield, dodge, ritual, sign, dsword, dshield, dodgeshield, sworddshield, blank: () => `<circle cx="50" cy="50" r="31" fill="${K}"/>` };
+
+  /* rune ring frame */
+  const rune = (c) => {
+    const g = (x, y, r, d) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="${d}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/></g>`;
+    return `<circle cx="50" cy="50" r="41" fill="none" stroke="${c}" stroke-width="2.2"/><circle cx="50" cy="50" r="44.5" fill="none" stroke="${c}" stroke-width=".8" stroke-dasharray="10 5 2 5" opacity=".8"/>
+      ${g(11, 11, 0, 'M-3 3C-3-3 3-3 3 1S-1 4-1 1')}${g(89, 11, 90, 'M-3 3C-3-3 3-3 3 1S-1 4-1 1')}${g(89, 89, 180, 'M-3 3C-3-3 3-3 3 1S-1 4-1 1')}${g(11, 89, 270, 'M-3 3C-3-3 3-3 3 1S-1 4-1 1')}
+      ${g(50, 4.5, 0, 'M-3 0H3M0-2V2')}${g(50, 95.5, 0, 'M-3 0H3M0-2V2')}${g(4.5, 50, 90, 'M-3 0H3M0-2V2')}${g(95.5, 50, 90, 'M-3 0H3M0-2V2')}
+      ${g(22, 8, 20, 'M0 0L2 3')}${g(78, 92, 20, 'M0 0L2 3')}${g(92, 22, 110, 'M0 0L2 3')}${g(8, 78, 110, 'M0 0L2 3')}`;
+  };
+  const COL = { geralt: '#e0203a', triss: '#1d8fe8', dandelion: '#8a4fe0', yarpen: '#f4c514', battle: '#f2f2f2' };
+  /* a die face tile; hero=null for a battle die */
+  const face = (k, hero, s = 64) => {
+    const c = COL[hero || 'battle'];
+    return `<svg class="df5" width="${s}" height="${s}" viewBox="0 0 100 100"><rect x="1" y="1" width="98" height="98" rx="5" fill="${K}"/><rect x="1" y="1" width="98" height="98" rx="5" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="1.2"/>
+      ${rune(c)}<g transform="translate(17 17) scale(.66)">${(SYM[k] || SYM.blank)(c)}</g></svg>`;
+  };
+  /* one face of a die laid open: a small tile, without the ring of runes, so that the symbol is as large as it can be */
+  const tile = (k, hero) => `<svg class="dtile" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="15" fill="${K}" stroke="${COL[hero]}" stroke-opacity=".5" stroke-width="4"/><g transform="translate(13 13) scale(.74)">${k === 'sign' ? `<g transform="scale(3.125)">${I.sign(COL[hero])}</g>` : (SYM[k] || SYM.blank)(COL[hero])}</g></svg>`;
+  /* bare symbol (for stats in text) */
+  const glyph = (k, c, s) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100">${(SYM[k] || SYM.blank)(c)}</svg>`;
+  return { face, tile, glyph, SYM, COL };
+})();
+/* the dice everywhere use the new faces */
+const FACE_HINT = { sword: 'sw', shield: 'sh', dodge: 'dg', ritual: 'sp' }; /* the others have a hint of their own name */
+const faceHint = (face) => FACE_HINT[face] || face;
+function die(face, hero, s = 66) { return `<div class="die5" data-h="${faceHint(face)}" style="width:${s}px;height:${s}px;filter:drop-shadow(0 8px 12px #000a)">${F5.face(face, hero, s)}</div>`; }
+
+export { B4, C, F5, HERO, I, LOC, REG, RT, boardFrame, boardMarks, cardDev, cardFoul, cardGood, cardInv, cardQuest, die, faceHint, fateTok, findPictures, glyph, leadDisc, mapArt, mapOverlay, mdefs, monsterArt, monsterBig, monsterPic, pawn2, pictureState, portrait, regSign, ribbonW, sv, vpDisc, woundTok };

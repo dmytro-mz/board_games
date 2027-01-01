@@ -38,6 +38,7 @@ GAME_KEYS = (
     "wondersduel",
     "flip7",
     "nonograms",
+    "witcher",
 )
 
 
