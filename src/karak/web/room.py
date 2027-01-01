@@ -468,7 +468,8 @@ class Room(Table):
             case "sneak":
                 self._say(f"🥷 {name} slipped past the {MONSTERS[ev['monster']].name}", seat)
             case "roll" if ev.get("bear"):
-                self._say(f"🐻 The bear turns {_plural(ev['bear'], 'die')} into a six for {name}", seat)
+                turned = "1 die into a six" if ev["bear"] == 1 else f"{ev['bear']} dice into sixes"
+                self._say(f"🐻 The bear turns {turned} for {name}", seat)
             case "roll" if ev.get("die") is not None:
                 self._say(f"🗡 {name} swings the second blade: 🎲 {ev['dice'][0]} + {ev['dice'][1]}", seat)
             case "roll" if ev["reroll"]:
